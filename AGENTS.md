@@ -22,6 +22,8 @@ python scripts/studio_smoke.py         # needs playwright and a running Studio
   search. Never select a method by names, file names or known optima.
 - CP-SAT may only receive models that translate to integers without rounding (`engines/cpsat.py`).
 - Tune on the `development` list of `benchmarks/instances.json`. The `holdout` list is for reports.
+- QUBO heuristics and quasi-quantum annealing live in QQA4CO. Use the `qqa` package from PyPI and
+  improve it there. Do not copy its algorithms into this repository.
 - Do not publish Gurobi timings without a license that permits it.
 
 ## Studio

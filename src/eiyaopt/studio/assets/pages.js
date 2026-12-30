@@ -16,10 +16,91 @@ export function home(hooks) {
   return h("div", { class: "page stack-loose" },
     h("div", { class: "stack-tight reading" }, h("h1", null, t("heroTitle")), h("p", { class: "secondary" }, t("heroText"))),
     h("div", { class: "grid" },
+      h("div", { class: "span-tile" }, tile("help", t("startGuide"), t("startGuideText"), () => guided(hooks))),
       h("div", { class: "span-tile" }, tile("sparkle", t("startAI"), t("startAIText"), () => withAI(hooks))),
       h("div", { class: "span-tile" }, tile("open", t("startFile"), t("startFileText"), hooks.open)),
       h("div", { class: "span-tile" }, tile("plus", t("startBlank"), t("startBlankText"), hooks.create))),
     h("section", { class: "stack" }, h("h2", null, t("templates")), grid));
+}
+
+// Three questions that end in an ordinary model. Lines such as "chair 45" become rows.
+export function guided(hooks) {
+  const answers = { sense: "max", kind: "integer", items: "", limits: "" };
+  let step = 0;
+  const parse = text => {
+    const rows = [], seen = new Set();
+    for (const line of text.split("\n").map(x => x.trim()).filter(Boolean)) {
+      const match = line.match(/^(.*?)[\s:：=,、]+([-−+]?[\d０-９.,．，]+)\s*\S{0,6}$/);
+      const name = (match ? match[1] : line).trim();
+      const value = match ? parseNumber(match[2]) : NaN;
+      if (!name || !Number.isFinite(value)) return { error: t("guideLine", line) };
+      if (seen.has(name)) return { error: t("duplicate", name) };
+      seen.add(name);
+      rows.push([name, value]);
+    }
+    return { rows };
+  };
+  const body = h("div", { class: "stack" });
+  const message = h("div", { "aria-live": "polite" });
+  const back = button(t("back"), () => { step -= 1; draw(); });
+  const next = button(t("next"), advance, { class: "primary" });
+  const dialog = sheet(t("startGuide"), h("div", { class: "stack" }, body, message), { closeLabel: t("close"), actions: [back, next] });
+  let items = [], limits = [], cells = [];
+
+  function lines(key, label, hint, placeholder) {
+    const area = h("textarea", { class: "prose", rows: 5, id: `guide-${key}`, value: answers[key], placeholder,
+      oninput: () => { answers[key] = area.value; } });
+    return h("div", { class: "field" }, h("label", { for: `guide-${key}`, class: "strong" }, label),
+      h("p", { class: "footnote secondary" }, hint), area);
+  }
+  function draw() {
+    message.replaceChildren();
+    back.hidden = step === 0;
+    next.querySelector("span").textContent = t(step === 2 ? "solve" : "next");
+    const choose = (key, value) => { answers[key] = value; draw(); };
+    if (step === 0) {
+      body.replaceChildren(h("p", { class: "footnote secondary" }, t("guideStep", 1)),
+        h("div", { class: "field" }, h("span", { class: "strong" }, t("guideGoal")),
+          h("div", null, segmented(t("guideGoal"), [["max", t("guideMax")], ["min", t("guideMin")]], answers.sense, v => choose("sense", v)))),
+        lines("items", t("guideItems"), t(answers.sense === "max" ? "guideItemsMax" : "guideItemsMin"), t("guideItemsExample")),
+        h("div", { class: "field" }, h("span", { class: "strong" }, t("guideKind")),
+          h("div", null, segmented(t("guideKind"), [["integer", t("integer")], ["continuous", t("continuous")], ["binary", t("binary")]], answers.kind, v => choose("kind", v)))));
+    } else if (step === 1) {
+      body.replaceChildren(h("p", { class: "footnote secondary" }, t("guideStep", 2)),
+        lines("limits", t(answers.sense === "max" ? "guideLimits" : "guideNeeds"), t("guideLimitsText"), t("guideLimitsExample")));
+    } else {
+      cells = limits.map(() => items.map(() => h("input", { inputmode: "decimal", class: "number", value: "0", onfocus: event => event.target.select() })));
+      limits.forEach(([limit], i) => items.forEach(([item], j) => cells[i][j].setAttribute("aria-label", t("coefficient", limit, item))));
+      body.replaceChildren(h("p", { class: "footnote secondary" }, t("guideStep", 3)),
+        h("p", { class: "strong" }, t("guideUse")),
+        h("div", { class: "scroller" }, h("table", { class: "sheet-table" },
+          h("thead", null, h("tr", null, h("th", { scope: "col" }, t("name")), items.map(([k]) => h("th", { scope: "col", class: "number" }, t("per", k))))),
+          h("tbody", null, limits.map(([k, x], i) => h("tr", null, h("th", { scope: "row" }, `${k} (${format(x)})`), cells[i].map(c => h("td", null, c))))))));
+    }
+    body.querySelector("textarea, input")?.focus();
+  }
+  const fail = text => message.replaceChildren(h("div", { class: "notice bad" }, h("div", null, text)));
+  function advance() {
+    if (step < 2) {
+      const { rows, error } = parse(answers[step ? "limits" : "items"]);
+      if (error || !rows.length) return fail(error || t("guideEmpty"));
+      if (step) limits = rows; else items = rows;
+      step += 1;
+      return draw();
+    }
+    const numbers = cells.map(row => row.map(c => parseNumber(c.value) ?? 0));
+    if (numbers.flat().some(Number.isNaN)) return fail(t("badNumber"));
+    const op = answers.sense === "max" ? "<=" : ">=";
+    const model = {
+      name: t("untitled"), sense: answers.sense, offset: 0, quadratic: [],
+      objective: Object.fromEntries(items.filter(([, x]) => x)),
+      variables: items.map(([name]) => ({ name, kind: answers.kind, lb: 0, ub: answers.kind === "binary" ? 1 : null })),
+      constraints: limits.map(([name, rhs], i) => ({ name, op, rhs, terms: Object.fromEntries(items.map(([k], j) => [k, numbers[i][j]]).filter(([, x]) => x)) })),
+    };
+    dialog.close();
+    return hooks.load(model);
+  }
+  draw();
 }
 
 // The request can go to any assistant. Nothing is sent from here.

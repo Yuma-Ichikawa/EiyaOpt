@@ -23,7 +23,7 @@ dependencies = [
 mcp = ["mcp>=2.4,<3"]
 studio = ["fastapi>=0.141,<1", "uvicorn>=0.35,<1", "mcp>=2.4,<3"]
 desktop = ["eiyaopt[studio]", "pywebview>=6.2,<7"]
-gpu = ["torch>=2.6"]
+qqa = ["qqa>=0.11,<1"]
 pulp = ["pulp>=4.4,<5; python_version >= '3.12'"]
 dev = ["build>=1.2", "ruff>=0.17,<0.18", "httpx2>=2.18,<3", "pytest>=9,<10"]
 package = ["pyinstaller>=6.22,<7", "pillow>=12"]

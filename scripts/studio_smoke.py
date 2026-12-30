@@ -30,7 +30,7 @@ def open_page(browser, *, width=1366, height=900, locale="ja-JP", **options):
 
     page.on("console", console)
     page.goto(URL)
-    expect(page.locator(".span-tile .tile")).to_have_count(11, timeout=15000)
+    expect(page.locator(".span-tile .tile")).to_have_count(12, timeout=15000)
     return page
 
 
@@ -154,6 +154,24 @@ def repair_and_compare(browser):
     audit(page, "compare")
 
 
+def guided(browser):
+    page = open_page(browser)
+    page.locator(".tile", has_text="質問に答えて作る").click()
+    page.get_by_role("button", name="次へ").click()
+    expect(page.locator("dialog .bad")).to_be_visible()
+    page.locator("#guide-items").fill("椅子 45円\n机: ７０")
+    audit(page, "guide")
+    page.get_by_role("button", name="次へ").click()
+    page.locator("#guide-limits").fill("木材 100\n作業時間 90")
+    page.get_by_role("button", name="次へ").click()
+    for label, amount in (("木材 の 椅子", 2), ("木材 の 机", 5), ("作業時間 の 椅子", 3),
+                          ("作業時間 の 机", 2)):  # fmt: skip
+        page.get_by_label(f"{label} の係数").fill(str(amount))
+    audit(page, "guide table")
+    page.locator("dialog").get_by_role("button", name="計算する").click()
+    expect(value(page)).to_have_text("1,760", timeout=15000)
+
+
 def assistant(browser):
     page = open_page(browser, locale="en-US")
     page.locator(".tile", has_text="Create with AI").click()
@@ -183,7 +201,7 @@ def every_page(browser):
 def main():
     with sync_playwright() as p:
         browser = p.chromium.launch()
-        for test in (editing, files, explore, repair_and_compare, assistant, every_page):
+        for test in (editing, files, explore, repair_and_compare, guided, assistant, every_page):
             test(browser)
             print("ok", test.__name__, flush=True)
         browser.close()

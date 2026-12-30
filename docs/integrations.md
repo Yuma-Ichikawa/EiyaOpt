@@ -6,6 +6,7 @@
 | メール、社内 Wiki | 「レポート (HTML)」を添付する。1 つのファイルで完結し、外部と通信しない。印刷すれば PDF になる。 |
 | Claude、Cursor、VS Code、Codex など | [AI アシスタントから使う](ai.md) |
 | Jupyter、pandas | `solve()` の結果はそのまま表として表示される。`result.to_frame()` でデータフレームになる。 |
+| QQA（最大カット、QUBO、GPU） | `pip install "eiyaopt[qqa]"`。該当するモデルを自動で渡す（[分担](gpu.md)）。 |
 | PuLP で書いたプログラム | `problem.solve(EiyaOptSolver())` |
 | Gurobi、CPLEX、HiGHS、SCIP、CBC | LP と MPS を読み書きする。 |
 | n8n、Zapier、Make、Power Automate | HTTP の `POST /api/solve` を呼ぶ。定義は `/openapi.json`。クラウドのサービスから呼ぶ場合は、[共有サーバー](operations.md)として公開する。 |

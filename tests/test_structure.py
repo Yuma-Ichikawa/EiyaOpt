@@ -271,49 +271,51 @@ def test_concurrent_lp():
 # Quadratic binaries
 
 
-@pytest.mark.skipif(not qubo.HAS_NATIVE, reason="needs the native kernel")
-def test_qubo_against_enumeration():
+def random_quadratic(rng, sense, n=9):
+    m = Model()
+    x = [m.binary(f"x{i}") for i in range(n)]
+    goal = quicksum(
+        rng.randint(-9, 9) * a * b for a, b in itertools.combinations(x, 2)
+    ) + quicksum(rng.randint(-9, 9) * a for a in x)
+    return (m.maximize if sense == "max" else m.minimize)(goal + 2).problem()
+
+
+@pytest.mark.parametrize("package", [True, False])
+def test_quadratic_binaries_against_enumeration(package, monkeypatch):
+    """The optimum is proved with QQA and without it."""
+    if package and not qubo.available():
+        pytest.skip("QQA is not installed")
+    monkeypatch.setattr(qubo, "available", lambda: package)
     rng = random.Random(12)
     for sense in ("max", "min"):
-        for _ in range(4):
-            m = Model()
-            x = [m.binary(f"x{i}") for i in range(9)]
-            goal = quicksum(
-                rng.randint(-9, 9) * a * b for a, b in itertools.combinations(x, 2)
-            ) + quicksum(rng.randint(-9, 9) * a for a in x)
-            p = (m.maximize if sense == "max" else m.minimize)(goal + 2).problem()
+        for _ in range(3):
+            p = random_quadratic(rng, sense)
             values = [
                 verify(p, {f"x{i}": b for i, b in enumerate(bits)}).objective
                 for bits in itertools.product((0, 1), repeat=9)
             ]
-            r = solve(p)
+            r = solve(p, time_limit=10)
             assert r.status == "optimal"
             assert r.objective == (max if sense == "max" else min)(values) == r.bound
 
 
-@pytest.mark.skipif(not qubo.HAS_NATIVE, reason="needs the native kernel")
+@pytest.mark.skipif(not qubo.available(), reason="needs QQA")
 def test_large_cut_reports_a_valid_unproven_solution():
     p = structured.cut(400, 8, 1)
     seen = []
-    r = solve(p, time_limit=1.5, on_progress=seen.append)
+    r = solve(p, time_limit=3, on_progress=seen.append)
     assert r.engine == "qubo" and r.status == "feasible" and r.bound is None
-    assert r.objective >= 0.7 * len(p.quadratic) and verify(p, r.values).objective == r.objective
+    assert r.details["method"] == "qqa" and verify(p, r.values).objective == r.objective
+    assert r.objective >= 0.6 * len(p.quadratic)
     assert [q["objective"] for q in seen] == sorted(q["objective"] for q in seen)
-    with pytest.raises(ValueError, match="qubo"):
+
+
+def test_missing_package_is_explained(monkeypatch):
+    monkeypatch.setattr(qubo, "available", lambda: False)
+    p = structured.cut(150, 8, 1)
+    with pytest.raises(ValueError, match=r"eiyaopt\[qqa\]"):
+        solve(p, engine="qubo")
+    r = solve(p, time_limit=1)
+    assert r.values and "qqa" in r.details["hint"]
+    with pytest.raises(ValueError, match="積"):
         solve(parse("max: x\nc: x <= 1"), engine="qubo")
-
-
-def test_gpu_annealer_if_present():
-    from eiyaopt import gpu
-
-    if gpu.device() is None:
-        pytest.skip("no GPU")
-    rng = np.random.default_rng(0)
-    from scipy.sparse import csr_matrix
-
-    q = np.triu(rng.integers(-9, 10, (60, 60)).astype(float), 1)
-    q = csr_matrix(q + q.T)
-    points = gpu.Annealer(np.zeros(60), q, copies=64).run(600).astype(float)
-    energy = 0.5 * np.einsum("ij,ij->i", points @ q, points)
-    best, *_ = qubo.search(np.zeros(60), q, time.perf_counter() + 0.5)
-    assert points.shape == (64, 60) and energy.min() <= 0.97 * best

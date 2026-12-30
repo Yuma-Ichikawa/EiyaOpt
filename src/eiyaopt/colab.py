@@ -40,10 +40,10 @@ def pip(*what):
 
 
 if SOURCE.startswith("git+"):
-    pip("eiyaopt @ " + SOURCE)
+    pip("eiyaopt[qqa] @ " + SOURCE)
 else:
     zipfile.ZipFile(io.BytesIO(base64.b64decode(SOURCE))).extractall("/tmp/eiyaopt-source")
-    pip("/tmp/eiyaopt-source")
+    pip("/tmp/eiyaopt-source[qqa]")
 if CUOPT and os.path.exists("/usr/bin/nvidia-smi"):
     print("EIYAOPT_NOTE installing cuOpt", flush=True)
     try:

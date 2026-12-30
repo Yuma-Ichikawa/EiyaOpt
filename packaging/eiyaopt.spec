@@ -17,7 +17,7 @@ for package in ("highspy", "ortools", "uvicorn", "mcp", "mcp_types"):
     d, b, h = collect_all(package, filter_submodules=lambda n: ".test" not in n and ".cli" not in n)
     datas, binaries, hidden = datas + d, binaries + b, hidden + h
 datas += copy_metadata("mcp")
-excludes = ["tkinter", "matplotlib", "IPython", "pytest", "PIL", "pulp", "pyscipopt", "playwright", "torch", "cuopt", "gurobipy", "cbcbox"]
+excludes = ["tkinter", "matplotlib", "IPython", "pytest", "PIL", "pulp", "pyscipopt", "playwright", "torch", "qqa", "cuopt", "gurobipy", "cbcbox"]
 
 
 def analyse(script):

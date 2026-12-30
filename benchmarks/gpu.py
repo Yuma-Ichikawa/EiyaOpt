@@ -1,9 +1,7 @@
 """Measure what a GPU adds: python benchmarks/gpu.py [--json out.json]
 
-1. Relaxed updates per second of the annealer.
-2. Dense quadratic binary problems: the CPU search alone, and with GPU starting points.
-3. Large sparse LPs with cuOpt against HiGHS, if cuOpt is installed.
-Every returned solution is evaluated on the original data.
+1. Dense quadratic binary problems with QQA: the CPU search alone, and with GPU populations.
+2. Large sparse LPs with cuOpt against HiGHS, if cuOpt is installed.
 """
 
 from __future__ import annotations
@@ -11,20 +9,21 @@ from __future__ import annotations
 import argparse
 import json
 from pathlib import Path
-from time import perf_counter
 
 import numpy as np
-from scipy.sparse import csr_matrix
 
 from eiyaopt import Problem, gpu, solve
-from eiyaopt.engines import cuopt, qubo
+from eiyaopt.engines import cuopt
 
 
 def dense(n: int):
     """Beasley-style data: integer coefficients between -100 and 100."""
+    import torch
+    from qqa.compile import SparseQUBO
+
     rng = np.random.default_rng(n)
-    q = np.triu(rng.integers(-100, 101, (n, n)).astype(float), 1)
-    return rng.integers(-100, 101, n).astype(float), csr_matrix(q + q.T)
+    q = np.triu(rng.integers(-100, 101, (n, n)).astype(float))
+    return SparseQUBO.from_dense(torch.from_numpy(q))
 
 
 def transport(sources: int, targets: int) -> Problem:
@@ -61,37 +60,26 @@ def main():
     parser.add_argument("--json", type=Path)
     args = parser.parse_args()
     out = {"device": gpu.describe(), "cases": []}
+    print(out["device"], flush=True)
     if gpu.device() is None:
         raise SystemExit("No GPU found. Install PyTorch for CUDA or use an Apple silicon Mac.")
-    out["annealer"] = gpu.benchmark()
-    print(out["annealer"], flush=True)
 
     def record(**row):
         out["cases"].append(row)
         print(row, flush=True)
 
-    for n in map(int, args.sizes.split(",")):
-        linear, matrix = dense(n)
-        for use in (False, True):
-            trace = []
-            start = perf_counter()
-            energy, x, used = qubo.search(
-                linear, matrix, start + args.seconds, use_gpu=use,
-                report=lambda e, _, who: trace.append((perf_counter() - start, e, who)),  # noqa: B023
-            )  # fmt: skip
-            point = x.astype(float)
-            assert abs(point @ linear + 0.5 * point @ (matrix @ point) - energy) < 1e-3
-            wins = sum(who == "gpu" for *_, who in trace)
-            record(case=f"dense-{n}", gpu=used, energy=energy, seconds_to_best=round(trace[-1][0], 2),
-                   gpu_improvements=wins)  # fmt: skip
-        annealer = gpu.Annealer(linear, matrix)
-        annealer.run(10)
-        start = perf_counter()
-        points = annealer.run(1000).astype(float)
-        wall = perf_counter() - start
-        energies = points @ linear + 0.5 * np.einsum("ij,ij->i", points @ matrix, points)
-        record(case=f"dense-{n}", method="annealer only", energy=energies.min(), seconds=round(wall, 2),
-               copies=annealer.copies)  # fmt: skip
+    import qqa
+
+    if hasattr(qqa, "search_qubo"):
+        for n in map(int, args.sizes.split(",")):
+            qubo = dense(n)
+            for use in (False, True):
+                r = qqa.search_qubo(qubo, budget=args.seconds, accelerate=use)
+                record(case=f"dense-{n}", gpu=use, objective=r.objective, native=r.native,
+                       seconds_to_best=round(r.seconds_to_best, 2),
+                       sources=sorted({s for *_, s in r.history}))  # fmt: skip
+    else:
+        print(f"QQA {qqa.__version__} has no search_qubo. Skipping the QUBO part.")
     if cuopt.available():
         for size in (200, 600):
             p = transport(size, size)

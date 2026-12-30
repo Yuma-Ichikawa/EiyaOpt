@@ -228,7 +228,7 @@ def _parser() -> argparse.ArgumentParser:
     server.add_argument("--port", type=int, default=8000)
     server.add_argument("--open", action="store_true", help="ブラウザで開く")
     sub.add_parser("app", help="デスクトップアプリを開く").add_argument("file", nargs="?")
-    sub.add_parser("gpu", help="使える GPU と速度を表示")
+    sub.add_parser("gpu", help="使える GPU とライブラリを表示")
     sub.add_parser("mcp", help="AI アシスタント用の MCP サーバー (stdio)")
     return parser
 
@@ -295,8 +295,7 @@ def main(argv=None) -> int:
         if args.action == "gpu":
             from . import gpu
 
-            found = gpu.describe()
-            print(json.dumps(gpu.benchmark() if found["device"] else found, indent=2))
+            print(json.dumps(gpu.describe(), indent=2))
             return 0
         if args.action == "schema":
             print(json.dumps(Request.model_json_schema(), ensure_ascii=False, indent=2))
@@ -375,6 +374,8 @@ def _solve(problem, args) -> int:
             print(f"  ・{point['text']}")
         if r.values:
             print(f"目的値 {r.objective}   界 {r.bound}   相対ギャップ {r.gap}")
+            if hint := r.details.get("hint"):
+                print(hint)
             for k, v in list(r.values.items())[:30]:
                 print(f"  {k} = {v}")
             if len(r.values) > 30:

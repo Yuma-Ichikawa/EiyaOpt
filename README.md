@@ -68,7 +68,7 @@ r = m.solve(time_limit=10)
 print(r.status, r.objective, r.values)  # optimal 1760 ...
 ```
 
-絶対値、最大・最小、折れ線、変数の積も書けます。PuLP のプログラムは、解く行を変えるだけで移行できます。
+最大カットや QUBO を解くなら `"eiyaopt[qqa]"` を入れます。[QQA](https://github.com/Yuma-Ichikawa/QQA4CO) が CPU と GPU で探索します。絶対値、最大・最小、折れ線、変数の積も書けます。PuLP のプログラムは、解く行を変えるだけで移行できます。
 
 ```python
 from eiyaopt.pulp_solver import EiyaOptSolver  # pip install "eiyaopt[pulp]"

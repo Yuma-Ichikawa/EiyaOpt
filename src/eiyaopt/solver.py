@@ -285,16 +285,15 @@ def recognize(p: Problem) -> str | None:
 
 def _solve_qubo(p: Problem, structure, o: Options, deadline: float, context) -> Result:
     """Search the original variables first. Then let the race prove models that are small."""
-    linear, matrix = structure
+    linear, edges, _ = structure
     n, now = len(linear), perf_counter()
     left = max(0.05, deadline - now)
-    pairs = matrix.nnz // 2
-    provable = o.engine == "auto" and n <= 300 and pairs <= 4000
-    until = now + (min(0.1 * left, 0.02 + n / 400) if provable else left)
+    provable = o.engine == "auto" and n <= 300 and len(edges) <= 4000
+    until = now + (min(0.1 * left, 0.05 + n / 400) if provable else left)
     trace = []
     sign = 1 if p.sense == "min" else -1
 
-    def report(energy, _, who):
+    def report(energy, who):
         point = {
             "t": round(perf_counter() - context["start"], 4),
             "objective": sign * energy + p.offset,
@@ -308,26 +307,27 @@ def _solve_qubo(p: Problem, structure, o: Options, deadline: float, context) -> 
 
     stop = threading.Event()
     with _following(context["cancel"], stop):
-        _, x, gpu = qubo.search(
-            linear, matrix, until, threads=o.threads, seed=o.seed, stop=stop, report=report
+        x, details = qubo.search(
+            structure, until, threads=o.threads, seed=o.seed, stop=stop, report=report
         )
-    r = qubo.heuristic_result(p, x, {"trace": trace, "gpu": gpu, "products": pairs})
+    r = qubo.heuristic_result(p, x, {"trace": trace, "products": len(edges), **details})
     if not provable or stop.is_set():
         return r
     q, _ = _linearize_products(p)
-    names = {v.name: v for v in p.variables}
-    start = [r.values[v.name] if v.name in names else None for v in q.variables]
-    products = {t.name.rsplit("#", 1)[0]: t for t in q.constraints if t.name.endswith("#d")}
-    for i, v in enumerate(q.variables):
-        if start[i] is None:
-            pair = [k for k in products[v.name].terms if k != v.name]
-            start[i] = r.values[pair[0]] * r.values[pair[1]]
+    names = {v.name for v in p.variables}
+    products = {c.name.rsplit("#", 1)[0]: c for c in q.constraints if c.name.endswith("#d")}
+    start = []
+    for v in q.variables:
+        if v.name in names:
+            start.append(r.values[v.name])
+        else:
+            a, b = (k for k in products[v.name].terms if k != v.name)
+            start.append(r.values[a] * r.values[b])
     proof = race.run(q, o, deadline, **context, begin=start)
     if not proof.values:
         return r
     proof.details["trace"] = [*trace, *proof.details.get("trace", [])]
-    values = {k: proof.values[k] for k in names}
-    return proof.model_copy(update={"values": values})
+    return proof.model_copy(update={"values": {k: proof.values[k] for k in r.values}})
 
 
 @contextlib.contextmanager
@@ -422,13 +422,17 @@ def solve(
     context = {"start": start, "cancel": cancel, "emit": on_progress}
     q, lifted = p, False
     structure = qubo.recognize(p) if o.engine in ("auto", "qubo") else None
-    if structure is not None:
+    if structure is not None and qubo.available():
         r = _solve_qubo(p, structure, o, start + o.time_limit, context)
     elif o.engine == "qubo":
+        if structure is not None:
+            raise ValueError(f"qubo には QQA が必要です。{qubo.INSTALL} で導入してください")
         raise ValueError("qubo には、二値変数の積を含み、制約のないモデルが必要です")
     else:
         q, lifted = _linearize_products(p)
         r = _dispatch(q, o, start + o.time_limit, context)
+        if structure is not None and r.status != "optimal":
+            r.details["hint"] = f"この形の大きなモデルは QQA で大きく改善します: {qubo.INSTALL}"
     if r.status in ("optimal", "feasible"):
         values = r.values
         if lifted:
