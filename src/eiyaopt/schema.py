@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import math
+from html import escape
 from typing import Annotated, Any, Literal, Self
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
@@ -25,7 +26,21 @@ Name = Annotated[str, Field(min_length=1, max_length=256), AfterValidator(_name)
 Number = Annotated[float, Field(allow_inf_nan=False, ge=-1e12, le=1e12)]
 Coefficient = Annotated[Number, AfterValidator(_coefficient)]
 Kind = Literal["binary", "integer", "continuous"]
-Engine = Literal["auto", "highs", "knapsack", "assignment", "interval", "balance", "parity"]
+Engine = Literal[
+    "auto",
+    "portfolio",
+    "highs",
+    "cpsat",
+    "knapsack",
+    "assignment",
+    "interval",
+    "balance",
+    "parity",
+    "packing",
+    "tour",
+    "qubo",
+    "cuopt",
+]
 
 
 class Strict(BaseModel):
@@ -63,12 +78,21 @@ class Constraint(Strict):
     rhs: Number
 
 
+class Product(Strict):
+    """One quadratic objective term: c * a * b. A square repeats the same name."""
+
+    a: Name
+    b: Name
+    c: Coefficient
+
+
 class Problem(Strict):
     name: Name = "EiyaOpt"
     sense: Literal["max", "min"]
     variables: list[Variable] = Field(min_length=1)
     constraints: list[Constraint] = Field(default_factory=list)
-    objective: dict[Name, Coefficient]
+    objective: dict[Name, Coefficient] = Field(default_factory=dict)
+    quadratic: list[Product] = Field(default_factory=list)
     offset: Number = 0.0
 
     @model_validator(mode="after")
@@ -87,6 +111,10 @@ class Problem(Strict):
         for k in self.objective:
             if k not in variables:
                 raise ValueError(f"目的関数に未定義の変数 {k} があります")
+        for q in self.quadratic:
+            for k in (q.a, q.b):
+                if k not in variables:
+                    raise ValueError(f"目的関数の二次項に未定義の変数 {k} があります")
         return self
 
 
@@ -95,6 +123,9 @@ class Options(Strict):
     time_limit: float = Field(default=30.0, gt=0, le=86400)
     relative_gap: float = Field(default=0.0, ge=0, le=1)
     seed: int = Field(default=0, ge=0, le=2147483647)
+    threads: int = Field(
+        default=0, ge=0, le=256, description="0 uses the available cores, 1 is reproducible"
+    )
 
 
 class Request(Options):
@@ -122,6 +153,24 @@ class Result(Strict):
 
     def __getitem__(self, key: Any):
         return self.values[key if isinstance(key, str) else key.name]
+
+    def to_frame(self):
+        """Variables and values as a pandas data frame."""
+        import pandas as pd
+
+        return pd.DataFrame({"variable": list(self.values), "value": list(self.values.values())})
+
+    def _repr_html_(self) -> str:
+        rows = "".join(
+            f"<tr><td>{escape(k)}</td><td style='text-align:right'>{x:,.6g}</td></tr>"
+            for k, x in list(self.values.items())[:50]
+        )
+        more = f"<p>+{len(self.values) - 50}</p>" if len(self.values) > 50 else ""
+        value = "" if self.objective is None else f" · {self.objective:,.10g}"
+        head = (
+            f"<b>{escape(self.status)}</b>{value} · {escape(self.engine)} · {self.elapsed:.3f} s"
+        )
+        return f"<div>{head}<table>{rows}</table>{more}</div>"
 
 
 def loads(data: str | bytes):

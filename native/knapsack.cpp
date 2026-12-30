@@ -13,9 +13,15 @@
 #include <numeric>
 #include <vector>
 
+#if defined(_MSC_VER) && !defined(__clang__)
+#include <__msvc_int128.hpp>
+using Wide = std::_Signed128;
+#else
+using Wide = __int128;
+#endif
+
 namespace {
 using Number = long long;
-using Wide = __int128;
 using Clock = std::chrono::steady_clock;
 constexpr Number max_coefficient = 1'000'000'000'000LL;
 constexpr int max_items = 200'000;

@@ -25,6 +25,17 @@ def dot(terms, values, offset=0):
     return math.fsum([offset, *(values[k] * c for k, c in terms.items())])
 
 
+def evaluate(model: Problem, values):
+    """Objective in user units, exact when every coefficient and value is integral."""
+    total = dot(model.objective, values, model.offset)
+    if not model.quadratic:
+        return total
+    products = [(q.c, values[q.a], values[q.b]) for q in model.quadratic]
+    if isinstance(total, int) and all(int(x) == x for q in products for x in q):
+        return total + sum(int(c) * int(a) * int(b) for c, a, b in products)
+    return math.fsum([total, *(c * a * b for c, a, b in products)])
+
+
 def verify(
     model: Problem, values: Mapping[str, float | int], *, tolerance: float = 1e-6
 ) -> Check:
@@ -67,7 +78,7 @@ def verify(
                 raise ValueError
             delta = lhs - (int(r.rhs) if r.rhs.is_integer() else r.rhs)
             note(r.name, abs(delta) if r.op == "==" else delta if r.op == "<=" else -delta)
-        objective = dot(model.objective, values, model.offset)
+        objective = evaluate(model, values)
         if not math.isfinite(objective):
             raise ValueError
     except (OverflowError, ValueError):

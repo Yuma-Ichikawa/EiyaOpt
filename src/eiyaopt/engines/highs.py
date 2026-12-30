@@ -1,6 +1,7 @@
 """Sparse LP/MILP adapter. No model or solver state is shared across requests."""
 
 import math
+import threading
 from time import perf_counter
 
 from ..schema import Options, Problem, Result
@@ -34,6 +35,7 @@ def build(p: Problem):
             for v in p.variables
         ]
     start, index, data = [0], [], []
+    factors = []
     for r in p.constraints:
         # Prevent rows expressed in tiny units from disappearing inside the absolute tolerance.
         nonzero = [abs(c) for c in r.terms.values() if c]
@@ -45,6 +47,7 @@ def build(p: Problem):
         factor = 2 ** max(0, math.ceil(math.log2(1e-3 / smallest)))
         if max(nonzero, default=0) * factor >= 1e15:
             raise ValueError(f"{r.name}: 係数の桁差が大きすぎます。単位を変更してください")
+        factors.append(factor)
         lower.append(r.rhs * factor if r.op != "<=" else -math.inf)
         upper.append(r.rhs * factor if r.op != ">=" else math.inf)
         for k, c in r.terms.items():
@@ -57,37 +60,258 @@ def build(p: Problem):
     matrix.format_ = h.MatrixFormat.kRowwise
     matrix.num_row_, matrix.num_col_ = lp.num_row_, lp.num_col_
     matrix.start_, matrix.index_, matrix.value_ = start, index, data
-    return lp, mip
+    return lp, mip, factors
 
 
-def run(p: Problem, o: Options, deadline: float) -> Result:
-    import highspy as h
-
-    s = new_solver()
-    lp, mip = build(p)
+def objective_scale(p: Problem) -> int:
     costs = [abs(c) for c in p.objective.values() if c]
     scale = max(0, math.ceil(math.log2(1e-4 / min(costs, default=1.0))))
     if max(costs, default=0) * 2**scale >= 1e15:
         raise ValueError("目的係数の桁差が大きすぎます。単位を変更してください")
-    for option, value in (
-        ("user_objective_scale", scale),
-        ("threads", 1),
-        ("random_seed", o.seed),
-        ("mip_rel_gap", o.relative_gap),
-        ("mip_abs_gap", 0.0),
-        ("mip_feasibility_tolerance", 1e-7),
-    ):
+    return scale
+
+
+def configure(s, p: Problem, o: Options, lp, **extra):
+    """Apply the shared options and load the model."""
+    import highspy as h
+
+    for option, value in {
+        "user_objective_scale": objective_scale(p),
+        "threads": 1,
+        "random_seed": o.seed,
+        "mip_rel_gap": o.relative_gap,
+        "mip_abs_gap": 0.0,
+        "mip_feasibility_tolerance": 1e-7,
+        **extra,
+    }.items():
         if s.setOptionValue(option, value) != h.HighsStatus.kOk:
             raise ValueError(f"HiGHS option rejected: {option}")
     if s.passModel(lp) != h.HighsStatus.kOk:
         raise ValueError(
             "HiGHS がモデルを受理できませんでした。係数の桁数や単位を確認してください"
         )
+
+
+def pass_hessian(s, p: Problem):
+    """Attach a convex quadratic objective. Reject anything that is not provably convex."""
+    import highspy as h
+    import numpy as np
+
+    ix = {v.name: i for i, v in enumerate(p.variables)}
+    # HiGHS minimizes c'x + x'Qx/2. The caller has already normalized the sense.
+    entries: dict[tuple[int, int], float] = {}
+    for q in p.quadratic:
+        i, j = sorted((ix[q.a], ix[q.b]))
+        entries[i, j] = entries.get((i, j), 0.0) + q.c * (2 if i == j else 1)
+    used = sorted({i for key in entries for i in key})
+    if len(used) > 2000:
+        raise ValueError("二次項に含まれる連続変数は 2,000 個までです")
+    at = {i: n for n, i in enumerate(used)}
+    dense = np.zeros((len(used), len(used)))
+    for (i, j), c in entries.items():
+        dense[at[i], at[j]] = dense[at[j], at[i]] = c
+    spectrum = np.linalg.eigvalsh(dense)
+    if spectrum[0] < -1e-9 * max(1.0, abs(spectrum[-1])):
+        raise ValueError(
+            "二次の目的関数が凸ではありません。最小化では下に凸、最大化では上に凸にしてください"
+        )
+    hessian = h.HighsHessian()
+    hessian.dim_ = len(p.variables)
+    hessian.format_ = h.HessianFormat.kTriangular
+    columns = [[] for _ in p.variables]
+    for (i, j), c in entries.items():
+        if c:
+            columns[i].append((j, c))
+    start, index, value = [0], [], []
+    for column in columns:
+        for j, c in sorted(column):
+            index.append(j)
+            value.append(c)
+        start.append(len(index))
+    hessian.start_, hessian.index_, hessian.value_ = start, index, value
+    if s.passHessian(hessian) != h.HighsStatus.kOk:
+        raise ValueError("HiGHS が二次の目的関数を受理できませんでした")
+
+
+def sensitivity(s, p: Problem, factors) -> dict:
+    """Shadow prices and reduced costs of an optimal LP, in the units of the model."""
+    if len(p.constraints) + len(p.variables) > 5000:
+        return {}
+    solution = s.getSolution()
+    if not solution.dual_valid:
+        return {}
+    return {
+        "shadow_prices": {
+            r.name: float(d) * f
+            for r, d, f in zip(p.constraints, solution.row_dual, factors, strict=True)
+        },
+        "reduced_costs": {
+            v.name: float(d) for v, d in zip(p.variables, solution.col_dual, strict=True)
+        },
+    }
+
+
+_CONCURRENT_NONZEROS = 20_000  # smaller LPs finish before a second method has started
+_METHODS = (
+    ("dual-simplex", 0.0, {}),
+    ("interior-point", 0.3, {"solver": "ipx"}),
+    ("primal-simplex", 1.0, {"simplex_strategy": 4}),
+)
+
+
+def concurrent(p: Problem, o: Options, lp, deadline: float, cancel=None):
+    """Run several LP methods at once and keep the first that finishes.
+
+    No single method is best: simplex is ahead on network-like models, the interior point
+    method, followed by crossover to a vertex, on many large ones.
+    """
+    import highspy as h
+
+    final = (
+        h.HighsModelStatus.kOptimal,
+        h.HighsModelStatus.kInfeasible,
+        h.HighsModelStatus.kUnbounded,
+    )
+    done, stop = threading.Event(), threading.Event()
+    results: list[tuple] = []
+    lock = threading.Lock()
+
+    def member(name, options):
+        s = new_solver()
+        configure(s, p, o, lp, threads=1, **options)
+        s.setOptionValue("time_limit", max(0.01, deadline - perf_counter()))
+        for hook in ("cbSimplexInterrupt", "cbIpmInterrupt"):
+            getattr(s, hook).subscribe(lambda e: e.interrupt() if stop.is_set() else None)
+        s.HandleKeyboardInterrupt = False
+        code = s.run()
+        good = s.getModelStatus() in final
+        with lock:
+            if good and not stop.is_set():
+                stop.set()
+                results.insert(0, (s, code, name))
+            else:
+                results.append((s, code, name))
+        if good:
+            done.set()
+
+    threads: list[threading.Thread] = []
+    began = perf_counter()
+    count = min(len(_METHODS), o.threads or 8)
+    for name, delay, options in _METHODS[:count]:
+        while perf_counter() - began < delay and not done.is_set():
+            if (cancel and cancel.is_set()) or (threads and not threads[0].is_alive()):
+                break
+            done.wait(0.02)
+        if done.is_set() or (cancel and cancel.is_set()):
+            break
+        threads.append(threading.Thread(target=member, args=(name, options), daemon=True))
+        threads[-1].start()
+    while not done.wait(0.02) and any(t.is_alive() for t in threads):
+        if cancel and cancel.is_set():
+            break
+    stop.set()
+    for t in threads:
+        # The loser may be inside a factorization. It ends on its own and is ignored.
+        t.join(timeout=0.5 if results else 10)
+    with lock:
+        return results[0] if results else None
+
+
+def launch(s):
+    """Run in a fresh thread. HiGHS binds its thread pool to the calling thread, and a
+    host program may already have configured another number of threads there."""
+    box = []
+    thread = threading.Thread(target=lambda: box.append(s.run()), daemon=True)
+    thread.start()
+    # A timeout keeps the main thread responsive to Ctrl-C.
+    while thread.is_alive():
+        thread.join(0.2)
+    return box[0]
+
+
+def run(p: Problem, o: Options, deadline: float, *, cancel=None) -> Result:
+
+    s = new_solver()
+    if p.quadratic and p.sense == "max":
+        flipped = p.model_copy(
+            update={
+                "sense": "min",
+                "offset": -p.offset,
+                "objective": {k: -c for k, c in p.objective.items()},
+                "quadratic": [q.model_copy(update={"c": -q.c}) for q in p.quadratic],
+            }
+        )
+        r = run(flipped, o, deadline, cancel=cancel)
+        update = {
+            key: -getattr(r, key) for key in ("objective", "bound") if getattr(r, key) is not None
+        }
+        return r.model_copy(update=update)
+    lp, mip, factors = build(p)
+    entries = sum(len(r.terms) for r in p.constraints)
+    large = entries >= _CONCURRENT_NONZEROS and not mip and not p.quadratic
+    if large and o.engine != "highs" and o.threads != 1:
+        won = concurrent(p, o, lp, deadline, cancel)
+        if won:
+            r = interpret(won[0], p, won[1], mip, deadline, factors)
+            r.details["method"] = won[2]
+            return r
+    configure(s, p, o, lp, threads=max(1, o.threads))
+    if p.quadratic:
+        if mip:
+            raise ValueError("整数変数を含む場合、連続変数同士の積は扱えません")
+        pass_hessian(s, p)
     budget = deadline - perf_counter()
     if budget <= 0:
         return Result(engine="highs", status="limit", message="時間制限に達しました")
     s.setOptionValue("time_limit", budget)
-    code = s.run()
+    if cancel is not None:
+
+        def poll(event):
+            if cancel.is_set():
+                event.interrupt()
+
+        for hook in ("cbSimplexInterrupt", "cbIpmInterrupt", "cbMipInterrupt"):
+            getattr(s, hook).subscribe(poll)
+    s.HandleKeyboardInterrupt = False
+    code = launch(s)
+    return interpret(s, p, code, mip, deadline, factors)
+
+
+def conflict(p: Problem, deadline: float) -> dict:
+    """Rows and bounds that contradict each other, if the continuous relaxation shows it.
+
+    HiGHS ignores its time limit when it reduces an infeasible MILP. An LP is quick, and a
+    model that fails only because of integrality has no small explanation of this kind.
+    """
+    import highspy as h
+
+    if perf_counter() >= deadline or len(p.constraints) > 1000:
+        return {}
+    lp, _, _ = build(p)
+    lp.integrality_ = []
+    # Strategy 2 deletes rows of the LP. The light one settles conflicts with a bound. In this
+    # order, because HiGHS keeps an empty answer of the light strategy.
+    s = new_solver()
+    s.setOptionValue("time_limit", min(5.0, deadline - perf_counter()))
+    if s.passModel(lp) != h.HighsStatus.kOk:
+        return {}
+    launch(s)
+    if s.getModelStatus() != h.HighsModelStatus.kInfeasible:
+        return {}
+    for strategy in (2, 0):
+        s.setOptionValue("iis_strategy", strategy)
+        status, iis = s.getIis()
+        if status == h.HighsStatus.kOk and iis.valid_ and len(iis.row_index_):
+            return {
+                "conflict_rows": [p.constraints[i].name for i in iis.row_index_],
+                "conflict_bounds": [p.variables[i].name for i in iis.col_index_],
+            }
+    return {}
+
+
+def interpret(s, p: Problem, code, mip: bool, deadline: float, factors=()) -> Result:
+    import highspy as h
+
     ms, info = s.getModelStatus(), s.getInfo()
     S = h.HighsModelStatus
     meta = {
@@ -106,12 +330,7 @@ def run(p: Problem, o: Options, deadline: float) -> Result:
             "HiGHS の実行に失敗しました。既存の HiGHS スレッド設定との競合やモデルの数値を確認してください",
         )
     if ms == S.kInfeasible:
-        # Light IIS strategy only. A failed attempt is not a proof of any one row's guilt.
-        if perf_counter() < deadline and len(p.constraints) <= 2000:
-            status, iis = s.getIis()
-            if status == h.HighsStatus.kOk and iis.valid_:
-                meta["conflict_rows"] = [p.constraints[i].name for i in iis.row_index_]
-                meta["conflict_bounds"] = [p.variables[i].name for i in iis.col_index_]
+        meta.update(conflict(p, deadline))
         names = "、".join(meta.get("conflict_rows", [])[:3])
         return result(
             "infeasible",
@@ -150,9 +369,14 @@ def run(p: Problem, o: Options, deadline: float) -> Result:
         for v, a in zip(p.variables, solution.col_value)
     }
     gap = info.mip_gap if mip and math.isfinite(info.mip_gap) else None
-    closed = ms == S.kOptimal and (not mip or gap == 0)
+    # A finished tree may leave a gap of rounding size.
+    closed = ms == S.kOptimal and (not mip or gap is not None and gap <= 1e-8)
+    if closed:
+        gap = 0.0
     if not mip and closed:
         bound, gap = info.objective_function_value, 0.0
+        if not p.quadratic:
+            meta.update(sensitivity(s, p, factors))
     return result(
         "optimal" if closed else "feasible",
         "最適解を求めました" if closed else "実行可能解があります。最適性は未確定です",

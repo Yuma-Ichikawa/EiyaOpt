@@ -54,7 +54,9 @@ def test_dsl():
     with pytest.raises(TypeError):
         m.add(0 <= x <= 3)
     with pytest.raises(TypeError):
-        m.maximize(x * y)
+        m.maximize(x * y * x)
+    with pytest.raises(ValueError):
+        m.add(x * y <= 3)
 
 
 def test_regression_signed_and_independent_rows():

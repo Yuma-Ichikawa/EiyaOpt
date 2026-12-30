@@ -10,6 +10,7 @@ from tempfile import TemporaryDirectory
 
 from .engines.highs import new_solver
 from .schema import Problem, loads
+from .text import parse
 
 
 def read_problem(file: str | Path) -> Problem:
@@ -17,6 +18,12 @@ def read_problem(file: str | Path) -> Problem:
     suffix = path.suffix.lower()
     if suffix == ".json":
         return Problem.model_validate(loads(path.read_bytes()))
+    if suffix in (".eiya", ".txt"):
+        return parse(path.read_text(encoding="utf-8-sig"))
+    if suffix == ".xlsx":
+        from .workbook import read
+
+        return read(path.read_bytes())
     if suffix == ".gz" and Path(path.stem).suffix.lower() in (".mps", ".lp"):
         with TemporaryDirectory() as tmp:
             output = Path(tmp) / path.stem
@@ -24,7 +31,9 @@ def read_problem(file: str | Path) -> Problem:
                 shutil.copyfileobj(src, dst)
             return read_problem(output)
     if suffix not in (".lp", ".mps"):
-        raise ValueError("対応する拡張子は .json / .lp / .mps / .lp.gz / .mps.gz です")
+        raise ValueError(
+            "対応する拡張子は .eiya / .xlsx / .json / .lp / .mps / .lp.gz / .mps.gz です"
+        )
     import highspy as h
 
     s = new_solver()
@@ -111,7 +120,7 @@ def from_pulp(model) -> Problem:
         {
             "name": data["parameters"]["name"] or "PuLP",
             "sense": {-1: "max", 1: "min"}[data["parameters"]["sense"]],
-            "objective": terms(data["objective"]),
+            "objective": terms(data["objective"] or {"coefficients": []}),
             "offset": model.objective.constant if model.objective is not None else 0,
             "variables": variables,
             "constraints": [
