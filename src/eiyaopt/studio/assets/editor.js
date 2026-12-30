@@ -1,0 +1,288 @@
+// The model as a table, as formulas or as JSON. Each committed edit creates a new model.
+import { button, h, iconButton, segmented, toast } from "./dom.js";
+import { call } from "./api.js";
+import { format, parseNumber, t } from "./i18n.js";
+import { change, isSmall, state } from "./store.js";
+
+const clone = m => structuredClone(m);
+const unique = (base, used) => {
+  let i = 1;
+  while (used.has(`${base}${i}`)) i += 1;
+  return `${base}${i}`;
+};
+const rekey = (terms, from, to) =>
+  Object.fromEntries(Object.entries(terms).map(([k, v]) => [k === from ? to : k, v]));
+
+export function editor({ refresh, changed }) {
+  const m = state.current;
+  const small = isSmall(m);
+  const view = state.view === "table" && !small ? "large" : state.view;
+  const switcher = segmented(t("viewAs"), [["table", t("table")], ["text", t("formula")], ["json", t("json")]],
+    state.view, value => { state.view = value; state.source = null; state.sourceError = ""; refresh(); });
+  const body = view === "table" ? table(m, { refresh, changed })
+    : view === "large" ? h("p", { class: "secondary" }, t("largeModel", format(m.variables.length), format(m.constraints.length)))
+      : source(view, { refresh, changed });
+  return h("section", { class: "card stack", "aria-label": t("model") },
+    h("div", { class: "row spread row-wrap" }, h("h2", null, t("model")), switcher), body);
+}
+
+function commit(edit, { refresh, changed }, structural = false) {
+  const next = clone(state.current);
+  edit(next);
+  change(next);
+  if (structural) refresh();
+  changed();
+}
+
+function mark(input, message) {
+  input.setAttribute("aria-invalid", "true");
+  input.title = message;
+  toast(message);
+}
+function clear(input) {
+  input.removeAttribute("aria-invalid");
+  input.title = "";
+}
+
+function numberCell(label, value, apply, { empty = false, key }) {
+  const input = h("input", {
+    inputmode: "decimal", class: `number ${value === 0 ? "zero" : ""}`, "aria-label": label, autocomplete: "off",
+    value: value === null || value === undefined ? "" : String(value),
+    placeholder: empty ? t("none") : null, "data-cell": key,
+    onfocus: () => input.select(),
+    onchange: () => {
+      const x = parseNumber(input.value);
+      if (Number.isNaN(x) || (x === null && !empty)) return mark(input, t("badNumber"));
+      clear(input);
+      input.classList.toggle("zero", x === 0);
+      input.value = x === null ? "" : String(x);
+      const problem = apply(x);
+      if (problem) mark(input, problem);
+    },
+  });
+  return h("td", null, input);
+}
+
+function nameCell(label, value, used, apply, key) {
+  const input = h("input", {
+    value, "aria-label": label, maxlength: 256, autocomplete: "off", spellcheck: "false", "data-cell": key,
+    onchange: () => {
+      const name = input.value.trim();
+      if (!name) return mark(input, t("needName"));
+      if (name !== value && used.has(name)) return mark(input, t("duplicate", name));
+      clear(input);
+      if (name !== value) apply(name);
+    },
+  });
+  return h("th", { scope: "row" }, input);
+}
+
+export function formula(m) {
+  const node = h("p", { class: "formula" });
+  const terms = [...Object.entries(m.objective).map(([k, c]) => [c, k]),
+    ...(m.quadratic || []).map(q => [q.c, q.a === q.b ? `${q.a}²` : `${q.a} × ${q.b}`])].filter(([c]) => c);
+  if (m.offset || !terms.length) terms.push([m.offset || 0, ""]);
+  terms.slice(0, 40).forEach(([c, name], i) => {
+    node.append(i ? (c < 0 ? " − " : " + ") : c < 0 ? "−" : "");
+    if (Math.abs(c) !== 1 || !name) node.append(`${format(Math.abs(c), 6)} `);
+    if (name) node.append(h("em", null, name));
+  });
+  if (terms.length > 40) node.append(" …");
+  return node;
+}
+
+function table(m, hooks) {
+  const { refresh } = hooks;
+  const names = new Set(m.variables.map(v => v.name));
+  const rowNames = new Set(m.constraints.map(c => c.name));
+  const preview = h("div", null, formula(m));
+  const act = (edit, structural) => {
+    commit(edit, hooks, structural);
+    preview.replaceChildren(formula(state.current));
+  };
+  const setTerm = (terms, name, value) => { if (value) terms[name] = value; else delete terms[name]; };
+
+  const rename = (from, to) => act(n => {
+    n.variables.find(v => v.name === from).name = to;
+    n.objective = rekey(n.objective, from, to);
+    n.constraints.forEach(c => { c.terms = rekey(c.terms, from, to); });
+    (n.quadratic || []).forEach(q => { if (q.a === from) q.a = to; if (q.b === from) q.b = to; });
+  }, true);
+
+  const boundary = (i, key) => x => {
+    const v = state.current.variables[i];
+    const next = { ...v, [key]: x };
+    if (v.kind === "binary" && x !== 0 && x !== 1) return t("binaryBounds");
+    if (next.lb !== null && next.ub !== null && next.lb > next.ub) return t("badBounds");
+    act(n => { n.variables[i][key] = x; });
+    return null;
+  };
+
+  const variables = h("table", { class: "sheet-table", onpaste: event => paste(event, hooks) },
+    h("caption", { class: "visually-hidden" }, t("decisions")),
+    h("thead", null, h("tr", null, [t("name"), t("kind"), t("lower"), t("upper"), t("effect")].map((x, i) =>
+      h("th", { scope: "col", class: i > 1 ? "number" : "" }, x)), actions())),
+    h("tbody", null, m.variables.map((v, i) => h("tr", null,
+      nameCell(t("fieldOf", v.name, t("name")), v.name, names, to => rename(v.name, to), `v:${i}:0`),
+      h("td", null, h("select", {
+        "aria-label": t("fieldOf", v.name, t("kind")), value: v.kind,
+        onchange: event => act(n => {
+          const q = n.variables[i];
+          if (event.target.value === "binary") { q.lb = 0; q.ub = 1; }
+          else if (q.kind === "binary") q.ub = null;
+          q.kind = event.target.value;
+        }, true),
+      }, ["continuous", "integer", "binary"].map(k => h("option", { value: k }, t(k))))),
+      numberCell(t("fieldOf", v.name, t("lower")), v.lb, boundary(i, "lb"), { empty: true, key: `v:${i}:2` }),
+      numberCell(t("fieldOf", v.name, t("upper")), v.ub, boundary(i, "ub"), { empty: true, key: `v:${i}:3` }),
+      numberCell(t("fieldOf", v.name, t("effect")), m.objective[v.name] || 0,
+        x => act(n => setTerm(n.objective, n.variables[i].name, x)), { key: `v:${i}:4` }),
+      h("td", null, iconButton("trash", t("remove", v.name), () => act(n => {
+        n.variables.splice(i, 1);
+        delete n.objective[v.name];
+        n.constraints.forEach(c => delete c.terms[v.name]);
+        n.quadratic = (n.quadratic || []).filter(q => q.a !== v.name && q.b !== v.name);
+      }, true), { disabled: m.variables.length === 1 }))))));
+
+  const limits = h("table", { class: "sheet-table", onpaste: event => paste(event, hooks) },
+    h("caption", { class: "visually-hidden" }, t("limits")),
+    h("thead", null, h("tr", null, h("th", { scope: "col" }, t("name")),
+      h("th", { scope: "col" }, t("relation")), h("th", { scope: "col", class: "number" }, t("limit")),
+      m.variables.map(v => h("th", { scope: "col", class: "number" }, t("per", v.name))), actions())),
+    h("tbody", null, m.constraints.map((c, i) => h("tr", null,
+      nameCell(t("fieldOf", c.name, t("name")), c.name, rowNames,
+        to => act(n => { n.constraints[i].name = to; }, true), `c:${i}:0`),
+      h("td", null, h("select", {
+        class: "relation", "aria-label": t("fieldOf", c.name, t("relation")), value: c.op,
+        onchange: event => act(n => { n.constraints[i].op = event.target.value; }),
+      }, [["<=", "≤"], [">=", "≥"], ["==", "="]].map(([k, x]) => h("option", { value: k }, x)))),
+      numberCell(t("fieldOf", c.name, t("limit")), c.rhs,
+        x => act(n => { n.constraints[i].rhs = x; }), { key: `c:${i}:2` }),
+      m.variables.map((v, j) => numberCell(t("coefficient", c.name, v.name), c.terms[v.name] || 0,
+        x => act(n => setTerm(n.constraints[i].terms, n.variables[j].name, x)), { key: `c:${i}:${j + 3}` })),
+      h("td", null, iconButton("trash", t("remove", c.name),
+        () => act(n => n.constraints.splice(i, 1), true)))))));
+
+  return h("div", { class: "stack-loose" },
+    h("div", { class: "stack-tight" },
+      h("div", { class: "row spread row-wrap" }, h("h3", null, t("goal")),
+        segmented(t("direction"), [["max", t("maximize")], ["min", t("minimize")]], m.sense,
+          value => act(n => { n.sense = value; }, true))),
+      preview,
+      m.quadratic?.length ? h("div", { class: "notice" }, h("div", null, t("quadraticNote")),
+        button(t("editFormula"), () => { state.view = "text"; refresh(); }, { class: "plain" })) : null),
+    group(t("decisions"), t("decisionsHint"), variables, button(t("addVariable"), () => act(n => {
+      n.variables.push({ name: unique("x", names), kind: "continuous", lb: 0, ub: null });
+    }, true), { icon: "plus", class: "plain" })),
+    group(t("limits"), t("limitsHint"), limits, button(t("addConstraint"), () => act(n => {
+      n.constraints.push({ name: unique("c", rowNames), terms: {}, op: "<=", rhs: 0 });
+    }, true), { icon: "plus", class: "plain" })));
+}
+
+const actions = () => h("th", { scope: "col" }, h("span", { class: "visually-hidden" }, t("actions")));
+
+const group = (title, hint, content, action) => h("div", { class: "stack-tight" },
+  h("div", null, h("h3", null, title), h("p", { class: "footnote secondary" }, hint)),
+  h("div", { class: "scroller" }, content), h("div", { class: "row" }, action));
+
+// A block copied from Excel or Sheets fills the cells right and below the focused one.
+function paste(event, hooks) {
+  const text = event.clipboardData.getData("text/plain").replace(/\r/g, "").replace(/\n$/, "");
+  if (!/[\t\n]/.test(text)) return;
+  const [kind, row, column] = (event.target.dataset.cell || "").split(":");
+  if (!kind) return;
+  event.preventDefault();
+  const cells = text.split("\n").map(line => line.split("\t"));
+  const next = clone(state.current);
+  const list = kind === "v" ? next.variables : next.constraints;
+  for (const [i, line] of cells.entries()) {
+    const at = Number(row) + i;
+    while (list.length <= at) {
+      const used = new Set(list.map(x => x.name));
+      if (kind === "v") list.push({ name: unique("x", used), kind: "continuous", lb: 0, ub: null });
+      else list.push({ name: unique("c", used), terms: {}, op: "<=", rhs: 0 });
+    }
+    for (const [j, raw] of line.entries()) {
+      const target = Number(column) + j;
+      const item = list[at];
+      if (target === 0) {
+        const name = raw.trim();
+        if (!name || list.some((x, k) => k !== at && x.name === name)) return toast(t("duplicate", name));
+        if (kind === "v") {
+          next.objective = rekey(next.objective, item.name, name);
+          next.constraints.forEach(c => { c.terms = rekey(c.terms, item.name, name); });
+          (next.quadratic || []).forEach(q => { if (q.a === item.name) q.a = name; if (q.b === item.name) q.b = name; });
+        }
+        item.name = name;
+        continue;
+      }
+      if (kind === "v" && target === 1) continue;
+      const relation = { "<=": "<=", "≤": "<=", ">=": ">=", "≥": ">=", "=": "==", "==": "==" }[raw.trim()];
+      if (kind === "c" && relation) { item.op = relation; continue; }
+      const x = parseNumber(raw);
+      if (Number.isNaN(x)) return toast(t("badNumber"));
+      if (kind === "v") {
+        if (target === 2) item.lb = x;
+        else if (target === 3) item.ub = x;
+        else if (target === 4) { if (x) next.objective[item.name] = x; else delete next.objective[item.name]; }
+      } else if (target === 2) {
+        item.rhs = x || 0;
+      } else if (target - 3 < next.variables.length && target > 2) {
+        const { name } = next.variables[target - 3];
+        if (x) item.terms[name] = x; else delete item.terms[name];
+      }
+    }
+  }
+  change(next);
+  toast(t("pasted"));
+  hooks.refresh();
+  hooks.changed();
+}
+
+let timer;
+function source(form, hooks) {
+  const area = h("textarea", {
+    class: "source", spellcheck: "false", autocomplete: "off", autocapitalize: "off",
+    "aria-label": t("sourceLabel"), "aria-describedby": "source-message", value: state.source ?? "",
+    disabled: state.source === null,
+    oninput: () => { state.source = area.value; clearTimeout(timer); timer = setTimeout(apply, 500); },
+    onkeydown: event => {
+      if (event.key !== "Tab" || event.shiftKey || form !== "json") return;
+      event.preventDefault();
+      area.setRangeText("  ", area.selectionStart, area.selectionEnd, "end");
+    },
+  });
+  const message = h("div", { id: "source-message", "aria-live": "polite" });
+  const show = error => {
+    state.sourceError = error;
+    area.toggleAttribute("aria-invalid", Boolean(error));
+    if (error) area.setAttribute("aria-invalid", "true");
+    message.replaceChildren(error ? h("div", { class: "notice bad" }, h("div", null, error)) : "");
+  };
+  async function apply() {
+    const content = area.value;
+    try {
+      const { model } = await call("/api/convert", { content, source: form });
+      if (area.value !== content || !area.isConnected) return;
+      show("");
+      if (form === "text" && !/^\s*(#|\/\/)/.test(content)) model.name = state.current.name;
+      const text = state.source;
+      change(model);
+      state.source = text; // keep the person's own formatting
+      hooks.changed();
+    } catch (error) {
+      if (area.value === content) show(error.message);
+    }
+  }
+  if (state.source === null) {
+    call("/api/export", { model: state.current, target: form }).then(({ content }) => {
+      state.source = content;
+      area.value = content;
+      area.disabled = false;
+    }, error => show(error.message));
+  } else if (state.sourceError) {
+    show(state.sourceError);
+  }
+  return h("div", { class: "stack-tight" },
+    form === "text" && h("p", { class: "footnote secondary" }, t("formulaHint")), area, message);
+}

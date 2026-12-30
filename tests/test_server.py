@@ -1,43 +1,73 @@
+import base64
 import json
 import os
+import time
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
-from eiyaopt.server import MAX_BYTES, create_app
+from eiyaopt import dump, parse
+from eiyaopt.server import create_app
 
 ROOT = Path(__file__).resolve().parents[1]
-MODEL = json.loads((ROOT / "examples/cargo.json").read_text())
+MODEL = json.loads((ROOT / "examples/cargo.json").read_text(encoding="utf8"))
 JOB = {"model": MODEL, "time_limit": 5}
 TOKEN = "testtoken" * 5
+LOCAL = {"base_url": "http://127.0.0.1:8000", "client": ("127.0.0.1", 5000)}
+
+
+@pytest.fixture(autouse=True)
+def source_path(monkeypatch, tmp_path):
+    path = str(ROOT / "src") + os.pathsep + os.getenv("PYTHONPATH", "")
+    monkeypatch.setenv("PYTHONPATH", path)
+    monkeypatch.setenv("EIYAOPT_HOME", str(tmp_path))
+    monkeypatch.delenv("EIYAOPT_TOKEN", raising=False)
 
 
 @pytest.fixture
-def client(monkeypatch):
+def shared(monkeypatch):
     monkeypatch.setenv("EIYAOPT_TOKEN", TOKEN)
-    monkeypatch.setenv("PYTHONPATH", str(ROOT / "src") + os.pathsep + os.getenv("PYTHONPATH", ""))
     with TestClient(create_app(), headers={"Authorization": "Bearer " + TOKEN}) as client:
         yield client
 
 
-def test_contract(client):
-    for path in ("/", "/styles.css", "/app.js", "/healthz", "/api/schema", "/openapi.json"):
-        r = client.get(path)
+@pytest.fixture
+def local():
+    with TestClient(create_app(), **LOCAL) as client:
+        yield client
+
+
+def events(response):
+    return [json.loads(part[6:]) for part in response.text.split("\n\n") if part]
+
+
+def test_contract(shared):
+    for path in ("/", "/assets/app.css", "/assets/main.js", "/healthz", "/api/schema",
+                 "/openapi.json", "/llms.txt", "/api/templates?lang=en"):  # fmt: skip
+        r = shared.get(path)
         assert r.status_code == 200 and r.headers["X-Content-Type-Options"] == "nosniff"
-    assert client.get("/healthz").json()["auth_required"]
-    assert client.get("/../server.py").status_code == 404
-    assert (
-        client.post("/api/solve", json=JOB, headers={"Authorization": "Bearer no"}).status_code
-        == 401
-    )
-    r = client.post("/api/solve", json=JOB)
+        assert "unsafe" not in r.headers["Content-Security-Policy"]
+    assert shared.get("/healthz").json()["auth_required"]
+    for path in ("/../server.py", "/assets/../../server.py", "/assets/%2e%2e/%2e%2e/server.py"):
+        assert shared.get(path).status_code == 404
+    r = shared.post("/api/solve", json=JOB)
     assert r.status_code == 200
     assert r.json()["objective"] == 22 and r.json()["details"]["verified"]
     assert TOKEN not in r.text
 
 
-def test_limits(client):
+@pytest.mark.parametrize(
+    "path", ["/api/solve", "/api/solve/stream", "/api/convert", "/api/export", "/api/analyze",
+             "/api/relax", "/api/sweep", "/api/stop/x", "/mcp"]
+)  # fmt: skip
+def test_every_endpoint_needs_the_token(shared, path):
+    headers = {"Authorization": "Bearer no"}
+    assert shared.post(path, json={}, headers=headers).status_code == 401
+    assert shared.get("/api/info", headers=headers).status_code == 401
+
+
+def test_limits(shared):
     for data in (
         JOB | {"engine": "xyz"},
         JOB | {"time_limit": 61},
@@ -46,53 +76,168 @@ def test_limits(client):
         {"model": {}},
         JOB | {"seed": True},
     ):
-        r = client.post("/api/solve", json=data)
+        r = shared.post("/api/solve", json=data)
         assert r.status_code == 422 and isinstance(r.json()["detail"], str)
-    assert client.post("/api/solve", content="{}").status_code == 415
+    assert shared.post("/api/solve", content="{}").status_code == 415
+    kind = {"Content-Type": "application/json"}
     for content, expected in (
         (b'{"model": {}, "model":{}}', 422),
         (b"[" * 2000, 422),
         (b"not json", 422),
-        (b"a" * (MAX_BYTES + 1), 413),
+        (b"a" * (2**20 + 1), 413),
     ):
-        assert (
-            client.post(
-                "/api/solve", content=content, headers={"Content-Type": "application/json"}
-            ).status_code
-            == expected
-        )
+        assert shared.post("/api/solve", content=content, headers=kind).status_code == expected
+    many = {"sense": "max", "variables": [{"name": f"x{i}"} for i in range(5001)]}
+    assert shared.post("/api/solve", json={"model": many}).status_code == 413
 
 
-def test_token(monkeypatch):
+def test_only_this_computer_without_a_token(monkeypatch):
     monkeypatch.setenv("EIYAOPT_TOKEN", "short")
     with pytest.raises(ValueError):
         create_app()
     monkeypatch.delenv("EIYAOPT_TOKEN")
-    with TestClient(create_app()) as client:
-        assert client.post("/api/solve", json=JOB).status_code == 403
+    for options in (
+        {},
+        LOCAL | {"client": ("10.0.0.2", 5000)},
+        LOCAL | {"base_url": "http://evil.example"},
+    ):
+        with TestClient(create_app(), **options) as client:
+            assert client.post("/api/solve", json=JOB).status_code == 403
+            assert client.post("/mcp", json={}).status_code == 403
+    with TestClient(create_app(), **LOCAL) as client:
+        r = client.post("/mcp", json={}, headers={"Origin": "https://evil.example"})
+        assert r.status_code == 403
 
 
-def test_failure(monkeypatch, client):
-    from eiyaopt import server
+def test_stream(local):
+    seen = events(local.post("/api/solve/stream", json=JOB | {"lang": "en"}))
+    assert [e["type"] for e in (seen[0], seen[-1])] == ["job", "result"]
+    result = seen[-1]["data"]
+    assert result["objective"] == 22 and "maximum" in result["explanation"]["headline"]
+    assert result["constraints"][0]["binding"]
+    seen = events(local.post("/api/solve/stream", json=JOB | {"engine": "interval"}))
+    assert seen[-1]["type"] == "error" and "interval" in seen[-1]["data"]
 
-    class Process:
-        returncode = None
 
-        def kill(self):
-            self.returncode = -9
+def test_stop_keeps_the_best_solution(local):
+    from test_race import hard
 
-        async def wait(self):
-            return self.returncode
+    job = {"model": hard().model_dump(), "time_limit": 60, "threads": 2}
+    start = time.perf_counter()
+    app = local.app
+    # The test client buffers streams, so ask the worker pool itself.
+    import asyncio
 
-        async def communicate(self, payload):
-            raise TimeoutError
+    from eiyaopt.workers import Workers
 
-    proc = Process()
+    async def scenario():
+        pool, last = Workers(limit=1), None
+        async for event in pool.stream({"op": "solve", "job": job}, timeout=90, ident="a"):
+            last = event
+            if event["type"] == "progress" and event["data"]["objective"] is not None:
+                assert await pool.stop("a")
+        assert not await pool.stop("a")
+        # The same process serves the next request.
+        worker = pool.idle[0].process.pid
+        again = await pool.call({"op": "solve", "job": JOB}, timeout=30)
+        assert again["objective"] == 22 and pool.idle[0].process.pid == worker
+        await pool.close()
+        return last
 
-    async def create(*args, **kwargs):
-        assert "EIYAOPT_TOKEN" not in kwargs["env"]
-        return proc
+    last = asyncio.run(scenario())
+    assert app and last["type"] == "result" and last["data"]["status"] == "feasible"
+    assert time.perf_counter() - start < 40
 
-    monkeypatch.setattr(server.asyncio, "create_subprocess_exec", create)
-    assert client.post("/api/solve", json=JOB).status_code == 504
-    assert proc.returncode == -9
+
+def test_convert_export_relax_sweep(local):
+    text = "max: 45 a + 70 b\nwood: 2 a + 5 b <= 100\nlabor: 3 a + 2 b <= 90"
+    r = local.post("/api/convert", json={"content": text, "target": "lp"}).json()
+    assert r["summary"]["class"] == "LP" and "Maximize" in r["content"]
+    back = local.post("/api/convert", json={"content": r["content"], "source": "lp"}).json()
+    assert back["model"]["objective"] == {"a": 45, "b": 70}
+    model = parse(text)
+    out = local.post("/api/export", json={"model": model.model_dump(), "target": "text"}).json()
+    assert out["content"] == dump(model)
+    bad = local.post("/api/convert", json={"content": "max: x\nc: x <"})
+    assert bad.status_code == 422 and "2 行目" in bad.json()["detail"]
+
+    tight = parse("min: x + y\nneed: x + y >= 10\ncap: x <= 3\ncap2: y <= 4")
+    out = local.post("/api/relax", json={"model": tight.model_dump()}).json()
+    assert out["possible"] and out["changes"][0] == {
+        "constraint": "need", "op": ">=", "from": 10, "to": 7, "change": -3,
+    }  # fmt: skip
+    sweep = {"model": model.model_dump(), "kind": "rhs", "name": "wood", "start": 0, "stop": 60}
+    out = local.post("/api/sweep", json=sweep | {"steps": 3}).json()
+    assert [q["objective"] for q in out] == [0, 675, 1350]
+    assert local.post("/api/sweep", json=sweep | {"name": "none"}).status_code == 422
+
+
+def test_busy_and_timeout(monkeypatch, shared):
+    from eiyaopt import workers
+
+    async def slow(self, request, **_):
+        raise TimeoutError
+        yield
+
+    monkeypatch.setattr(workers.Workers, "stream", slow)
+    assert shared.post("/api/solve", json=JOB).status_code == 504
+
+    async def busy(self, request, **_):
+        raise workers.Busy("busy")
+        yield
+
+    monkeypatch.setattr(workers.Workers, "stream", busy)
+    r = shared.post("/api/solve", json=JOB)
+    assert r.status_code == 429 and r.headers["Retry-After"]
+
+
+def test_worker_never_sees_the_token(monkeypatch):
+    from eiyaopt.workers import environment
+
+    monkeypatch.setenv("EIYAOPT_TOKEN", TOKEN)
+    assert "EIYAOPT_TOKEN" not in environment()
+
+
+def test_desktop_requests():
+    class Host:
+        def __init__(self):
+            self.calls = []
+
+        def save(self, name, content, encoded):
+            assert not encoded
+            self.calls.append((name, content))
+            return True
+
+        def open_link(self, url):
+            return url.startswith("https://")
+
+        def answer(self, value):
+            self.calls.append(value)
+
+    host = Host()
+    with TestClient(create_app(TOKEN, shared=False, desktop=host), **LOCAL) as client:
+        assert (
+            client.post("/api/desktop/save", json={"name": "a", "content": "b"}).status_code
+            == 401
+        )
+        client.headers["Authorization"] = "Bearer " + TOKEN
+        assert client.get("/api/info").json()["desktop"]
+        r = client.post("/api/desktop/save", json={"name": "a.csv", "content": "値"})
+        assert r.json() == {"saved": True} and host.calls == [("a.csv", "値")]
+        assert client.post("/api/desktop/open", json={"url": "file:///etc"}).json() == {
+            "opened": False
+        }
+    with TestClient(create_app(TOKEN), **LOCAL) as client:
+        client.headers["Authorization"] = "Bearer " + TOKEN
+        r = client.post("/api/desktop/save", json={"name": "a", "content": "b"})
+        assert r.status_code == 404
+
+
+def test_studio_link_round_trip():
+    pytest.importorskip("mcp")
+    from eiyaopt.mcp_server import link
+
+    model = parse("max: 椅子\nc: 椅子 <= 4\nc2: 椅子 >= 1").model_dump()
+    code = link(model).split("#model=")[1]
+    data = json.loads(base64.urlsafe_b64decode(code + "=" * (-len(code) % 4)))
+    assert parse(dump(type(parse("max: x")).model_validate(data))).model_dump() == model
