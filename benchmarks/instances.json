@@ -1,0 +1,17 @@
+{
+  "source": "https://miplib.zib.de/WebData/instances/",
+  "solutions": "https://miplib.zib.de/downloads/miplib2017-v38.solu",
+  "exact": {
+    "binkar10_1": 6742.200024
+  },
+  "development": [
+    "pk1", "timtab1", "glass4", "neos5", "ran14x18-disj-8", "beasleyC3", "aflow40b", "b1c1s1",
+    "roll3000", "neos-911970", "air05", "bnatt400", "cod105", "gmu-35-40", "supportcase26",
+    "neos-3046615-murg", "assign1-5-8"
+  ],
+  "holdout": [
+    "binkar10_1", "cvs16r128-89", "eil33-2", "gen-ip054", "graphdraw-domain", "ic97_potential",
+    "icir97_tension", "markshare2", "mas74", "mik-250-20-75-4", "n5-3", "neos-1445765", "neos17",
+    "neos859080", "qap10", "rococoC10-001000", "swath1", "swath3"
+  ]
+}
