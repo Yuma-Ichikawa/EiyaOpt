@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "eiyaopt": {
+      "command": "uvx",
+      "args": ["--from", "eiyaopt[mcp] @ git+https://github.com/Yuma-Ichikawa/EiyaOpt", "eiyaopt", "mcp"]
+    }
+  }
+}

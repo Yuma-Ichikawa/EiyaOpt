@@ -1,0 +1,9 @@
+{
+  "name": "eiyaopt",
+  "displayName": "EiyaOpt",
+  "version": "0.2.0",
+  "description": "Solve planning, budgeting, scheduling and allocation problems with verified results",
+  "author": { "name": "Yuma Ichikawa" },
+  "repository": "https://github.com/Yuma-Ichikawa/EiyaOpt",
+  "keywords": ["optimization", "milp", "planning", "mcp"]
+}

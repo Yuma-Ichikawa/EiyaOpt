@@ -1,0 +1,12 @@
+{
+  "name": "eiyaopt",
+  "description": "Optimization tools for AI assistants",
+  "owner": { "name": "Yuma Ichikawa" },
+  "plugins": [
+    {
+      "name": "eiyaopt",
+      "source": "./plugins/eiyaopt",
+      "description": "Solve planning, budgeting, scheduling and allocation problems with verified results"
+    }
+  ]
+}

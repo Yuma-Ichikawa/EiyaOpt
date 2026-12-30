@@ -1,0 +1,317 @@
+"""Model Context Protocol server: the solver as tools for Claude, ChatGPT, Cursor and others.
+
+Hosts that support MCP Apps also show results in an interactive view. All others get the same
+content as text and structured data.
+"""
+
+from __future__ import annotations
+
+import base64
+import json
+import os
+from pathlib import Path
+from typing import Annotated, Any, Literal
+
+from mcp.server import MCPServer
+from mcp.server.apps import Apps
+from mcp.server.mcpserver import Context
+from mcp.server.mcpserver.exceptions import ToolError
+from mcp_types import ToolAnnotations
+from pydantic import BaseModel, Field
+
+from . import __version__, jobs
+from .insights import number
+from .schema import Problem
+from .templates import catalog
+from .workers import Busy, WorkerFailed, Workers
+
+VIEW = "ui://eiyaopt/result.html"
+_HERE = Path(__file__).parent
+_READ = ToolAnnotations(read_only_hint=True, destructive_hint=False, open_world_hint=False)
+
+Text = Annotated[
+    str,
+    Field(
+        description="Plain-text model. Example: 'max: 45 chair + 70 desk\\nwood: 2 chair + 5 desk"
+        " <= 100\\nlabor: 3 chair + 2 desk <= 90\\nint chair, desk'. Labels name constraints,"
+        " 'x <= 40' without a label is a bound, 'int', 'bin' and 'free' declare variables that"
+        " otherwise are continuous and nonnegative."
+    ),
+]
+Lang = Annotated[Literal["ja", "en"], Field(description="Language of the explanation")]
+
+
+class Solution(BaseModel):
+    """A verified answer with everything needed to explain it."""
+
+    status: str = Field(description="optimal, feasible, infeasible, unbounded, limit or error")
+    objective: float | None = None
+    values: dict[str, float] = Field(default_factory=dict, description="Nonzero variables")
+    zero_variables: int = 0
+    bound: float | None = None
+    gap: float | None = None
+    explanation: dict[str, Any] = Field(default_factory=dict)
+    constraints: list[dict[str, Any]] = Field(default_factory=list)
+    shadow_prices: dict[str, float] = Field(default_factory=dict)
+    engine: str = ""
+    elapsed: float = 0
+    model_name: str = ""
+    sense: str = ""
+
+
+def link(model: dict, base: str = "http://127.0.0.1:8000/") -> str:
+    """Address that opens a model in a running Studio. The fragment stays in the browser."""
+    slim = {k: v for k, v in model.items() if v or k in ("objective", "constraints")}
+    data = json.dumps(slim, ensure_ascii=False, separators=(",", ":")).encode()
+    return f"{base}#model={base64.urlsafe_b64encode(data).decode().rstrip('=')}"
+
+
+def _view() -> str:
+    """One self-contained document, since hosts block requests from the sandboxed frame."""
+    page = (_HERE / "studio" / "result-view.html").read_text(encoding="utf8")
+    tokens = (_HERE / "studio" / "assets" / "tokens.css").read_text(encoding="utf8")
+    return page.replace("/*TOKENS*/", tokens)
+
+
+def create_server(workers: Workers | None = None, max_seconds: float = 86400) -> MCPServer:
+    pool = workers or Workers(limit=4)
+    apps = Apps()
+    apps.add_html_resource(
+        VIEW,
+        _view(),
+        title="EiyaOpt",
+        description="Interactive view of an optimization result",
+        prefers_border=True,
+    )
+
+    async def ask(request: dict, **options) -> Any:
+        """Tell the assistant what was wrong, so that it can correct the model itself."""
+        try:
+            return await pool.call(request, **options)
+        except TimeoutError as exc:
+            raise ToolError("The solver exceeded its time limit") from exc
+        except (ValueError, Busy, WorkerFailed) as exc:
+            raise ToolError(str(exc)) from exc
+
+    async def read(model: str) -> dict:
+        stripped = model.lstrip()
+        form = "json" if stripped.startswith("{") else "text"
+        if stripped[:9].lower().startswith(("maximize", "minimize")) and "subject to" in (
+            stripped.lower()
+        ):
+            form = "lp"
+        return await ask({"op": "convert", "content": model, "from": form}, timeout=60)
+
+    def budget(seconds: float) -> float:
+        return max(0.1, min(seconds, max_seconds))
+
+    @apps.tool(
+        resource_uri=VIEW,
+        name="solve_optimization",
+        title="Solve an optimization model",
+        annotations=_READ,
+        description="Find the best plan under limits (LP, MILP, convex QP). Returns a verified"
+        " solution, the binding constraints and a plain-language explanation. Ask the user for"
+        " missing numbers before calling. For solves over a minute use submit_job.",
+    )
+    async def solve_optimization(
+        model: Text,
+        ctx: Context,
+        time_limit: Annotated[float, Field(gt=0, le=600, description="Seconds")] = 20,
+        relative_gap: Annotated[float, Field(ge=0, le=1)] = 0,
+        language: Lang = "en",
+    ) -> Solution:
+        problem = (await read(model))["model"]
+        limit = budget(time_limit)
+
+        async def progress(point):
+            text = f"best {number(point['objective'])}, bound {number(point['bound'])}"
+            await ctx.report_progress(min(point["t"], limit), limit, text)
+
+        job = {"model": problem, "time_limit": limit, "relative_gap": relative_gap}
+        request = {"op": "solve", "job": job, "lang": language}
+        r = await ask(request, timeout=limit + 30, on_progress=progress)
+        values = {k: v for k, v in r["values"].items() if abs(v) > 1e-9}
+        shown = dict(sorted(values.items(), key=lambda kv: -abs(kv[1]))[:500])
+        rows = sorted(r["constraints"], key=lambda q: not q["binding"])[:200]
+        return Solution(
+            status=r["status"],
+            objective=r["objective"],
+            values={k: v for k, v in values.items() if k in shown},
+            zero_variables=len(r["values"]) - len(values),
+            bound=r["bound"],
+            gap=r["gap"],
+            explanation=r["explanation"],
+            constraints=rows,
+            shadow_prices={
+                k: v for k, v in r["details"].get("shadow_prices", {}).items() if abs(v) > 1e-9
+            },
+            engine=r["engine"],
+            elapsed=r["elapsed"],
+            model_name=problem["name"],
+            sense=problem["sense"],
+        )
+
+    server = MCPServer(
+        "eiyaopt",
+        title="EiyaOpt",
+        version=__version__,
+        description="Optimization solver with verified answers",
+        website_url="https://github.com/Yuma-Ichikawa/EiyaOpt",
+        instructions=(_HERE / "assistant.md").read_text(encoding="utf8"),
+        extensions=[apps],
+        log_level="WARNING",
+    )
+
+    @server.tool(title="Check a model without solving", annotations=_READ)
+    async def check_model(model: Text) -> dict[str, Any]:
+        """Parse a model and report its size, class and variables. Use it to catch mistakes and
+        to show the user what was understood. Also returns a link that opens it in the Studio."""
+        out = await read(model)
+        problem = out["model"]
+        content = await ask({"op": "export", "model": problem, "to": "text"}, timeout=30)
+        return {
+            "summary": out["summary"],
+            "normalized": content["content"][:20000],
+            "studio_link": link(problem) if len(json.dumps(problem)) < 20000 else None,
+        }
+
+    @server.tool(title="Suggest which limits to relax", annotations=_READ)
+    async def suggest_relaxation(model: Text) -> dict[str, Any]:
+        """For an infeasible model, find the smallest change of the constraint limits that makes
+        a plan possible. Present the changes as options for the user to approve."""
+        problem = (await read(model))["model"]
+        return await ask({"op": "relax", "model": problem}, timeout=40)
+
+    @server.tool(title="Suggest different plans of similar value", annotations=_READ)
+    async def suggest_alternatives(
+        model: Text,
+        within: Annotated[
+            float, Field(ge=0, le=1, description="Allowed loss, 0.05 is 5%")
+        ] = 0.05,
+        count: Annotated[int, Field(ge=1, le=10)] = 3,
+    ) -> list[dict[str, Any]]:
+        """Find clearly different plans that are nearly as good as the best one. Use it when
+        the best plan has drawbacks that the model does not know about."""
+        problem = (await read(model))["model"]
+        job = {"model": problem, "time_limit": budget(20)}
+        r = await ask({"op": "solve", "job": job}, timeout=60)
+        if not r["values"]:
+            raise ToolError(f"There is no plan to vary: {r['status']}")
+        r = {k: v for k, v in r.items() if k not in ("explanation", "constraints")}
+        request = {"op": "alternatives", "model": problem, "result": r}
+        return await ask(request | {"within": within, "count": count}, timeout=90)
+
+    @server.tool(title="Compare scenarios", annotations=_READ)
+    async def compare_scenarios(
+        model: Text,
+        scenarios: Annotated[
+            list[dict[str, Any]],
+            Field(
+                description="Each item: {'name': 'More wood', 'rhs': {'wood': 120}}. Allowed keys"
+                " besides name: rhs, objective, lb, ub, each mapping a name to its new number."
+            ),
+        ],
+        time_limit: Annotated[float, Field(gt=0, le=60, description="Seconds each")] = 10,
+    ) -> list[dict[str, Any]]:
+        """Answer what-if questions by solving named variations of one model."""
+        if not 1 <= len(scenarios) <= 50:
+            raise ToolError("Pass between 1 and 50 scenarios")
+        problem = (await read(model))["model"]
+        limit = budget(time_limit)
+        request = {"op": "compare", "model": problem, "scenarios": scenarios, "time_limit": limit}
+        return await ask(request, timeout=limit * len(scenarios) + 30)
+
+    @server.tool(title="Convert a model", annotations=_READ)
+    async def convert_model(
+        content: str,
+        source: Literal["text", "json", "lp", "mps"],
+        target: Literal["text", "json", "lp", "mps", "python"],
+    ) -> str:
+        """Convert between the text format, JSON, LP, MPS and Python code."""
+        request = {"op": "convert", "content": content, "from": source, "to": target}
+        return (await ask(request, timeout=60))["content"]
+
+    @server.tool(title="Example models", annotations=_READ)
+    async def list_examples(language: Lang = "en") -> list[dict[str, str]]:
+        """Small working models for common decisions, in the text format."""
+        from .text import dump
+
+        return [
+            {
+                "id": t["id"],
+                "title": t["title"],
+                "use_for": t["summary"],
+                "model": dump(Problem.model_validate(t["model"])),
+            }
+            for t in catalog(language)
+        ]
+
+    if max_seconds > 60:  # queued jobs write to this computer and need a personal deployment
+
+        @server.tool(
+            title="Queue a long solve",
+            annotations=ToolAnnotations(read_only_hint=False, destructive_hint=False),
+        )
+        async def submit_job(
+            model: Text,
+            name: str = "mcp",
+            time_limit: Annotated[float, Field(gt=0, le=604800, description="Seconds")] = 600,
+            threads: Annotated[int, Field(ge=1, le=256)] = 4,
+        ) -> dict[str, Any]:
+            """Queue a solve that may take minutes or hours. Poll it with job_status."""
+            problem = Problem.model_validate((await read(model))["model"])
+            threads = min(threads, os.cpu_count() or 1)
+            ident = jobs.submit_model(problem, name=name, seconds=time_limit, cpus=threads)
+            return {"job_id": ident, "state": "PENDING"}
+
+        @server.tool(title="Status of a queued solve", annotations=_READ)
+        def job_status(job_id: int) -> dict[str, Any]:
+            """State of a queued solve, with its result once it has finished."""
+            try:
+                job = jobs.show(job_id)
+            except ValueError as exc:
+                raise ToolError(str(exc)) from exc
+            return {k: job[k] for k in ("id", "name", "state", "elapsed", "reason")} | {
+                "result": jobs.result(job_id)
+            }
+
+        @server.tool(
+            title="Cancel a queued solve",
+            annotations=ToolAnnotations(read_only_hint=False, destructive_hint=True),
+        )
+        def cancel_job(job_id: int) -> dict[str, Any]:
+            """Cancel a pending or running job."""
+            try:
+                return {"cancelled": jobs.cancel([str(job_id)])}
+            except ValueError as exc:
+                raise ToolError(str(exc)) from exc
+
+    @server.resource("eiyaopt://guide", mime_type="text/markdown", title="Modelling guide")
+    def guide() -> str:
+        return (_HERE / "assistant.md").read_text(encoding="utf8")
+
+    @server.resource("eiyaopt://schema", mime_type="application/json", title="Model JSON Schema")
+    def schema() -> str:
+        return json.dumps(Problem.model_json_schema(), ensure_ascii=False)
+
+    @server.prompt(title="Turn a decision into a model")
+    def formulate(situation: str) -> str:
+        """Guide the assistant from a description to a solved, explained model."""
+        return (
+            "Help me decide with EiyaOpt.\n\n"
+            f"Situation:\n{situation}\n\n"
+            "1. List the decisions, the goal and every limit you found. Ask me for any number"
+            " that is missing. Do not guess.\n"
+            "2. Write the model in the EiyaOpt text format and run check_model.\n"
+            "3. Run solve_optimization, then explain the plan and the bottlenecks in my"
+            " language.\n"
+            "4. Offer one or two useful what-if comparisons."
+        )
+
+    return server
+
+
+def main():
+    """Serve over stdio."""
+    create_server().run()
