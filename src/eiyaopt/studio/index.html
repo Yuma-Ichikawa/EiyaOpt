@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#fafbfe">
+  <title>EiyaOpt Studio · 数理最適化</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script defer src="/app.js"></script>
+</head>
+<body>
+<header>
+  <div class="container bar">
+    <div class="brand">
+      <svg width="34" height="34" viewBox="0 0 36 36" aria-hidden="true">
+        <path fill="#7276ff" d="M10 3H35L29 10H5Z"/>
+        <path fill="#4548ef" d="M8 14H29L23 21H3Z"/>
+        <path fill="#2427ae" d="M6 25H27L21 32H1Z"/>
+      </svg>
+      EiyaOpt<span>Studio</span>
+    </div>
+    <nav aria-label="ツール">
+      <button id="history" title="実行履歴" aria-label="実行履歴"><i data-icon="history"></i><span>実行履歴</span></button>
+      <button id="help" title="使い方" aria-label="使い方"><i data-icon="help"></i><span>使い方</span></button>
+      <span class="divider"></span>
+      <button id="open-file" class="outline" title="モデルを読み込む" aria-label="モデルを読み込む"><i data-icon="upload"></i><span>読込</span></button>
+      <button id="save-file" class="outline" title="モデルを保存" aria-label="モデルを保存"><i data-icon="download"></i><span>保存</span></button>
+      <input id="file" type="file" accept=".json,application/json" hidden>
+    </nav>
+  </div>
+</header>
+<main class="container">
+  <div class="hero">
+    <div class="project">
+      <div class="title-row">
+        <h1 id="title"></h1>
+        <button id="rename" class="icon-only" aria-label="モデル名を変更" title="モデル名を変更"><i data-icon="edit"></i></button>
+      </div>
+      <div class="project-meta">
+        <button id="examples"><i data-icon="layers"></i>サンプル<i data-icon="down"></i></button>
+        <span class="divider"></span><span id="summary"></span>
+      </div>
+    </div>
+    <div class="actions">
+      <button class="outline" id="settings"><i data-icon="settings"></i>設定</button>
+      <button class="primary" id="run"><i data-icon="play"></i>最適化を実行<kbd id="shortcut">Ctrl ↵</kbd></button>
+    </div>
+  </div>
+  <div id="alert" hidden role="alert"></div>
+  <div class="workspace">
+    <section class="card" aria-labelledby="model-head">
+      <div class="panel-head">
+        <h2 id="model-head"><i data-icon="cube"></i>モデル</h2>
+        <div class="toggle">
+          <button id="table-view" aria-pressed="true"><i data-icon="table"></i>テーブル</button>
+          <button id="json-view" aria-pressed="false"><i data-icon="code"></i>JSON</button>
+        </div>
+      </div>
+      <div id="editor"></div>
+      <div class="json-block" id="json-block" hidden>
+        <label class="muted" for="source">モデルの JSON を直接編集できます。</label>
+        <textarea id="source" spellcheck="false" autocomplete="off" aria-label="モデル JSON"></textarea>
+        <button class="outline" id="format">整形</button>
+      </div>
+    </section>
+    <section class="card" id="result" aria-labelledby="result-head">
+      <div class="panel-head">
+        <h2 id="result-head"><i data-icon="chart"></i>実行結果</h2>
+        <div class="result-tools">
+          <span id="status" role="status"></span>
+          <button class="icon-only" id="download-result" aria-label="結果を JSON で保存" title="結果を JSON で保存" disabled><i data-icon="download"></i></button>
+        </div>
+      </div>
+      <div id="metrics"></div>
+      <div id="tabs" hidden>
+        <button data-tab="solution" aria-pressed="true">変数の値</button>
+        <button data-tab="constraints" aria-pressed="false">制約の充足状況</button>
+        <button data-tab="raw" aria-pressed="false">JSON</button>
+      </div>
+      <div id="output"></div>
+    </section>
+  </div>
+  <footer>
+    <span id="engine-info"></span>
+    <span id="run-info"></span>
+  </footer>
+</main>
+<dialog id="modal" aria-labelledby="dialog-title">
+  <div class="panel-head"><h2 id="dialog-title"></h2><button id="close" class="icon-only" aria-label="閉じる"><i data-icon="x"></i></button></div>
+  <div id="dialog-body"></div>
+</dialog>
+<div id="notice" role="status" hidden></div>
+</body>
+</html>

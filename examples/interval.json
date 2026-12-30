@@ -1,0 +1,66 @@
+{
+  "name": "会議室の予約",
+  "sense": "max",
+  "variables": [
+    {
+      "name": "A",
+      "kind": "binary",
+      "lb": 0.0,
+      "ub": 1.0
+    },
+    {
+      "name": "B",
+      "kind": "binary",
+      "lb": 0.0,
+      "ub": 1.0
+    },
+    {
+      "name": "C",
+      "kind": "binary",
+      "lb": 0.0,
+      "ub": 1.0
+    },
+    {
+      "name": "D",
+      "kind": "binary",
+      "lb": 0.0,
+      "ub": 1.0
+    }
+  ],
+  "constraints": [
+    {
+      "name": "09時",
+      "terms": {
+        "A": 1.0,
+        "B": 1.0
+      },
+      "op": "<=",
+      "rhs": 1.0
+    },
+    {
+      "name": "10時",
+      "terms": {
+        "B": 1.0,
+        "C": 1.0
+      },
+      "op": "<=",
+      "rhs": 1.0
+    },
+    {
+      "name": "11時",
+      "terms": {
+        "C": 1.0,
+        "D": 1.0
+      },
+      "op": "<=",
+      "rhs": 1.0
+    }
+  ],
+  "objective": {
+    "A": 6.0,
+    "B": 9.0,
+    "C": 4.0,
+    "D": 7.0
+  },
+  "offset": 0.0
+}

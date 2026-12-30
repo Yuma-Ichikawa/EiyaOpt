@@ -1,0 +1,42 @@
+{
+  "name": "積荷の選択",
+  "sense": "max",
+  "variables": [
+    {
+      "name": "camera",
+      "kind": "binary",
+      "lb": 0.0,
+      "ub": 1.0
+    },
+    {
+      "name": "tent",
+      "kind": "binary",
+      "lb": 0.0,
+      "ub": 1.0
+    },
+    {
+      "name": "water",
+      "kind": "binary",
+      "lb": 0.0,
+      "ub": 1.0
+    }
+  ],
+  "constraints": [
+    {
+      "name": "重量",
+      "terms": {
+        "camera": 1.0,
+        "tent": 2.0,
+        "water": 3.0
+      },
+      "op": "<=",
+      "rhs": 5.0
+    }
+  ],
+  "objective": {
+    "camera": 6.0,
+    "tent": 10.0,
+    "water": 12.0
+  },
+  "offset": 0.0
+}

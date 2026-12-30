@@ -1,0 +1,150 @@
+{
+  "eiyaopt": "0.1.0",
+  "highs": "1.16.1",
+  "python": "3.12.16",
+  "reference": "miplib2017-v38.solu",
+  "time_limit": 10.0,
+  "seed": 0,
+  "threads": 1,
+  "relative_gap": 0,
+  "tolerance": 1e-06,
+  "cases": [
+    {
+      "name": "pk1",
+      "reference": 11.0,
+      "sha256": "6c64530538b254a8ae648f8f8f188847366ae52da560fdec0ad290c642973ba0",
+      "status": "feasible",
+      "engine": "highs",
+      "objective": 17.999999900000162,
+      "bound": 0.0,
+      "gap": 1.0,
+      "elapsed": 10.004150609005592,
+      "message": "実行可能解があります。最適性は未確定です",
+      "details": {
+        "version": "1.16.1",
+        "termination": "Time limit reached",
+        "nodes": 8058,
+        "solver_seconds": 10.000976889001322,
+        "max_violation": 9.999985195463523e-08,
+        "verified": true
+      },
+      "checker": {
+        "valid": true,
+        "summary": [
+          "Check SOL: Integrality 1 Constraints 1 Objective 1",
+          "Maximum violations: Integrality 0 Constraints 9.999983799999999e-08 Objective 0"
+        ],
+        "returncode": 0
+      },
+      "matches_reference": false
+    },
+    {
+      "name": "gen-ip002",
+      "reference": -4783.733392,
+      "sha256": "cb37e723fa2187947981215bf9c8ba40d452984d7b9be3467e9f9d18f0343f78",
+      "status": "feasible",
+      "engine": "highs",
+      "objective": -4763.2729736,
+      "bound": -4837.39521627263,
+      "gap": 0.015561199847971255,
+      "elapsed": 10.003584330996091,
+      "message": "実行可能解があります。最適性は未確定です",
+      "details": {
+        "version": "1.16.1",
+        "termination": "Time limit reached",
+        "nodes": 8571,
+        "solver_seconds": 10.001324263997958,
+        "max_violation": 0.0,
+        "verified": true
+      },
+      "checker": {
+        "valid": true,
+        "summary": [
+          "Check SOL: Integrality 1 Constraints 1 Objective 1",
+          "Maximum violations: Integrality 0 Constraints 0 Objective 0"
+        ],
+        "returncode": 0
+      },
+      "matches_reference": false
+    },
+    {
+      "name": "sp150x300d",
+      "reference": 69.0,
+      "sha256": "47051527397e27d1a62d0462ded35042d5eb5f4c4a3b5e3257c82279b97f1e42",
+      "status": "optimal",
+      "engine": "highs",
+      "objective": 69,
+      "bound": 69.0,
+      "gap": 0.0,
+      "elapsed": 0.08249127900489839,
+      "message": "最適解を求めました",
+      "details": {
+        "version": "1.16.1",
+        "termination": "Optimal",
+        "nodes": 1,
+        "solver_seconds": 0.0755187830000068,
+        "max_violation": 1.3642420526593924e-12,
+        "verified": true
+      },
+      "checker": {
+        "valid": true,
+        "summary": [
+          "Check SOL: Integrality 1 Constraints 1 Objective 1",
+          "Maximum violations: Integrality 0 Constraints 1.25e-12 Objective 0"
+        ],
+        "returncode": 0
+      },
+      "matches_reference": true
+    },
+    {
+      "name": "neos-3046615-murg",
+      "reference": 1600.0,
+      "sha256": "07d98d3032b201c023a7628a75974093c945987119a19803bcc69f0476956e19",
+      "status": "feasible",
+      "engine": "highs",
+      "objective": 1600,
+      "bound": 1558.0,
+      "gap": 0.02625,
+      "elapsed": 10.014878226000292,
+      "message": "実行可能解があります。最適性は未確定です",
+      "details": {
+        "version": "1.16.1",
+        "termination": "Time limit reached",
+        "nodes": 2334,
+        "solver_seconds": 10.00768810500449,
+        "max_violation": 2.842170943040401e-14,
+        "verified": true
+      },
+      "checker": {
+        "valid": true,
+        "summary": [
+          "Check SOL: Integrality 1 Constraints 1 Objective 1",
+          "Maximum violations: Integrality 0 Constraints 2.8e-14 Objective 0"
+        ],
+        "returncode": 0
+      },
+      "matches_reference": true
+    },
+    {
+      "name": "neos859080",
+      "reference": null,
+      "sha256": "bace2c785ab613cdd997b74197a44eca35b7b7871b18e4d958a9e83fa5ee205b",
+      "status": "infeasible",
+      "engine": "highs",
+      "objective": null,
+      "bound": null,
+      "gap": null,
+      "elapsed": 0.2566307789966231,
+      "message": "実行可能解がありません",
+      "details": {
+        "version": "1.16.1",
+        "termination": "Infeasible",
+        "nodes": 1,
+        "solver_seconds": 0.2516234729991993,
+        "conflict_rows": [],
+        "conflict_bounds": []
+      },
+      "matches_reference": true
+    }
+  ]
+}

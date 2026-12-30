@@ -1,0 +1,156 @@
+{
+  "eiyaopt": "0.1.0",
+  "highs": "1.16.1",
+  "python": "3.12.16",
+  "reference": "miplib2017-v38.solu",
+  "time_limit": 10.0,
+  "seed": 0,
+  "threads": 1,
+  "relative_gap": 0,
+  "tolerance": 1e-06,
+  "cases": [
+    {
+      "name": "markshare_4_0",
+      "reference": 1.0,
+      "sha256": "1a1feb04f5637db9f69be53bd6224fcd9fe5b8d750870d9b2002b535d25f4353",
+      "status": "optimal",
+      "engine": "balance",
+      "objective": 1,
+      "bound": 1,
+      "gap": 0.0,
+      "elapsed": 0.014237235998734832,
+      "message": "資源の未使用量が最小となる組合せを求めました",
+      "details": {
+        "method": "meet-in-the-middle",
+        "unused": 1,
+        "max_violation": 0.0,
+        "verified": true
+      },
+      "checker": {
+        "valid": true,
+        "summary": [
+          "Check SOL: Integrality 1 Constraints 1 Objective 1",
+          "Maximum violations: Integrality 0 Constraints 0 Objective 0"
+        ],
+        "returncode": 0
+      },
+      "matches_reference": true
+    },
+    {
+      "name": "markshare2",
+      "reference": 1.0,
+      "sha256": "8b1ea0bee5d89f3247cfbf6fd5fbd1234ea48e1d7081a8b7fbd827602b4b8914",
+      "status": "feasible",
+      "engine": "highs",
+      "objective": 86.00000000000075,
+      "bound": 0.0,
+      "gap": 1.0,
+      "elapsed": 10.00377937900339,
+      "message": "実行可能解があります。最適性は未確定です",
+      "details": {
+        "version": "1.16.1",
+        "termination": "Time limit reached",
+        "nodes": 9254,
+        "solver_seconds": 10.001579561001563,
+        "max_violation": 4.547473508864641e-13,
+        "verified": true
+      },
+      "checker": {
+        "valid": true,
+        "summary": [
+          "Check SOL: Integrality 1 Constraints 1 Objective 1",
+          "Maximum violations: Integrality 0 Constraints 4.899999999999999e-13 Objective 7.3e-15"
+        ],
+        "returncode": 0
+      },
+      "matches_reference": false
+    },
+    {
+      "name": "gen-ip054",
+      "reference": 6840.96564179,
+      "sha256": "b5089ebc97c43bd583fcadf30955b8800861044d632d747c0b7ac73f19b9e6f3",
+      "status": "feasible",
+      "engine": "highs",
+      "objective": 6871.710143095001,
+      "bound": 6768.6881400954335,
+      "gap": 0.014992192751773149,
+      "elapsed": 10.002515300999221,
+      "message": "実行可能解があります。最適性は未確定です",
+      "details": {
+        "version": "1.16.1",
+        "termination": "Time limit reached",
+        "nodes": 15838,
+        "solver_seconds": 10.000544695998542,
+        "max_violation": 0.0,
+        "verified": true
+      },
+      "checker": {
+        "valid": true,
+        "summary": [
+          "Check SOL: Integrality 1 Constraints 1 Objective 1",
+          "Maximum violations: Integrality 0 Constraints 0 Objective 1e-12"
+        ],
+        "returncode": 0
+      },
+      "matches_reference": false
+    },
+    {
+      "name": "enlight_hard",
+      "reference": 37.0,
+      "sha256": "942168c2126a2a91ae3ec1ededea59bc1af0cad55f94223edf4c03d20e831f66",
+      "status": "optimal",
+      "engine": "parity",
+      "objective": 37,
+      "bound": 37,
+      "gap": 0.0,
+      "elapsed": 0.005342003001715057,
+      "message": "偶奇条件で候補を絞り、最適解を求めました",
+      "details": {
+        "method": "parity-elimination",
+        "checked": 1,
+        "rank": 100,
+        "free": 0,
+        "max_violation": 0.0,
+        "verified": true
+      },
+      "checker": {
+        "valid": true,
+        "summary": [
+          "Check SOL: Integrality 1 Constraints 1 Objective 1",
+          "Maximum violations: Integrality 0 Constraints 0 Objective 0"
+        ],
+        "returncode": 0
+      },
+      "matches_reference": true
+    },
+    {
+      "name": "timtab1",
+      "reference": 764771.99999978,
+      "sha256": "5867d1a9c1067a849211c1a61bdb8839fb0025255dde09989d0ed333e0674d7a",
+      "status": "feasible",
+      "engine": "highs",
+      "objective": 814678.9999997801,
+      "bound": 651278.1202761916,
+      "gap": 0.20057087481527397,
+      "elapsed": 10.029279878996022,
+      "message": "実行可能解があります。最適性は未確定です",
+      "details": {
+        "version": "1.16.1",
+        "termination": "Time limit reached",
+        "nodes": 1626,
+        "solver_seconds": 10.023323508998146,
+        "max_violation": 1.0658141036401503e-13,
+        "verified": true
+      },
+      "checker": {
+        "valid": true,
+        "summary": [
+          "Check SOL: Integrality 1 Constraints 1 Objective 1",
+          "Maximum violations: Integrality 0 Constraints 1.1e-13 Objective 3.7892466666575e-11"
+        ],
+        "returncode": 0
+      },
+      "matches_reference": false
+    }
+  ]
+}

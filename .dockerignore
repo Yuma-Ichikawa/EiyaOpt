@@ -1,0 +1,15 @@
+**
+!pyproject.toml
+!setup.py
+!README.md
+!MANIFEST.in
+!native/
+!native/*.cpp
+!src/
+!src/eiyaopt/
+!src/eiyaopt/**
+!deploy/
+!deploy/requirements.lock
+**/__pycache__/
+**/*.so
+**/*.pyc

@@ -1,0 +1,17 @@
+__pycache__/
+*.py[cod]
+*.so
+*.o
+*.pyd
+.venv/
+build/
+dist/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.coverage*
+.env
+*.lic
+private/
+benchmarks/results*.json
+pytest-of-*/
