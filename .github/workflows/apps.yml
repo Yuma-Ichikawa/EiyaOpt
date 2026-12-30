@@ -1,0 +1,37 @@
+name: Applications
+'on':
+  workflow_call:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, macos-15-intel, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    env:
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - run: python -m pip install ".[desktop,package]"
+      - run: choco install innosetup --no-progress -y
+        if: runner.os == 'Windows'
+      - name: Build, open and self-test the application
+        run: python packaging/build.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: EiyaOpt-${{ matrix.os }}
+          path: |
+            dist/*.dmg
+            dist/*.zip
+            dist/*.exe
+          if-no-files-found: error
+          retention-days: 30

@@ -15,3 +15,8 @@ dist/
 private/
 benchmarks/results*.json
 pytest-of-*/
+*.dmg
+*.mcpb
+slurm-*.out
+.DS_Store
+*.iconset/

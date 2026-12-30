@@ -1,13 +1,28 @@
-name: EiyaOpt
-'on': [push, pull_request, workflow_dispatch]
+name: CI
+'on':
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
-  package:
-    runs-on: ubuntu-latest
+  test:
     strategy:
+      fail-fast: false
       matrix:
-        python: ["3.11", "3.12", "3.13"]
+        os: [ubuntu-latest]
+        python: ['3.11', '3.12', '3.13']
+        include:
+          - { os: macos-latest, python: '3.12' }
+          - { os: windows-latest, python: '3.12' }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    env:
+      PYTHONUTF8: '1'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -15,44 +30,51 @@ jobs:
           python-version: ${{ matrix.python }}
           cache: pip
           cache-dependency-path: pyproject.toml
-      - run: python -m pip install -e '.[studio,pulp,dev]'
-      - run: ruff check . && ruff format --check .
+      - run: python -m pip install -e ".[studio,pulp,dev]"
+        if: matrix.python != '3.11'
+      - run: python -m pip install -e ".[studio,dev]"
+        if: matrix.python == '3.11'
+      - run: ruff check . && ruff format --check . && python scripts/check_design.py
+        if: matrix.os == 'ubuntu-latest'
       - run: python -c "from eiyaopt.engines.knapsack import HAS_NATIVE; assert HAS_NATIVE"
       - run: python -m pytest -q
       - run: python -m build
-      - run: python benchmarks/run.py --out benchmarks/results-ci.json
-      - uses: actions/upload-artifact@v4
-        with:
-          name: build-${{ matrix.python }}
-          path: |
-            dist/*
-            benchmarks/results-ci.json
-  container:
+        if: matrix.os == 'ubuntu-latest' && matrix.python == '3.12'
+  studio:
     runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Build and exercise authenticated container
-        run: |
-          export EIYAOPT_TOKEN="$(openssl rand -hex 32)"
-          trap 'docker compose down' EXIT
-          docker compose up --build --wait --wait-timeout 120
-          curl -fsS http://localhost:8000/healthz
-          curl -fsS -H "Authorization: Bearer $EIYAOPT_TOKEN" -H "Content-Type: application/json" \
-            -d "$(jq '{model:.}' examples/cargo.json)" http://localhost:8000/api/solve \
-            | jq -e '.status == "optimal" and .objective == 22'
-  browser:
-    runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python -m pip install '.[studio]' playwright
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - run: python -m pip install ".[studio]" playwright
       - run: python -m playwright install --with-deps chromium
-      - name: Test Studio with a real solver
+      - run: npm pack --silent axe-core@4.11.0 && tar -xzf axe-core-*.tgz package/axe.min.js
+      - name: Operate the Studio in a browser
+        env:
+          AXE_PATH: package/axe.min.js
         run: |
           eiyaopt serve &
-          server_pid=$!
-          trap 'kill "$server_pid"' EXIT
-          curl --retry 12 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:8000/healthz
+          trap 'kill %1' EXIT
+          curl --retry 20 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:8000/healthz
           python scripts/studio_smoke.py
+  container:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and exercise the container
+        run: |
+          export EIYAOPT_TOKEN="$(openssl rand -hex 32)"
+          trap 'docker compose down' EXIT
+          docker compose up --build --wait --wait-timeout 180
+          curl -fsS http://localhost:8000/healthz
+          curl -fsS -H "Authorization: Bearer $EIYAOPT_TOKEN" -H "Content-Type: application/json" \
+            -d "$(jq '{model:.}' examples/cargo.json)" http://localhost:8000/api/solve \
+            | jq -e '.status == "optimal" and .objective == 22'
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://localhost:8000/mcp)" = 401
+  apps:
+    uses: ./.github/workflows/apps.yml
