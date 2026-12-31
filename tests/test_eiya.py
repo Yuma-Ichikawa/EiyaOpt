@@ -121,10 +121,12 @@ def test_the_tree_can_be_drawn():
     for message in seen:
         assert message["kind"] == "tree"
         for number, parent, depth, bound, state in message["nodes"]:
-            assert parent == 0 or known[parent] == depth - 1
-            known[number] = depth
             assert state in range(4)
-            assert bound is None or bound >= r.objective - 1e-6 or state != 1
+            bound = np.inf if bound is None else bound
+            if parent:
+                assert known[parent][0] == depth - 1
+                assert bound <= known[parent][1] + 1e-6  # a part is never better than the whole
+            known[number] = depth, bound
     assert len(known) > 10
 
 
