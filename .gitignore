@@ -20,3 +20,4 @@ pytest-of-*/
 slurm-*.out
 .DS_Store
 *.iconset/
+benchmarks/.cache/

@@ -18,7 +18,7 @@ export const MESSAGES_JA = [
   ["{0} does not support this nonlinear model. Choose auto", "{0} はこの非線形モデルに対応していません。自動を選んでください"],
   ["Nonlinear models need the native kernels. Install a C++ compiler or a wheel", "非線形モデルには拡張モジュールが必要です。C++ コンパイラか配布版を使ってください"],
   ["The nl file ends too early", "nl ファイルが途中で終わっています"],
-  ["Only the text form of nl files is supported. Write it with the option “g”", "nl ファイルはテキスト形式（オプション g）だけに対応しています"],
+  ["This is not an nl file", "nl ファイルではありません"],
   ["The nl file uses {0}, which is not supported", "nl ファイルに未対応の要素 {0} があります"],
   ["Operator {0} of the nl file is not supported", "nl ファイルの演算子 {0} には対応していません"],
   ["you cannot divide by 0", "0 では割れません"],

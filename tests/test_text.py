@@ -126,7 +126,9 @@ def test_templates_have_known_optima(lang):
     found = {t["id"]: solve(t["model"]) for t in catalog(lang)}
     assert all(r.status == "optimal" and r.details["verified"] for r in found.values())
     for t in catalog(lang):
-        single = solve(t["model"], engine="spatial" if t["id"] == "pricing" else "highs").objective
+        single = solve(
+            t["model"], engine="spatial" if t["id"] == "pricing" else "highs"
+        ).objective
         assert found[t["id"]].objective == pytest.approx(single, abs=1e-6)
     for key, value in optima.items():
         assert found[key].objective == pytest.approx(value), key

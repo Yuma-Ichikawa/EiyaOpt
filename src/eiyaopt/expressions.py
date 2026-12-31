@@ -133,6 +133,29 @@ class Expr:
     def __abs__(self):
         return _owner(self).define("abs", self)
 
+    # NumPy looks for these names, so np.exp(x) works on decisions.
+
+    def exp(self):
+        return _owner(self).define("exp", self)
+
+    def log(self):
+        return _owner(self).define("log", self)
+
+    def sqrt(self):
+        return _owner(self).define("power", self, 0.5)
+
+    def sin(self):
+        return _owner(self).define("sin", self)
+
+    def cos(self):
+        return _owner(self).define("cos", self)
+
+    def tan(self):
+        return self.sin() / self.cos()
+
+    def tanh(self):
+        return _owner(self).define("tanh", self)
+
     def __le__(self, other):
         return Relation(self - other, "<=")
 

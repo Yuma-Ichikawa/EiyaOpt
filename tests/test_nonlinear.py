@@ -214,6 +214,14 @@ def test_linear_forms_are_exact():
     assert functions.linearize(parse("min: exp(x)")) is None
 
 
+def test_a_maximum_that_should_be_large_needs_a_switch():
+    m = Model()
+    x = m.var("x", lb=-4, ub=4)
+    top = maximum(absolute(x), x + 2)
+    r = m.add(x <= -1.5).maximize(0.1 * x + top * top).solve()
+    assert r.status == "optimal" and r.objective == pytest.approx(15.6)
+
+
 def test_least_maximum_is_a_linear_program():
     p = parse("min: max(3 x + y, 10 - x, 2 y) + abs(x - 1)\nx + y >= 4")
     q = functions.linearize(p)

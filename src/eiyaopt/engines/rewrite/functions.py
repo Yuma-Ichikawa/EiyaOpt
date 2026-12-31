@@ -158,13 +158,13 @@ def _sinking(p: Problem) -> set[str]:
         out -= {
             k for k, c in r.terms.items() if c * (1 if r.op == "<=" else -1) < 0 or r.op == "=="
         }
-    for d in reversed(p.definitions):
+    for q in p.quadratic:
+        out.difference_update((q.a, q.b))
+    for d in reversed(p.definitions):  # last, since it asks what happens to the result
         rising = d.function == "max" and d.variable in out  # in both of its arguments
         for k, c in (*d.terms.items(), *d.by.items()):
             if not (rising and c >= 0):
                 out.discard(k)
-    for q in p.quadratic:
-        out.difference_update((q.a, q.b))
     return out
 
 

@@ -46,10 +46,9 @@ class Climber {
 public:
     explicit Climber(const Landscape& land) : land_(land), descent_(land) {}
 
-    // Value and gradient of the objective with respect to all free variables.
-    bool tangent(std::vector<double>& x, std::vector<double>& g) {
+    // Gradient of weight x with respect to all free variables. Completes x.
+    bool tangent(std::vector<double>& x, std::vector<double> weight, std::vector<double>& g) {
         if (!land_.complete(x)) return false;
-        std::vector<double> weight = land_.base.cost;
         land_.pull(x, weight);
         g.clear();
         for (int j : land_.free) g.push_back(weight[j]);

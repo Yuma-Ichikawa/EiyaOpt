@@ -1,4 +1,5 @@
-// Is the objective convex on a box? Second derivatives are bounded with interval arithmetic.
+// Is a weighted sum of the variables convex on a box, as a function of the free ones? Second
+// derivatives are bounded with interval arithmetic.
 //
 // Close to a minimum, boxes multiply because lines cannot follow a curved valley. Once the
 // objective is known to be convex on the box, one tangent plane bounds all of it exactly.
@@ -74,9 +75,17 @@ class Curvature {
 public:
     explicit Curvature(const Landscape& land) : land_(land), place_(land.base.n, -1) {
         for (int j : land.free) place_[j] = k_++;
-        // Only what the objective depends on matters.
+    }
+    bool useful() const { return k_ > 0 && k_ <= 40; }
+    // Large forms are looked at less often.
+    int pace() const { return k_ <= 12 ? 2 : 4; }
+
+private:
+    // Only what the sum depends on matters.
+    void trace(const std::vector<double>& weight) {
+        const Landscape& land = land_;
         needed_.assign(land.base.n, 0);
-        for (int j = 0; j < land.base.n; ++j) needed_[j] = land.base.cost[j] != 0;
+        for (int j = 0; j < land.base.n; ++j) needed_[j] = weight[j] != 0;
         for (auto c = land.curves.rbegin(); c != land.curves.rend(); ++c) {
             if (!needed_[c->out]) continue;
             if (c->op == Op::affine) {
@@ -88,11 +97,12 @@ public:
             }
         }
     }
-    bool useful() const { return k_ > 0 && k_ <= 16; }
 
-    // Whether cost(x) is convex on the box. Integer variables count as continuous.
-    bool convex(const Bounds& b) {
+public:
+    // Whether weight x is convex on the box. Integer variables count as continuous.
+    bool convex(const Bounds& b, const std::vector<double>& weight) {
         const int n = land_.base.n;
+        trace(weight);
         first_.assign(n, {});
         second_.assign(n, {});
         for (int j = 0; j < n; ++j)
@@ -140,9 +150,9 @@ public:
         }
         std::vector<Range> total(size, zero);
         for (int j = 0; j < n; ++j)
-            if (land_.base.cost[j] != 0 && !second_[j].empty())
+            if (weight[j] != 0 && !second_[j].empty())
                 for (std::size_t e = 0; e < size; ++e)
-                    total[e] = plus(total[e], scaled(land_.base.cost[j], second_[j][e]));
+                    total[e] = plus(total[e], scaled(weight[j], second_[j][e]));
         return semidefinite(total);
     }
 

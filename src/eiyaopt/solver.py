@@ -72,7 +72,8 @@ def _continuous(p: Problem, o: Options, deadline: float, context) -> Result:
     if p.quadratic and o.engine in _GENERAL:
         # The active set method of HiGHS is exact and fast, but sometimes it runs in circles.
         now = perf_counter()
-        r = highs.run(p, o, now + 0.3 * max(0.0, deadline - now), **context)
+        patience = min(0.3 * max(0.0, deadline - now), 0.5 + len(p.variables) / 100)
+        r = highs.run(p, o, now + patience, **context)
         return r if r.status == "optimal" else _curved(p, o, deadline, context)
     return highs.run(p, o, deadline, **context)
 

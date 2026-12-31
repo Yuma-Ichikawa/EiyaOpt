@@ -21,7 +21,7 @@ def read_problem(file: str | Path) -> Problem:
     if suffix in (".eiya", ".txt"):
         return parse(path.read_text(encoding="utf-8-sig"))
     if suffix == ".nl":
-        from .nl import load
+        from .ampl import load
 
         return load(path)
     if suffix == ".xlsx":

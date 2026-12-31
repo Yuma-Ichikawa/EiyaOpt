@@ -238,6 +238,7 @@ def _parser() -> argparse.ArgumentParser:
     convert = sub.add_parser("convert", help="convert between model formats")
     convert.add_argument("file", type=Path)
     convert.add_argument("--to", choices=FORMATS, default="json")
+    sub.add_parser("cite", help="BibTeX for EiyaOpt and its methods")
     sub.add_parser("schema", help="JSON Schema of an API request")
     server = sub.add_parser("serve", help="start the Studio and the HTTP API")
     server.add_argument("--host", default="127.0.0.1")
@@ -312,6 +313,13 @@ def _plan(parser, args) -> int:
     return plan(args)
 
 
+def _cite(parser, args) -> int:
+    from .citations import cite
+
+    print(cite(), end="")
+    return 0
+
+
 def _convert(parser, args) -> int:
     print(export(read_problem(args.file), args.to).rstrip("\n"))
     return 0
@@ -325,6 +333,7 @@ def _relax(parser, args) -> int:
 _COMMANDS = {
     "app": _app,
     "check": lambda parser, args: _check(read_problem(args.file), args.result),
+    "cite": _cite,
     "convert": _convert,
     "gpu": _gpu,
     "mcp": _mcp,
@@ -370,7 +379,7 @@ def main(argv=None) -> int:
         if argv and argv[0] in _SLURM:
             return _slurm(argv[0], argv[1:])
         if "-AMPL" in argv[1:]:
-            from .nl import run as ampl
+            from .ampl import run as ampl
 
             return ampl(argv)
         parser = _parser()

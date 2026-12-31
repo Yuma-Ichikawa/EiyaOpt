@@ -300,6 +300,20 @@ void everywhere(const Curve& c, double l, double u, double x, Add add) {
     add(Line{c.out, c.a, -1, -s, 0, form > 0 ? at - room : -inf, form > 0 ? inf : at + room});
 }
 
+// If the argument only takes the values base + k, a convex function lies above the line through
+// two neighbours. That line is closer than any tangent.
+template <class Add>
+void between(const Curve& c, double l, double u, double x, double base, Add add) {
+    if (!std::isfinite(l) || !std::isfinite(u)) return;
+    const double p = base + std::floor(x - base), q = p + 1;
+    const int form = p >= l - 1e-9 && q <= u + 1e-9 ? shape(c, std::min(l, p), std::max(u, q)) : 0;
+    if (form == 0) return;
+    const double fp = value(c, p), s = value(c, q) - fp, at = fp - s * p;
+    if (!std::isfinite(at) || std::fabs(s) > 1e9) return;
+    const double room = 1e-14 * (std::fabs(fp) + std::fabs(s * p) + std::fabs(s)) + 1e-300;
+    add(Line{c.out, c.a, -1, -s, 0, form > 0 ? at - room : -inf, form > 0 ? inf : at + room});
+}
+
 // The most violated valid lines for one function at the point x of a relaxation.
 template <class Add>
 void support(const Curve& c, const Bounds& b, const std::vector<double>& x, Add add) {

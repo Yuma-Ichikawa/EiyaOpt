@@ -5,9 +5,9 @@ import math
 import pytest
 
 from eiyaopt import solve
+from eiyaopt.ampl import loads
 from eiyaopt.cli import main
 from eiyaopt.engines.solvers import spatial
-from eiyaopt.nl import loads
 
 # minimize (x0 - 1)^2 + exp(x1) + 2 x2 with x0 x1 >= 1, x0 + x2 = 3 (a range on x1), x2 integer
 MODEL = """g3 1 1 0\t# problem small
@@ -83,7 +83,7 @@ def test_ampl_convention(tmp_path, capsys):
 @pytest.mark.parametrize(
     "old, new, message",
     [
-        ("g3", "b3", "text form"),
+        ("g3", "h3", "not an nl file"),
         ("o44", "o49", "Operator 49"),
         ("G0 1\n2 2\n", "L0\n", "segment"),
         ("x1\n0 1\n", "", None),

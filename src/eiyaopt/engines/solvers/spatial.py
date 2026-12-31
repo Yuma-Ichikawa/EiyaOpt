@@ -17,6 +17,8 @@ from ...schema import Definition, Options, Problem, Result
 from ...verify import evaluate, verify
 from .. import view
 from ..rewrite.convexify import convexify
+from ..rewrite.eliminate import eliminate
+from ..rewrite.logs import separate
 
 try:
     from eiyaopt import _spatial
@@ -173,12 +175,13 @@ def run(p: Problem, o: Options, deadline: float, *, start, cancel=None, emit=Non
         raise ValueError(
             "Nonlinear models need the native kernels. Install a C++ compiler or a wheel"
         )
-    flat = Flat(convexify(p))
+    small, restore = eliminate(separate(p))
+    flat = Flat(convexify(small))
     threads = o.threads or min(8, os.cpu_count() or 1)
     gap = max(TOLERANCE, o.relative_gap)
     handle = flat.start(threads, o.seed, deadline - perf_counter(), gap, on_view is not None)
     tree = view.Tree(on_view, start) if on_view else None
-    race = _Follow(p, flat, start, emit)
+    race = _Follow(p, flat, restore, start, emit)
     pause = 0.001
     try:
         while True:
@@ -200,8 +203,8 @@ def run(p: Problem, o: Options, deadline: float, *, start, cancel=None, emit=Non
 class _Follow:
     """Collects news of the search and turns the last of them into a result."""
 
-    def __init__(self, p: Problem, flat: Flat, start: float, emit):
-        self.p, self.flat, self.start, self.emit = p, flat, start, emit
+    def __init__(self, p: Problem, flat: Flat, restore, start: float, emit):
+        self.p, self.flat, self.restore, self.start, self.emit = p, flat, restore, start, emit
         self.values, self.objective, self.bound = None, math.inf, -math.inf
         self.broken = 0.0  # by how much the values miss a constraint
         self.trace: list[dict] = []
@@ -210,7 +213,7 @@ class _Follow:
         flat, before = self.flat, (self.objective, self.bound)
         for _, raw in news["found"]:
             try:
-                values = flat.values(np.frombuffer(raw).tolist())
+                values = self.restore(flat.values(np.frombuffer(raw).tolist()))
                 objective = flat.sign * evaluate(self.p, values)
             except (ValueError, OverflowError):
                 continue

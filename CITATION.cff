@@ -1,0 +1,40 @@
+cff-version: 1.2.0
+message: If you use EiyaOpt in your work, please cite it. If it solved quadratic binary models with QQA, please cite the paper below as well.
+type: software
+title: "EiyaOpt: Optimization with proofs"
+abstract: Finds the best plan under your limits and proves it. Linear, integer, quadratic and nonlinear models, documents turned into models by an AI, a Studio, desktop apps and tools for AI assistants.
+authors:
+  - family-names: Ichikawa
+    given-names: Yuma
+repository-code: https://github.com/Yuma-Ichikawa/EiyaOpt
+url: https://github.com/Yuma-Ichikawa/EiyaOpt
+version: 0.2.0
+date-released: 2026-12-31
+keywords: [optimization, integer programming, global optimization, quasi-quantum annealing]
+references:
+  - type: conference-paper
+    title: Optimization by Parallel Quasi-Quantum Annealing with Gradient-Based Sampling
+    authors:
+      - {family-names: Ichikawa, given-names: Yuma}
+      - {family-names: Arai, given-names: Yamato}
+    collection-title: The Thirteenth International Conference on Learning Representations
+    year: 2025
+    url: https://openreview.net/forum?id=9EfBeXaXf0
+  - type: conference-paper
+    title: Controlling Continuous Relaxation for Combinatorial Optimization
+    authors:
+      - {family-names: Ichikawa, given-names: Yuma}
+    collection-title: Advances in Neural Information Processing Systems 37
+    year: 2024
+    start: 47189
+    end: 47216
+    doi: 10.52202/079017-1495
+  - type: article
+    title: Continuous Parallel Relaxation for Finding Diverse Solutions in Combinatorial Optimization Problems
+    authors:
+      - {family-names: Ichikawa, given-names: Yuma}
+      - {family-names: Iwashita, given-names: Hiroaki}
+    journal: Transactions on Machine Learning Research
+    issn: 2835-8856
+    year: 2025
+    url: https://openreview.net/forum?id=ix33zd5zCw

@@ -1,20 +1,16 @@
-"""The nl format of AMPL, which Pyomo, JuMP and AMPL write for nonlinear models.
-
-``eiyaopt model.nl -AMPL`` follows the convention for AMPL solvers: it solves the model and leaves
-the answer in ``model.sol``, so these tools can use EiyaOpt without a plugin.
-"""
+"""Models in the nl format, which AMPL, Pyomo and JuMP write."""
 
 from __future__ import annotations
 
 import math
-import os
 import re
 from pathlib import Path
 
-from . import functions as f
-from .expressions import Relation, quicksum
-from .model import Model
-from .schema import Problem, Result
+from .. import functions as f
+from ..expressions import Relation, quicksum
+from ..model import Model
+from ..schema import Problem
+from .binary import unpack
 
 _FAR = 1e12  # larger limits mean none
 _LOG10 = math.log(10)
@@ -111,9 +107,7 @@ def _whole(n: int, header: list[list[int]]) -> set[int]:
 def loads(text: str, name: str = "model", columns=None, rows=None) -> Problem:
     """Read the text form of an nl file. Names of variables and rows are optional."""
     if text[:1] != "g":
-        raise ValueError(
-            "Only the text form of nl files is supported. Write it with the option “g”"
-        )
+        raise ValueError("This is not an nl file")
     read = _Reader(text)
     read.next()
     header = [[], *(
@@ -200,51 +194,7 @@ def _names(path: Path) -> list[str] | None:
 
 def load(path: str | Path) -> Problem:
     path = Path(path)
-    data = path.read_text(encoding="utf8", errors="replace")
-    return loads(
-        data, path.stem, _names(path.with_suffix(".col")), _names(path.with_suffix(".row"))
-    )
-
-
-_CODES = {"optimal": 0, "feasible": 100, "infeasible": 200, "unbounded": 300, "limit": 400}
-
-
-def solution(p: Problem, r: Result, rows: int) -> str:
-    """The sol format: a message, the values and a code for the outcome."""
-    values = [repr(float(r.values[v.name])) for v in p.decisions] if r.values else []
-    found = "" if r.objective is None else f"; objective {r.objective:.15g}"
-    return "\n".join([
-        f"EiyaOpt: {r.message or r.status}{found}", "", "Options", "3", "1", "1", "0",
-        str(rows), "0", str(len(p.decisions)), str(len(values)), *values,
-        f"objno 0 {_CODES.get(r.status, 500)}", "",
-    ])  # fmt: skip
-
-
-def run(arguments: list[str]) -> int:
-    """Solve stub.nl and write stub.sol. Options look like time_limit=60."""
-    from .solver import solve
-
-    stub, *rest = [a for a in arguments if a != "-AMPL"]
-    path = Path(stub if stub.endswith(".nl") else stub + ".nl")
-    options: dict[str, float | int | str] = {}
-    kinds = {
-        "time_limit": float,
-        "relative_gap": float,
-        "threads": int,
-        "seed": int,
-        "engine": str,
-    }
-    for item in [*os.environ.get("eiyaopt_options", "").split(), *rest]:
-        key, _, value = item.partition("=")
-        if key not in kinds or not value:
-            raise ValueError(f"Unknown option {item}. Choose from {', '.join(kinds)}")
-        options[key] = kinds[key](value)
-    p = load(path)
-    r = solve(p, **options)
-    rows = int(path.read_text(encoding="utf8", errors="replace").splitlines()[1].split()[1])
-    path.with_suffix(".sol").write_text(solution(p, r, rows), encoding="utf8")
-    print(f"EiyaOpt: {r.message or r.status}" + (f", {r.objective:.10g}" if r.values else ""))
-    return 0
-
-
-__all__ = ["load", "loads", "run", "solution"]
+    data = path.read_bytes()
+    text = unpack(data) if data[:1] == b"b" else data.decode("utf8", "replace")
+    columns, rows = _names(path.with_suffix(".col")), _names(path.with_suffix(".row"))
+    return loads(text, path.stem, columns, rows)

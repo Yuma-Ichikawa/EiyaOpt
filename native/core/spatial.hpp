@@ -52,7 +52,7 @@ public:
     std::atomic<double> best{inf}, bound{-inf};
     std::atomic<bool> finished{false}, exhausted{false}, endless{false}, unlimited{false};
 
-    Spatial(Landscape l, Settings s) : land(std::move(l)), settings(s) { trace(); }
+    Spatial(Landscape l, Settings s) : land(std::move(l)), settings(s) { trace(), lattice(); }
     ~Spatial() { halt(); }
     void start() { main_ = std::thread([this] { run(); }); }
     void halt() {
@@ -64,6 +64,21 @@ public:
 private:
     // The decisions behind every variable, as long as they are few.
     static constexpr std::size_t few = 12;
+    std::vector<double> base_;  // the variable takes values base + k only, or NaN
+    void lattice() {
+        base_.assign(land.base.n, NAN);
+        for (int j : land.free)
+            if (land.base.integral[j]) base_[j] = 0;
+        const Sparse& rows = land.base.rows;
+        for (const Curve& c : land.curves) {
+            if (c.op != Op::affine) continue;
+            double at = -land.base.lo[c.a];
+            for (int e = rows.begin(c.a); e < rows.end(c.a); ++e)
+                if (rows.index[e] != c.out)
+                    at += rows.value[e] == std::floor(rows.value[e]) ? rows.value[e] * base_[rows.index[e]] : NAN;
+            base_[c.out] = at;
+        }
+    }
     std::vector<std::vector<int>> behind_;
     void trace() {
         behind_.resize(land.base.n);
@@ -414,11 +429,14 @@ struct Spatial::Worker {
             bool more = false;
             for (const Curve& c : land.curves) {
                 if (c.op == Op::affine) continue;
-                support(c, n.b, x, [&](const Line& l) {
+                const auto add = [&](const Line& l) {
                     const double scale = 1 + std::fabs(l.ca) + std::fabs(l.cb);
                     if (l.violation(x) > 1e-7 * scale * (1 + std::fabs(x[l.out]) * 1e-2))
                         kept.push_back(l), states.push_back(eiya::basic), more = true;
-                });
+                };
+                support(c, n.b, x, add);
+                if (c.op != Op::product && std::isfinite(s.base_[c.a]))
+                    between(c, n.b.lb[c.a], n.b.ub[c.a], x[c.a], s.base_[c.a], add);
             }
             std::size_t used_planes = 0;
             for (std::size_t i = 0; i < planes.size(); ++i) {
@@ -607,26 +625,37 @@ struct Spatial::Worker {
         return more;
     }
     const bool whole = std::any_of(land.free.begin(), land.free.end(), [&](int j) { return land.base.integral[j]; });
-    // Bound a box on which the objective is convex by tangent planes. False if it is done.
+    // Close to the best plan, boxes would multiply: lines for single functions cannot follow
+    // the curved valley around it. But there the objective, together with the rows at their
+    // prices, is convex as a whole, and a tangent plane bounds it exactly. False if that ends it.
     bool flatten(Box& n) {
         if (!curvature.useful() || !std::isfinite(s.best.load()) || odd) return true;
-        if (!n.convex && !(n.depth % 2 == 0 && curvature.convex(n.b))) return true;
-        n.convex = true;
-        std::vector<double> z = x, g;
+        if (!n.convex && n.depth % curvature.pace()) return true;
+        n.convex = false;
+        const Model& p = land.base;
+        std::vector<double> z = x, g, weight;
         for (int round = 0; round < 6; ++round) {
+            weight = p.cost;
+            for (int i = 0; i < p.m; ++i) {
+                const double y = land.defines[i] ? 0 : lp.prices()[i];
+                if (y == 0) continue;
+                for (int e = p.rows.begin(i); e < p.rows.end(i); ++e)
+                    weight[p.rows.index[e]] -= y * p.rows.value[e];
+            }
+            if (!curvature.convex(n.b, weight)) return true;
+            n.convex = true;
             // The best place for a plane is the minimum on the box, then the new relaxation.
+            z = x;
             if (round == 0) {
-                Bounds relaxed = n.b;
-                if (climber.run(z, relaxed, 60, s.stop)) {
+                if (climber.run(z, n.b, 60, s.stop)) {
                     if (integral(z)) s.offer(z);
                 } else {
                     z = x;
                 }
-            } else {
-                z = x;
             }
-            if (!climber.tangent(z, g)) return true;
-            double low = land.cost(z), size = std::fabs(low);
+            if (!climber.tangent(z, weight, g)) return true;
+            double low = 0, size = 0;
+            for (int j = 0; j < p.n; ++j) low += weight[j] * z[j], size += std::fabs(weight[j] * z[j]);
             for (std::size_t i = 0; i < g.size(); ++i)
                 low -= g[i] * z[land.free[i]], size += std::fabs(g[i] * z[land.free[i]]);
             // What rounding may have changed, including the slope itself.
@@ -636,15 +665,14 @@ struct Spatial::Worker {
                 loose += 1e-13 * std::fabs(g[i]) * std::min(edge, far);
             }
             Plane t{{}, {}, low - loose};
-            std::vector<double> c = land.base.cost;
-            for (std::size_t i = 0; i < g.size(); ++i) c[land.free[i]] -= g[i];
-            for (int j = 0; j < land.base.n; ++j)
-                if (c[j] != 0) t.index.push_back(j), t.value.push_back(c[j]);
+            for (std::size_t i = 0; i < g.size(); ++i) weight[land.free[i]] -= g[i];
+            for (int j = 0; j < p.n; ++j)
+                if (weight[j] != 0) t.index.push_back(j), t.value.push_back(weight[j]);
             if (t.index.empty()) return true;
             planes.push_back(std::move(t));
             const double before = n.bound;
             if (!relax(n, 1)) return false;
-            if (n.bound - before < 0.1 * (s.best.load() - n.bound)) break;
+            if (odd || n.bound - before < 0.1 * (s.best.load() - n.bound)) break;
         }
         return true;
     }
