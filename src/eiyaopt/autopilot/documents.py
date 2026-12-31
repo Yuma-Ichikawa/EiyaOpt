@@ -94,7 +94,13 @@ class Table:
         ]
 
     def outline(self) -> dict:
-        return {"name": self.name, "rows": len(self.rows), "columns": self.columns}
+        numbers = [
+            c for j, c in enumerate(self.columns)
+            if any(isinstance(r[j], (int, float)) for r in self.rows)
+        ]  # fmt: skip
+        return {
+            "name": self.name, "rows": len(self.rows), "columns": self.columns, "numbers": numbers,
+        }  # fmt: skip
 
 
 class Row(dict):

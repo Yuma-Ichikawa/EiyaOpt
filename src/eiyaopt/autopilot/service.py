@@ -79,10 +79,11 @@ def ready(choice: brains.Choice) -> bool:
 
 def status() -> dict:
     choice = configured()
+    known = local.CATALOG.get(os.path.basename(choice.model), {}).get("title")
     return {
         "choice": {
             "kind": choice.kind, "model": choice.model, "url": choice.url,
-            "label": choice.label, "private": choice.private,
+            "label": known or choice.label, "private": choice.private,
         },
         "ready": ready(choice),
         "claude": {"ready": brains.claude_ready(), "models": brains.CLAUDE_MODELS},

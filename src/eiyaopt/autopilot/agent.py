@@ -43,8 +43,11 @@ class Reading(BaseModel):
     """The task, sentence by sentence and in order, so that nothing is lost silently."""
 
     model_config = ConfigDict(extra="forbid")
-    title: str = Field(description="Name of the task, two to four words")
-    understanding: str = Field(description="One sentence: what is decided, and what is best")
+    title: str = Field(description="Heading for the plan, two to four words, such as: Shift plan")
+    understanding: str = Field(
+        description="One sentence about the plan itself, such as: Who works on which day, at the "
+        "lowest wages"
+    )
     lines: list[Line] = Field(
         description="Every numbered sentence in order. Two entries if it contains two rules"
     )
@@ -57,7 +60,7 @@ class Reading(BaseModel):
     questions: list[str] = Field(
         description="Only what is missing and changes the plan. Usually empty"
     )
-    unit: str = Field(description="Unit of the goal, such as yen, USD, hours or km. May be empty")
+    unit: str = Field(description="Unit of the goal, such as yen, USD, hours or km, or empty")
 
     @property
     def stated(self) -> list[str]:
@@ -269,6 +272,7 @@ class Autopilot:
                 and present(asked[x.sentence - 1])
             ):
                 x.kind = "today"
+        tidy(words, task, request)
         self.emit("understood", self.outline(words))
         self.start = len(self.brain.messages)
         return words, [asked[i - 1] for i in open_points(asked, words)]
@@ -456,6 +460,25 @@ class Autopilot:
             "actions": [x for x in review.actions if honest(x)],
             "cautions": [x for x in review.cautions if honest(x)],
         })  # fmt: skip
+
+
+_KNOWN_UNITS = frozenset(
+    ["yen", "usd", "eur", "gbp", "jpy", "dollars", "euros", "pounds", "points", "hours", "minutes", "days", "weeks", "km", "m", "kg", "g", "tonnes", "t", "litres", "l", "pieces", "people", "%", "$", "€", "£", "¥", "円", "万円", "時間", "分", "日", "人", "個", "点", "件", "箱", "本"]
+)
+
+
+def tidy(words: Reading, task: Task, request: str):
+    """Small models fill in the form where they should leave it empty, or repeat the question."""
+    unit = words.unit.strip(" .-").lower()
+    if unit not in _KNOWN_UNITS and (not unit or unit not in request.lower()):
+        words.unit = ""
+    title = words.title.strip(" .")
+    if title.lower() in {"", "rules", "rule", "task", "reading", "title", "plan", "goal"}:
+        first = (sentences(task) or [""])[0].strip(" .。")
+        words.title = first if len(first) <= 40 else ""
+    if re.search(r"\b(sentences?|numbered|read the task|rules? in plain|recipe)\b",
+                 words.understanding, re.IGNORECASE):  # fmt: skip
+        words.understanding = ""
 
 
 def sentences(task: Task) -> list[str]:

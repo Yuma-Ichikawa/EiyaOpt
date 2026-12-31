@@ -500,6 +500,14 @@ def test_numbers_in_the_recipe_are_not_missed(factory):
     assert not out["missed"]
 
 
+def test_forms_filled_with_nothing_are_emptied(factory):
+    empty = reading(unit="plain", title="Rules", understanding="We read the task and list rules.")
+    out, _, _ = _run(empty, files=factory, goal="Plan next week. Earn the most.")
+    assert (out["title"], out["unit"], out["understanding"]) == ("Plan next week", "", "")
+    out, _, _ = _run(reading(unit="crates"), files=factory, goal="Count crates.")
+    assert out["unit"] == "crates"
+
+
 def test_changed_units_are_questioned(factory):
     goal = "利益を最大にする。調理時間は 20 時間まで。"
     read = reading(lines=[line(1, "goal"), line(2, meaning="調理時間は 20 分以内")])

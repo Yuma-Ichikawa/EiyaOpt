@@ -176,7 +176,7 @@ function timeline(run) {
       run.read.texts.map(x => h("span", { class: "chip" }, icon("model"), x.name)), run.read.images.map(x => h("span", { class: "chip" }, icon("camera"), x))),
     understand: () => [
       run.connecting && h("p", { class: "footnote secondary" }, t("loadingAI", run.connecting)),
-      run.words && h("p", null, run.words.understanding),
+      run.words?.understanding && h("p", null, run.words.understanding),
       run.words?.rules.length > 0 && h("ul", { class: "points footnote" }, run.words.rules.map(x => h("li", null, icon("check"), h("span", null, x)))), count("understand")],
     model: () => [count("model"), run.draft > 1 && h("p", { class: "footnote secondary" }, t("secondDraft", run.draft)),
       run.step === "model" && run.notes.length > 0 && h("p", { class: "footnote secondary" }, t("correcting", run.notes.length)),
@@ -211,15 +211,15 @@ function finished(run, hooks) {
   const r = out.result;
   const solved = Object.keys(r.values).length > 0;
   return h("div", { class: "page stack-loose plan-page" },
-    h("div", { class: "row spread row-wrap" }, h("h1", null, out.title),
+    h("div", { class: "row spread row-wrap" }, h("h1", null, out.title || t("plan")),
       h("div", { class: "row row-wrap" },
         solved && button(t("exportExcel"), () => { open(out, hooks); hooks.exportDocument("xlsx"); }, { icon: "share" }),
         button(t("openModel"), () => open(out, hooks), { icon: "model" }),
         button(t("newPlan"), () => { state.plan = null; draft.goal = ""; draft.files = []; hooks.go("home"); }, { icon: "plus" }))),
     h("div", { class: "grid" },
       h("div", { class: "span-main stack" }, solved ? headline(out) : impossible(out),
-        solved && out.groups.map(g => group(g, r.values)).filter(Boolean)),
-      h("div", { class: "span-side stack" }, solved && saved(out), solved && usage(out.impact), reading(out), followUp(run, hooks))));
+        solved && out.groups.map(g => group(g, r.values, new Set(run.read?.tables.flatMap(x => x.numbers)))).filter(Boolean)),
+      h("div", { class: "span-side stack" }, solved && saved(out), solved && usage(out.impact), reading(out, run), followUp(run, hooks))));
 }
 
 function open(out, hooks) {
@@ -263,16 +263,18 @@ function versus(q, unit) {
 }
 
 // Two keys make a grid, one key a list of bars. Zeros stay out of the way.
-function group(g, values) {
+function group(g, values, numbers) {
   const cells = g.names.map((name, i) => ({ keys: g.keys[i], x: values[name] ?? 0 }));
   const used = cells.filter(c => Math.abs(c.x) > 1e-7);
-  const yes = g.kind === "binary";
+  const yes = g.kind === "binary" || used.every(c => c.x === 1);
   const card = (...body) => h("section", { class: "card stack" }, h("h2", null, g.name), body);
   if (!used.length) return card(h("p", { class: "secondary" }, t("nothingChosen")));
   const largest = Math.max(...used.map(c => Math.abs(c.x)));
   const split = c => [c.keys[0], c.keys.slice(1).join(" · ")];
   const rows = [...new Set(cells.map(c => c.keys[0]))];
-  const columns = [...new Set(cells.map(c => split(c)[1]))];
+  // Assistants loop over all columns of a table. The ones that hold numbers are no choice.
+  const busy = new Set(used.map(c => split(c)[1]));
+  const columns = [...new Set(cells.map(c => split(c)[1]))].filter(c => busy.has(c) || !numbers.has(c));
   if (cells[0].keys.length > 1 && rows.length <= 80 && columns.length <= 40) {
     const at = new Map(cells.map(c => [split(c).join("\n"), c.x]));
     return card(h("div", { class: "scroller" }, h("table", { class: "matrix" },
@@ -322,11 +324,11 @@ function usage(impact) {
       bar(t("bestPlan"), u.after, u.after / u.limit, "after", percent(u.after / u.limit))))));
 }
 
-function reading(out) {
+function reading(out, run) {
   const list = (title, items, symbol) => items.length > 0 && h("div", { class: "stack-tight" }, h("h3", null, title),
     h("ul", { class: "points footnote" }, items.map(x => h("li", null, icon(symbol), h("span", null, x)))));
-  if (!out.understanding && !out.unfounded.length) return null;
-  return h("section", { class: "card stack" }, h("h2", null, t("howRead")), h("p", null, out.understanding),
+  if (!out.recipe || run.task.recipe) return null;
+  return h("section", { class: "card stack" }, h("h2", null, t("howRead")), out.understanding && h("p", null, out.understanding),
     out.doubt && h("div", { class: "notice warn" }, h("div", null, out.doubt.kind === "today" ? t("doubtToday") : t("doubtIdle", out.doubt.names.join(t("separator"))))),
     out.agreed === false && h("div", { class: "notice warn" }, h("div", null, t("draftsDiffer"))),
     out.agreed && h("p", { class: "footnote" }, t("draftsAgree")),
