@@ -237,8 +237,8 @@ def test_gap_target_is_reported_as_feasible():
 def test_roster_uses_every_thread():
     for threads in range(1, 33):
         for kind in (None, "pure", "lifted", "machines"):
-            for small in (False, True):
-                roster = race.divide(threads, kind, small=small)
+            for small, own in itertools.product((False, True), repeat=2):
+                roster = race.divide(threads, kind, small=small, own=own)
                 assert roster["highs"] >= 1 and all(v >= 0 for v in roster.values())
                 assert threads <= sum(roster.values()) <= threads + max(1, threads // 4)
 

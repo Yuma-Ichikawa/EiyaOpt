@@ -37,7 +37,9 @@ def divide(threads: int, kind=None, *, small: bool = False, own: bool = False) -
         exact, helpers = 0, max(1, 3 * threads // 8)
     trees = max(1, threads - max(exact, helpers - threads // 8) - second)
     mine = trees // 2 if own and kind == "pure" and threads > 3 else 0
+    # HiGHS gains little beyond four threads. A second tree with another seed gains more.
+    rivals = 0 if kind == "pure" else min(4, max(0, trees - 4) // 2)
     return {
-        "highs": trees - mine, "eiya": mine, "cpsat": exact, "scip": second,
-        "neighborhood": helpers,
+        "highs": trees - mine - rivals, "rivals": rivals, "eiya": mine, "cpsat": exact,
+        "scip": second, "neighborhood": helpers,
     }  # fmt: skip

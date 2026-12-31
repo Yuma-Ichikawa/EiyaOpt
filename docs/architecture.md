@@ -88,7 +88,7 @@ No single solver wins on every model. [`engines/race`](../src/eiyaopt/engines/ra
 | Member | What it contributes |
 | --- | --- |
 | Eiya | Our branch and cut. On models with up to 300 rows and 2,000 columns it gets half of the threads. On larger ones it joins if all decisions are whole numbers. |
-| HiGHS | Full branch and cut on several threads. It picks up better solutions while it runs. |
+| HiGHS | Full branch and cut on several threads. It picks up better solutions while it runs. If a mixed model takes longer than three seconds, a second tree with another seed joins: how long a proof takes depends on luck, and two trees are lucky more often. |
 | CP-SAT | Clause learning and propagation. It joins only if the model translates to integers **without rounding**. |
 | SCIP | A second tree with different cuts and branching rules. It joins if `eiyaopt[scip]` is installed and there are more than 8 threads. On 8 cores we measured no gain. |
 | Neighborhood search | Keeps part of the best solution and solves the rest again. Before there is a solution, a weighted local search in C++ looks for the first one. It backs off when it stops finding improvements. |

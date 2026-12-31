@@ -32,6 +32,7 @@ __all__ = ["Board", "divide", "polish", "run", "run_cpsat", "run_eiya"]
 
 _SPRINT = 0.35  # seconds before the full field spends core time on a model HiGHS may finish
 _SCOUT = 0.03  # seconds before one local search looks for a first solution
+_RIVALS = 3.0  # seconds before another tree of HiGHS joins
 _TRANSLATE_FIRST = 5000  # nonzeros up to which the CP-SAT translation takes a few milliseconds
 
 
@@ -96,6 +97,18 @@ class Race:
             threads=roster.get("highs", 1),
         )  # fmt: skip
 
+    def start_rivals(self, count: int):
+        """More trees of HiGHS that take other turns. The luckiest one decides the time.
+
+        They leave the search for solutions to the others and concentrate on the proof.
+        """
+        for i in range(count):
+            other = self.o.model_copy(update={"seed": self.o.seed + 1 + i})
+            self.crew.launch(
+                "highs", tree, self.p, other, self.lp, self.board, self.deadline, {},
+                threads=1, mip_heuristic_effort=0.01,
+            )  # fmt: skip
+
     def start_eiya(self, roster):
         if roster.get("eiya") and eiya.suits(self.m):
             picture = view.Tree(self.on_view, self.start) if self.on_view else None
@@ -151,7 +164,7 @@ class Race:
             self.start_tree(roster)
         if len(roster) > 1:
             self.release(roster, exact, members is None)
-        self.follow()
+        self.follow(roster.get("rivals", 0))
         self.crew.dismiss()
         return conclude(self.p, self.board, self.outcome, self.crew.names, self.deadline)
 
@@ -169,8 +182,11 @@ class Race:
         if self.going():
             self.start_field(roster, exact, scouts, own_line_up)
 
-    def follow(self):
+    def follow(self, rivals: int = 0):
         while self.crew.busy() and not self.board.stop.is_set():
+            if rivals and perf_counter() - self.start > _RIVALS:
+                self.start_rivals(rivals)
+                rivals = 0
             if self.called_off() or perf_counter() >= self.deadline:
                 return
             # HiGHS may give up on numerics or memory while other members still make progress.
