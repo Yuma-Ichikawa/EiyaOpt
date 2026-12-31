@@ -13,7 +13,7 @@ import numpy as np
 from ... import functions
 from ... import model as modelling
 from ...arrays import Array, Relations
-from ...definitions import complete
+from ...definitions import complete, needed
 from ...export import export
 from ...expressions import Expr, Relation, _scalar
 from ...expressions import Var as Plain
@@ -386,11 +386,18 @@ class Model:
         self._rows = rows
         first, goals = self._goals()
         goal = m.finish(first)
+        # Functions of removed constraints must not restrict their arguments any longer.
+        names = {*goal.names()}.union(*(r.terms for r in rows), *(g.objective for g in goals))
+        definitions = needed(m.made.values(), names)
+        made = {d.variable for d in definitions}
         return Problem(
             name=m.name,
             sense="min" if self._sense == GRB.MINIMIZE else "max",
-            variables=[*m._vars.values(), *m.variables()],
-            definitions=list(m.made.values()),
+            variables=[
+                *m._vars.values(),
+                *(v for v in m.variables() if v.name in made),
+            ],
+            definitions=definitions,
             objective=goal.terms,
             offset=goal.constant,
             quadratic=[Product(a=a, b=b, c=c) for (a, b), c in goal.quad.items()],

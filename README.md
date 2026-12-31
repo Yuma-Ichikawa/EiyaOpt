@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  or <code>pip install "eiyaopt[studio]"</code>
+  or with Homebrew, VS Code or Python: <a href="#get-started">get started</a>
 </p>
 
 <p align="center">
@@ -29,6 +29,7 @@
   <a href="#get-started">Get started</a> ·
   <a href="#hand-it-over">Hand it over</a> ·
   <a href="#write-a-model">Write a model</a> ·
+  <a href="#after-the-answer">After the answer</a> ·
   <a href="#almost-any-goal">Almost any goal</a> ·
   <a href="#performance">Performance</a> ·
   <a href="#documentation">Documentation</a> ·
@@ -63,22 +64,29 @@ Next week, drop the new files. The same plan runs again in seconds, without an A
 - **It has a solver of its own.** Small, hard integer programs go to a branch and cut written for speed, whose bounds hold in spite of rounding errors. HiGHS, CP-SAT and a neighborhood search race beside it.
 - **It takes almost any goal.** Linear or curved, smooth or not, with whole numbers or without. If a formula exists, it looks for the global optimum and a proof.
 - **It recognizes your problem.** Schedules, packing, routes and timetables are hard for general solvers in their usual form. EiyaOpt spots the structure and switches to a method made for it.
-- **It says what to change.** If no plan fits, it finds the smallest change that makes one possible.
-- **It works where you work.** Mac and Windows apps, browser, Python, command line, Excel, PuLP, Pyomo, HTTP, and AI assistants through MCP.
+- **It goes on after the answer.** What does one goal cost the other? Does the plan survive wrong numbers? How few changes are enough? If no plan fits, what has to give?
+- **It works where you work.** Mac and Windows apps, browser, VS Code, notebooks, command line, Excel, GitHub Actions, HTTP, and AI assistants through MCP. Models for gurobipy, PuLP, Pyomo, CVXPY and SciPy run almost unchanged.
 
 ## Get started
 
 **As an app.** Download it with the buttons at the top, or pick a file from the [latest release](https://github.com/Yuma-Ichikawa/EiyaOpt/releases/latest). Everything is included. The apps are not signed yet, so your system asks once whether to open them: on a Mac under System Settings, Privacy & Security, “Open Anyway”; on Windows under “More info”, “Run anyway”.
 
+On a Mac with [Homebrew](https://brew.sh):
+
+```bash
+brew tap yuma-ichikawa/eiyaopt https://github.com/Yuma-Ichikawa/EiyaOpt
+brew install --cask eiyaopt
+```
+
 **With Python 3.11 or later:**
 
 ```bash
-pip install "eiyaopt[studio]"
+pip install "eiyaopt[studio] @ git+https://github.com/Yuma-Ichikawa/EiyaOpt"
 eiyaopt serve --open
 ```
 
 > [!NOTE]
-> If PyPI does not know the name yet, use `pip install "eiyaopt[studio] @ git+https://github.com/Yuma-Ichikawa/EiyaOpt"`.
+> EiyaOpt is not on PyPI yet, so install it from here and nowhere else. This needs a C++ compiler. Without one, download the wheel for your system from the [latest release](https://github.com/Yuma-Ichikawa/EiyaOpt/releases/latest) and pass its file name to `pip install`.
 
 The Studio opens in your browser. Press **Choose an AI** once, then drop your files. In a terminal:
 
@@ -86,7 +94,9 @@ The Studio opens in your browser. Press **Choose an AI** once, then drop your fi
 eiya plan staff.csv need.csv -g "Cover every day at the lowest wages" -o plan.xlsx
 ```
 
-For Python only, `pip install eiyaopt` is enough.
+For Python only, leave out `[studio]`.
+
+**In VS Code.** The `.vsix` file of the [latest release](https://github.com/Yuma-Ichikawa/EiyaOpt/releases/latest) adds colors, checks while you type, and the plan next to the model. Install it with “Install from VSIX…” in the extensions view.
 
 ## Write a model
 
@@ -135,12 +145,49 @@ print(plan.status, plan.objective)  # optimal 1760
 print(plan.values)  # {'chair': 22, 'desk': 11, 'rush': 0}
 ```
 
-If you already use PuLP or Pyomo, change one line:
+With NumPy and SciPy matrices:
 
 ```python
-problem.solve(EiyaOptSolver(timeLimit=60))  # PuLP, from eiyaopt.pulp_solver
-SolverFactory("asl:eiyaopt").solve(model)  # Pyomo
+x = m.array(5000, "binary")
+m.add(A @ x <= b)  # A may be sparse
+m.maximize(c @ x)
 ```
+
+**Already have a model?** Change one line:
+
+```python
+from eiyaopt.compat import gurobi as gp  # instead of: import gurobipy as gp
+
+problem.solve(EiyaOptSolver(timeLimit=60))  # PuLP
+SolverFactory("asl:eiyaopt").solve(model)  # Pyomo
+problem.solve(solver=EIYAOPT())  # CVXPY
+```
+
+[What is covered](https://github.com/Yuma-Ichikawa/EiyaOpt/blob/main/docs/integrations.md#models-from-other-libraries)
+
+## After the answer
+
+The best plan is rarely the end of the conversation. EiyaOpt answers what people ask next:
+
+![The Studio balances profit against wood on a curve, then shows what it costs to be safe against wrong numbers](https://raw.githubusercontent.com/Yuma-Ichikawa/EiyaOpt/main/docs/images/further.gif)
+
+| You ask | In the Studio | In a terminal |
+| --- | --- | --- |
+| What does one goal cost the other? | Balance two goals | `eiya tradeoff plan.eiya --goal wood` |
+| What if our numbers are a little wrong? | Play it safe | `eiya safety plan.eiya --spread 10` |
+| Something changed. How do we keep most of the plan? | Use this plan, Change less | `eiya replan new.eiya --from plan.json` |
+| Why not two more desks? | Press the name | `eiya why plan.eiya desk 13` |
+| What else is almost as good? | Find other plans | |
+| Nothing fits. What has to give? | Suggest what to relax | `eiya relax plan.eiya` |
+
+Every point of every curve is solved with a proof, not interpolated. A second goal can also be part of the model:
+
+```
+max: 45 chair + 70 desk
+then min within 5%: overtime = 2 chair + desk
+```
+
+First the profit. Then, among all plans that give up at most 5% of it, the least overtime.
 
 ## Almost any goal
 
@@ -268,11 +315,15 @@ Measured once on an Apple M2. All results, the conditions and the scripts are in
 
 | | |
 | --- | --- |
-| **Spreadsheets** | Open and save Excel files. Paste cells from Excel, Numbers or Google Sheets |
-| **Solvers** | Read and write LP and MPS. Use it from PuLP, and from Pyomo, JuMP or AMPL through nl files |
-| **Notebooks** | Results show as tables in Jupyter and convert to pandas |
+| **Spreadsheets** | Open and save Excel files. Paste cells from Excel, Numbers or Google Sheets, and copy a plan back as a grid |
+| **Calendars** | Save a shift plan as `.ics` for Google, Apple or Outlook calendars |
+| **Libraries** | Run models written for gurobipy, PuLP, Pyomo, CVXPY and `scipy.optimize.milp`. JuMP and AMPL connect through nl files |
+| **Other solvers** | Read and write LP and MPS |
+| **Notebooks** | `%load_ext eiyaopt`, then `%%eiya` solves the cell. Results convert to pandas |
+| **VS Code** | Colors, checks and a live plan for `.eiya` files |
+| **GitHub** | `uses: Yuma-Ichikawa/EiyaOpt@v0.3.0` solves a model in a workflow and writes the plan into its summary |
 | **AI assistants** | MCP over stdio and HTTP, with an interactive result inside the chat |
-| **Automation** | HTTP API with OpenAPI, command line with JSON output |
+| **Automation** | HTTP API with OpenAPI, command line with JSON output, `eiya watch` solves a file again whenever it is saved |
 | **Clusters** | A job queue with the commands of Slurm: `eiyaopt sbatch`, `squeue`, `scancel` |
 | **GPUs** | [QQA](https://github.com/Yuma-Ichikawa/QQA4CO) for quadratic binary models, NVIDIA cuOpt, and Google Colab machines |
 
@@ -282,7 +333,7 @@ Measured once on an Apple M2. All results, the conditions and the scripts are in
 | --- | --- |
 | turn documents into a plan | [From documents to a proven plan](https://github.com/Yuma-Ichikawa/EiyaOpt/blob/main/docs/autopilot.md) |
 | use it from an AI assistant | [AI assistants](https://github.com/Yuma-Ichikawa/EiyaOpt/blob/main/docs/ai.md) |
-| connect Excel, PuLP or HTTP | [Working with other apps](https://github.com/Yuma-Ichikawa/EiyaOpt/blob/main/docs/integrations.md) |
+| connect Excel, Python libraries, VS Code or HTTP | [Working with other apps](https://github.com/Yuma-Ichikawa/EiyaOpt/blob/main/docs/integrations.md) |
 | understand the methods and their limits | [How EiyaOpt works](https://github.com/Yuma-Ichikawa/EiyaOpt/blob/main/docs/architecture.md) |
 | solve on a GPU or on Colab | [Using a GPU](https://github.com/Yuma-Ichikawa/EiyaOpt/blob/main/docs/gpu.md) |
 | run a server, queue jobs, publish a release | [Running EiyaOpt as a service](https://github.com/Yuma-Ichikawa/EiyaOpt/blob/main/docs/operations.md) |
@@ -299,7 +350,7 @@ If EiyaOpt helps your research, please cite it. `eiya cite` prints the same entr
   author  = {Ichikawa, Yuma},
   title   = {{EiyaOpt}: Optimization with proofs},
   year    = {2026},
-  version = {0.2.0},
+  version = {0.3.0},
   url     = {https://github.com/Yuma-Ichikawa/EiyaOpt}
 }
 ```

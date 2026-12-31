@@ -341,9 +341,10 @@ input[type="range"] { padding: 0; border: 0; background: none; accent-color: var
 .list button {
   width: 100%; min-height: var(--space-8); padding: var(--space-2) var(--space-3); gap: var(--space-3);
   justify-content: start; text-align: start; border-radius: 0; background: var(--surface); font-weight: inherit;
+  white-space: normal;
 }
 .list button:hover { background: var(--fill); }
-.list .grow { display: grid; }
+.list .grow { display: grid; min-width: 0; }
 .list .icon { flex: none; color: var(--accent-text); }
 .list .icon:last-child { color: var(--text-2); }
 .why { background: none; padding: 0; min-height: 0; font-weight: inherit; text-align: start; overflow-wrap: anywhere; }

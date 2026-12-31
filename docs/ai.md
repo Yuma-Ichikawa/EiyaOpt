@@ -36,6 +36,10 @@ If you use the desktop app without Python, replace `eiyaopt` with `/Applications
 | `suggest_relaxation` | If no plan exists, finds which limits to relax, and by how much |
 | `compare_scenarios` | Solves several variants of one model |
 | `suggest_alternatives` | Finds plans of nearly the same value that look different |
+| `balance_goals` | Shows what one goal costs the other, and the best balance |
+| `price_of_safety` | Tests a plan against wrong numbers and shows what more certainty costs |
+| `replan` | Plans again with as few changes as possible |
+| `why_not` | Says what it would cost to decide something else, or what forbids it |
 | `convert_model` | Converts between formula text, JSON, LP, MPS and Python |
 | `list_examples` | Small models for common situations |
 | `submit_job`, `job_status`, `cancel_job` | Queue runs that take minutes or longer. Not available on shared servers |

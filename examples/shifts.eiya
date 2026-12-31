@@ -1,0 +1,11 @@
+# Shifts for one week
+# First the wages. Then, for at most 2% more, as few late shifts for Anna as possible.
+min: 90 late[Anna,Mon] + 90 late[Anna,Tue] + 90 late[Anna,Wed] + 80 late[Ben,Mon] + 80 late[Ben,Tue] + 80 late[Ben,Wed] + 85 late[Cleo,Mon] + 85 late[Cleo,Tue] + 85 late[Cleo,Wed]
+then min within 2%: `Anna works late` = late[Anna,Mon] + late[Anna,Tue] + late[Anna,Wed]
+Monday: late[Anna,Mon] + late[Ben,Mon] + late[Cleo,Mon] >= 2
+Tuesday: late[Anna,Tue] + late[Ben,Tue] + late[Cleo,Tue] >= 1
+Wednesday: late[Anna,Wed] + late[Ben,Wed] + late[Cleo,Wed] >= 2
+`Anna, at most`: late[Anna,Mon] + late[Anna,Tue] + late[Anna,Wed] <= 2
+`Ben, at most`: late[Ben,Mon] + late[Ben,Tue] + late[Ben,Wed] <= 2
+`Cleo, at most`: late[Cleo,Mon] + late[Cleo,Tue] + late[Cleo,Wed] <= 2
+bin late[Anna,Mon], late[Anna,Tue], late[Anna,Wed], late[Ben,Mon], late[Ben,Tue], late[Ben,Wed], late[Cleo,Mon], late[Cleo,Tue], late[Cleo,Wed]

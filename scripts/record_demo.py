@@ -3,7 +3,7 @@
     eiyaopt serve &
     python scripts/record_demo.py            # needs playwright, ffmpeg and a token-free Studio
 
-Writes docs/images/{hero,ground,tree,cloud}.gif. hero uses the AI chosen in the running Studio.
+Writes docs/images/{hero,further,ground,tree,cloud}.gif. hero uses the AI chosen in the running Studio.
 """
 
 import argparse
@@ -175,6 +175,47 @@ def ground(browser):
     film.save("ground.gif", 1000, colors=140, fps=16)
 
 
+def further(browser):
+    """After the answer: two goals on one curve, then the price of being safe."""
+    film = Film(browser, 1200, 760)
+    film.open()
+    page = film.page
+    page.get_by_role("button", name="sidebar").first.click()
+    page.locator(".tile", has_text="Production plan").click()
+    page.locator(".hero-value", has_text="4,610").wait_for(timeout=20000)
+    page.locator(".list").scroll_into_view_if_needed()
+    page.mouse.move(*film.at)
+    film.shoot(1.0)
+
+    def slide(steps: int):
+        slider = page.locator("dialog input[type=range]")
+        box = slider.bounding_box()
+        film.move(slider)
+        slider.focus()
+        for _ in range(abs(steps)):
+            page.keyboard.press("ArrowRight" if steps > 0 else "ArrowLeft")
+            now, last = float(slider.input_value()), float(slider.get_attribute("max"))
+            page.mouse.move(box["x"] + 8 + (box["width"] - 16) * now / last, box["y"] + 12)
+            film.shoot(0.35)
+
+    film.click(page.locator(".list button").nth(0))
+    page.locator("dialog .plot svg").wait_for(timeout=30000)
+    film.shoot(1.6)
+    slide(-3)
+    slide(2)
+    film.shoot(0.8)
+    film.click(page.locator("dialog").get_by_role("button", name="Close"))
+    film.shoot(0.4)
+    film.click(page.locator(".list button").nth(1))
+    page.locator("dialog .plot svg").wait_for(timeout=30000)
+    film.shoot(1.8)
+    slide(-2)
+    film.shoot(0.6)
+    film.click(page.locator("dialog").get_by_role("button", name="Take this plan"))
+    film.shoot(1.8)
+    film.save("further.gif", 1000, colors=140, fps=14)
+
+
 def watch(browser, name, model, seconds, limit, proof=True):
     """A running search in the full-window 3D view."""
     import eiyaopt
@@ -226,7 +267,7 @@ def cloud(browser):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("only", nargs="*", default=["hero", "ground", "tree", "cloud"])
+    parser.add_argument("only", nargs="*", default=["hero", "further", "ground", "tree", "cloud"])
     wanted = parser.parse_args().only
     IMAGES.mkdir(parents=True, exist_ok=True)
     with sync_playwright() as p:
@@ -234,7 +275,7 @@ def main():
         browser = p.chromium.launch(
             args=["--enable-gpu", "--use-angle=metal"] if sys.platform == "darwin" else []
         )
-        for scene in (hero, ground, tree, cloud):
+        for scene in (hero, further, ground, tree, cloud):
             if scene.__name__ in wanted:
                 scene(browser)
         browser.close()

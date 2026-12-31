@@ -8,7 +8,7 @@ authors:
     given-names: Yuma
 repository-code: https://github.com/Yuma-Ichikawa/EiyaOpt
 url: https://github.com/Yuma-Ichikawa/EiyaOpt
-version: 0.2.0
+version: 0.3.0
 license: BSD-3-Clause-Clear
 date-released: 2026-12-31
 keywords: [optimization, integer programming, global optimization, quasi-quantum annealing]

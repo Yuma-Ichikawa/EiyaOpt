@@ -74,7 +74,7 @@ def stress(
             continue
         lhs = dot(row.terms, values)
         room = row.rhs - lhs if row.op == "<=" else lhs - row.rhs
-        moved = rng.uniform(-1, 1, (trials, sizes.size)) @ sizes
+        moved = _errors(rng, sizes, trials)
         broken = moved > room + 1e-9 * max(1.0, abs(row.rhs))
         good &= ~broken
         if broken.any():
@@ -88,6 +88,16 @@ def stress(
     }
 
 
+def _errors(rng, sizes: np.ndarray, trials: int) -> np.ndarray:
+    """The sum of independent errors for each trial, in blocks that fit into memory."""
+    total = np.zeros(trials)
+    width = max(1, 4_000_000 // trials)
+    for start in range(0, sizes.size, width):
+        block = sizes[start : start + width]
+        total += rng.uniform(-1, 1, (trials, block.size)) @ block
+    return total
+
+
 def _reserve(count: int, sure: float) -> float:
     """How many numbers may be fully off at once before a limit breaks with less certainty.
 
@@ -97,7 +107,7 @@ def _reserve(count: int, sure: float) -> float:
         return float(count)
     if sure <= 0:
         return 0.0
-    if count > 1000:  # Hoeffding's bound is close enough
+    if count > 1000:  # the simpler bound of their Theorem 2 is close enough
         return min(float(count), math.sqrt(-2 * count * math.log(1 - sure)))
     from scipy.special import comb, gammaln
 

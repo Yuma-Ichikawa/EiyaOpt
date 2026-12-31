@@ -93,7 +93,7 @@ const JA = {
   othersShort: "値はほぼ同じで、中身が違う計画", whyTitle: "「{0}」を変えたら？", whyWish: "いまは {0} です。いくつにしたいですか？", whyAsk: "調べる", alsoChanges: "ほかの変更:", whyHint: "名前を押すと、変えたときの影響が分かります。",
   usePlan: "使用中にする", pinnedNote: "使用中の計画にしました。条件が変わったら、変更の少ない計画を探せます。", inUse: "使用中の計画と同じです。", differs: "使用中の計画と {0} か所違います", stayClose: "変更を減らす", closeTitle: "変更の少ない計画", closeText: "変更を減らすと、値がどれだけ下がるかを示します。", changesCount: "変更の数",
   notifyMe: "終わったら知らせる", willNotify: "終わったら通知します。",
-  then: "次に", mayGiveUp: "先の目標から譲る", addSecondGoal: "2 つ目の目標を追加", addGoal: "目標を追加", goalName: "目標", effectOn: "「{0}」への効果",
+  then: "次に", mayGiveUp: "譲る幅", addSecondGoal: "2 つ目の目標を追加", addGoal: "目標を追加", goalName: "目標", effectOn: "「{0}」への効果",
 };
 const EN = {
   home: "Home", model: "Model", compare: "Compare", connect: "Connect AI", settings: "Settings",
@@ -188,7 +188,7 @@ const EN = {
   othersShort: "Similar value, different content", whyTitle: "Why not something else for “{0}”?", whyWish: "It is {0} now. What do you have in mind?", whyAsk: "Find out", alsoChanges: "Also changes:", whyHint: "Press a name to see what a change would cost.",
   usePlan: "Use this plan", pinnedNote: "This is now the plan in use. If something changes, EiyaOpt can stay close to it.", inUse: "Same as the plan in use.", differs: "{0} decisions differ from the plan in use", stayClose: "Change less", closeTitle: "Few changes", closeText: "See what the value loses if fewer decisions change.", changesCount: "Changes",
   notifyMe: "Notify me", willNotify: "You will get a notification.",
-  then: "Then", mayGiveUp: "may take from the goal before", addSecondGoal: "Add a second goal", addGoal: "Add a goal", goalName: "goal", effectOn: "Effect on “{0}”",
+  then: "Then", mayGiveUp: "giving up", addSecondGoal: "Add a second goal", addGoal: "Add a goal", goalName: "goal", effectOn: "Effect on “{0}”",
 };
 const TABLES = { ja: JA, en: EN };
 let lang = "en";

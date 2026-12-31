@@ -14,7 +14,7 @@
 A shared server is meant for one organization. It has no accounts, permissions or billing.
 
 ```bash
-pip install "eiyaopt[studio]"
+pip install "eiyaopt[studio] @ git+https://github.com/Yuma-Ichikawa/EiyaOpt"
 eiyaopt serve --open
 ```
 
@@ -82,11 +82,13 @@ Jobs start in order of arrival as cores become free, and use the model and scrip
 
 ## Releasing
 
-**Python package.** Pushing a tag such as `v0.2.0` runs [publish.yml](../.github/workflows/publish.yml). It builds one wheel per platform with the native kernels, tests each of them, and uploads to PyPI through [trusted publishing](https://docs.pypi.org/trusted-publishers/), so no password is stored. Before the first release, register a pending publisher on PyPI with owner `Yuma-Ichikawa`, repository `EiyaOpt`, workflow `publish.yml` and environment `pypi`. Started by hand, the workflow uploads to TestPyPI unless you choose otherwise.
+Change the version in `src/eiyaopt/_version.py`, `CITATION.cff`, `compose.yaml`, `plugins/eiyaopt/.claude-plugin/plugin.json` and `plugins/vscode/package.json`, and in the README where it is cited. A test compares them. Then push a tag such as `v0.3.0`.
 
-After the first release on PyPI, remove the note about it under “Get started” in the README, and change `plugins/eiyaopt/.mcp.json` from the repository to `eiyaopt[mcp]`.
+**Release.** The tag runs [release.yml](../.github/workflows/release.yml). It builds the apps for macOS (Apple silicon and Intel) and Windows, one Python wheel per platform with the native kernels, the VS Code extension and the extension for Claude Desktop, tests them, and attaches everything to a GitHub release with checksums. The Homebrew cask in `Casks/` always points to the latest release.
 
-**Desktop apps.** The same tag runs [release.yml](../.github/workflows/release.yml), which builds the apps for macOS (Apple silicon and Intel) and Windows and attaches them to a GitHub release with their checksums. The files have no version in their names, so the download buttons in the README always lead to the latest release. To build one locally:
+**PyPI.** Nothing is uploaded until somebody starts [publish.yml](../.github/workflows/publish.yml) by hand. It uses [trusted publishing](https://docs.pypi.org/trusted-publishers/), so no password is stored. Before the first upload, register a pending publisher on PyPI with owner `Yuma-Ichikawa`, repository `EiyaOpt`, workflow `publish.yml` and environment `pypi`. Afterwards, shorten the installation commands in the README and the documents, and change `plugins/eiyaopt/.mcp.json` from the repository to `eiyaopt[mcp]`.
+
+**Desktop apps.** The files have no version in their names, so the download buttons in the README always lead to the latest release. To build one locally:
 
 ```bash
 python -m pip install ".[desktop,package]"

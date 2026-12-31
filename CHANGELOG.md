@@ -1,5 +1,41 @@
 # Changelog
 
+## 0.3.0
+
+EiyaOpt is now free software under the [BSD 3-Clause Clear License](LICENSE).
+
+**After the answer**
+
+- Balance two goals: every point of the curve is a plan that cannot improve in one goal without losing in the other.
+- Play it safe: how often a plan survives wrong numbers, and what more certainty costs.
+- Change less: a plan for changed numbers that keeps as much as possible of the one in use.
+- Why not? What another decision would cost, or which limits forbid it.
+- Further goals in a model, in order of importance: `then min within 5%: overtime = 2 a + b`, `then_minimize` in Python, and columns in the Studio.
+- Hints about limits that can never hold or never matter, unused decisions and mixed units.
+- All of this in the Studio, in Python, on the command line (`tradeoff`, `safety`, `replan`, `why`), over HTTP and for AI assistants.
+
+**Working with other tools**
+
+- Models written for gurobipy run after changing the import to `eiyaopt.compat.gurobi`, including general constraints, several goals, matrix variables and lazy constraints.
+- `milp` and `linprog` with the arguments of SciPy, and a solver object for CVXPY.
+- Decisions as NumPy arrays: `m.add(A @ x <= b)`, also with sparse matrices.
+- A VS Code extension with colors, checks while typing and a live plan.
+- A GitHub Action, a Homebrew cask, `%%eiya` cells in notebooks, `eiya watch`, and `eiyaopt worker` for other editors.
+- Plans over days can be saved as calendar files.
+- The Studio shows plans over two keys as a grid, copies them as one, and can notify you when a long search ends.
+
+**Solving**
+
+- Our branch and cut takes models with up to 20,000 rows, on a sparse factorization of the basis. It joins the race on larger models whose decisions are all whole numbers.
+- It returns to the node with the weakest bound regularly, wherever that waits, so that bounds improve sooner.
+- `solve(model, start=plan)` starts from a plan that you have and never returns a worse one.
+
+**Changed**
+
+- `eiyaopt.insights` and `eiyaopt.cli` are packages now. Their public names are the same.
+- `eiyaopt solve -o` writes `.xlsx`, `.html` and `.ics` files, depending on the name.
+- Nothing is uploaded to PyPI automatically.
+
 ## 0.2.0
 
 **From documents to a plan**

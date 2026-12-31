@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
+import eiyaopt
 from eiyaopt import Model, Problem, check_prices, from_pulp, quicksum, read_problem, solve, verify
 from eiyaopt.cli import main
 from eiyaopt.schema import loads
@@ -205,3 +206,17 @@ def test_pulp():
     m += 2 * x + 5
     m += x <= 1
     assert solve(from_pulp(m)).objective == 7
+
+
+def test_versions_agree():
+    root = Path(__file__).resolve().parents[1]
+    named = {
+        "CITATION.cff": f"version: {eiyaopt.__version__}\n",
+        "README.md": f"version = {{{eiyaopt.__version__}}}",
+        "compose.yaml": f"eiyaopt:{eiyaopt.__version__}\n",
+        "plugins/eiyaopt/.claude-plugin/plugin.json": f'"version": "{eiyaopt.__version__}"',
+        "plugins/vscode/package.json": f'"version": "{eiyaopt.__version__}"',
+        "docs/integrations.md": f"EiyaOpt@v{eiyaopt.__version__}",
+    }
+    for file, text in named.items():
+        assert text in (root / file).read_text(encoding="utf8"), file

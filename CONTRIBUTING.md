@@ -50,10 +50,13 @@ After changing `native/*.cpp`, install again. The kernels use only the stable AB
 
 | Path | Role |
 | --- | --- |
-| `native/core/` | Our solvers in C++. Shared: `model`, `lp` (dual simplex), `rigor` (bounds that hold despite rounding). Branch and cut: `propagate`, `cuts`, `search`. Curved models: `curves` (lines), `composites` and `curvature` (convexity), `landscape`, `climb` and `descent` (local search), `spatial` (boxes) |
+| `native/core/` | Our solvers in C++. Shared: `model`, `lp` (dual simplex) on `dense` or `factors` (the two forms of a basis), `rigor` (bounds that hold despite rounding). Branch and cut: `propagate`, `cuts`, `search`. Curved models: `curves` (lines), `composites` and `curvature` (convexity), `landscape`, `climb` and `descent` (local search), `spatial` (boxes) |
 | `solver.py` | Dispatch, one small step after the other, and the final check |
+| `engines/goals.py` | Several goals in order of importance |
 | `expressions.py`, `functions.py`, `model.py`, `definitions.py` | What people write in Python, and the value of functions |
+| `arrays.py` | Decisions and limits in the shape of NumPy arrays |
 | `callables.py` | Python functions as objectives |
+| `compat/` | Interfaces in the style of gurobipy, SciPy and CVXPY |
 | `engines/structures/` | One recognizer and one method per known structure |
 | `engines/rewrite/` | Reformulations that keep every plan: `blocks`, `products`, `functions`, `nested`, `eliminate`, `convexify`, `squares`, `tighten`, `implied` |
 | `engines/solvers/` | Our solvers, HiGHS, CP-SAT, SCIP and cuOpt behind one small interface |
@@ -61,9 +64,12 @@ After changing `native/*.cpp`, install again. The kernels use only the stable AB
 | `engines/race/` | The board, the line-up, neighbourhood search and the race itself |
 | `autopilot/` | Documents to plan: `documents` and `material`, `brains/` (AI connections), `local/` (GGUF models), `recipe/` (safe interpreter), `agent` (the steps), `checks`, `impact` (gain) |
 | `engines/view.py`, `landscape.py` | Data for the 3D views |
-| `text.py`, `export.py`, `io.py`, `workbook.py`, `ampl/` | Formats |
-| `insights.py` | Explanations, relaxation, scenarios |
+| `text/`, `export.py`, `io.py`, `workbook.py`, `calendars.py`, `notebook.py`, `ampl/` | Formats |
+| `insights/` | One question about a plan per module: `story`, `relaxation`, `others`, `scenarios`, `tradeoff`, `replanning`, `safety`, `reasons`, `advice` |
+| `cli/` | Command line: `questions` and `watch`, `slurm`, `show`, `serve` |
 | `_worker.py`, `workers.py`, `server.py`, `web/` | Solver processes and HTTP |
 | `mcp_server.py`, `assistant.md` | AI integration |
 | `jobs.py` | Slurm-style queue |
-| `desktop.py`, `packaging/` | Applications |
+| `desktop.py`, `packaging/`, `Casks/` | Applications |
+| `plugins/` | `vscode` and `eiyaopt` for Claude Code |
+| `action.yml`, `scripts/action.py` | The GitHub Action |

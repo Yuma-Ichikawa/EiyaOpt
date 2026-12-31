@@ -55,6 +55,7 @@ int A
 - Names are unique, 1 to 256 characters long, in any language. A variable is continuous, at least 0 and unbounded above unless you say otherwise. An explicit `null` removes a bound.
 - `sense` is `min` or `max`. `op` is `<=`, `>=` or `==`. Terms are sparse: a variable that is not listed has coefficient 0. `quadratic` entries such as `{"a": "x", "b": "y", "c": 3}` add 3xy to the objective. Repeat a name to square it.
 - `definitions` hold nonlinear functions. Each one is a variable that equals a function of the others, such as `{"variable": "exp#1", "function": "exp", "terms": {"x": 2}, "constant": 1}` for exp(2x + 1). You rarely write them yourself: formulas such as `min: exp(2 x + 1) / y` and expressions in Python create them. Functions are `product`, `max`, `power`, `exp`, `log`, `sin`, `cos`, `tanh` and `abs`. The others are built from these.
+- `goals` lists further goals in order of importance, such as `{"name": "overtime", "sense": "min", "objective": {"A": 2}, "within": 0.05}`. Each one decides among the plans that keep the goals before it at their best value, or within the share that `within` gives up. As text: `then min within 5%: overtime = 2 A`.
 - Infinite numbers, unknown fields, undefined variables, duplicate keys and crossed bounds are rejected with the place and the reason.
 
 ## Choosing a method
@@ -77,7 +78,7 @@ int A
 | `decomposition` | Models that fall into independent parts. Each part is solved on its own and the bounds add up. |
 | `highs` | LPs and convex QPs. As an explicit choice it is the baseline for comparisons and uses one thread unless you set `threads`. |
 | `spatial` | Everything curved: nonconvex products and nonlinear functions, with or without whole numbers. See below. |
-| `eiya` | Small and hard mixed-integer models. Our own branch and cut, see below. |
+| `eiya` | Mixed-integer models with up to 20,000 rows, best if small and hard. Our own branch and cut, see below. |
 | `portfolio` | Every other mixed-integer model. See below. |
 
 ## The race
@@ -86,7 +87,7 @@ No single solver wins on every model. [`engines/race`](../src/eiyaopt/engines/ra
 
 | Member | What it contributes |
 | --- | --- |
-| Eiya | Our branch and cut. On models with up to 300 rows and 2,000 columns it gets half of the threads. |
+| Eiya | Our branch and cut. On models with up to 300 rows and 2,000 columns it gets half of the threads. On larger ones it joins if all decisions are whole numbers. |
 | HiGHS | Full branch and cut on several threads. It picks up better solutions while it runs. |
 | CP-SAT | Clause learning and propagation. It joins only if the model translates to integers **without rounding**. |
 | SCIP | A second tree with different cuts and branching rules. It joins if `eiyaopt[scip]` is installed and there are more than 8 threads. On 8 cores we measured no gain. |
@@ -114,14 +115,14 @@ With `threads=1`, only HiGHS runs and the same input and seed repeat the same st
 
 ## Our branch and cut
 
-[`native/core`](../native/core) is written for models with a few hundred rows, where the number of nodes per second decides.
+[`native/core`](../native/core) is at its best on models with a few hundred rows, where the number of nodes per second decides.
 
-- **Linear programs.** A bounded dual simplex method keeps the inverse of the basis explicitly. That gives exact steepest edge weights for free, and a node usually needs a handful of pivots. Moving to another branch exchanges the few columns that differ instead of starting over.
+- **Linear programs.** A bounded dual simplex method with steepest edge pricing. Up to 150 rows it keeps the inverse of the basis in full, which makes a pivot cheap and the weights exact. Beyond that it factorizes the basis into sparse triangles, with pivots chosen as Markowitz proposed, and passes later exchanges one by one. Trial branches share a factorization instead of repeating it. Moving to another branch exchanges the few columns that differ.
 - **Cuts.** Mixed-integer rounding on rows, on rows of the simplex tableau (Gomory cuts) and on paths of rows, with flow covers for fixed costs. Cuts that are not in use leave.
 - **Branching.** Both children of the best candidates are tried for a few pivots. A child that is ruled out fixes its variable at once.
-- **Threads.** Every worker dives on its own and hands out its oldest nodes, so nobody waits.
+- **Threads.** Every worker dives on its own and hands out its oldest nodes, so nobody waits. After a few dives it returns to the open node with the weakest bound, wherever that is.
 - **Rounding.** A branch is cut off only if its bound survives a worst-case analysis of the rounding errors ([Neumaier and Shcherbina, 2004](https://doi.org/10.1007/s10107-003-0433-3)). The result then says `rigorous`.
-- **Guidance.** While it runs, HiGHS presolves the model and collects cuts. If its root bound is clearly better, the search starts again from there.
+- **Guidance.** Models beyond a few hundred rows start after the presolve of HiGHS. While the search runs, HiGHS collects cuts. If its root bound is clearly better, the search starts again from there.
 
 ## Curved models
 
@@ -139,6 +140,18 @@ The answer is `optimal` if the bound is within a millionth of the value, or with
 The relaxations use dense linear algebra. Up to a few hundred functions the search is fast. Beyond a few thousand it still improves a plan, but rarely proves it. Models that fall into independent parts are solved part by part, whatever their size.
 
 `minimize(f, bounds)` calls your Python function with decisions instead of numbers. If that yields a formula, all of the above applies. If not, adaptive differential evolution and local searches sample the function, and the result is never called optimal.
+
+## After the answer
+
+[`insights/`](../src/eiyaopt/insights) answers one kind of question per module. All of them solve ordinary models, so the same checks and proofs apply.
+
+- **Balance.** To find the frontier between two goals, the second one is limited step by step and the first one solved at each limit ([Haimes, Lasdon and Wismer, 1971](https://doi.org/10.1109/TSMC.1971.4308298)). A second solve at the value found removes points that only look efficient. The suggested balance is the point farthest from the line between both ends.
+- **Few changes.** For every decision with limits, a yes/no variable says whether it differs from the old plan. Their sum is a further goal.
+- **Safety.** Every estimate in a limit may be off by a share of its size. A limit keeps a reserve that is large enough for all but the unluckiest combinations ([Bertsimas and Sim, 2004](https://doi.org/10.1287/opre.1030.0065)). The model stays linear, and the promised probability holds for any independent and symmetric errors, so in practice plans do better. Ones that only count, and equations, are taken as exact. A simulation with random numbers then measures how often all limits hold at once.
+- **Reasons.** The decision is fixed to the value in question. The difference in the goal is its price, and an infeasible model names the limits in conflict.
+- **Advice.** Before anybody solves, limits that can never hold or never matter, decisions without a purpose and mixed units are pointed out.
+
+A plan that you already have can start the search with `solve(model, start=plan)`. The answer is then never worse.
 
 ## Checking the answer
 
@@ -163,8 +176,8 @@ $$\sum_i y_i + \sum_j \max\{0, c_j - (A^T y)_j\}.$$
 
 ## Limits
 
-- One objective. SOS and semicontinuous variables are out of scope. Conditions and piecewise-linear functions are available through helpers in `Model`, which make them linear exactly.
-- LP and MPS files cannot hold nonlinear functions. Save such models as formula text, JSON or Python.
+- SOS and semicontinuous variables are out of scope. Conditions and piecewise-linear functions are available through helpers in `Model`, which make them linear exactly.
+- LP and MPS files cannot hold nonlinear functions or further goals. Save such models as formula text, JSON or Python.
 - Coefficients and bounds up to 1e12 in absolute value, and nonzero coefficients above 1e-12. Mixed units can still cause numerical trouble. Choose units so that typical numbers are neither tiny nor huge.
 - LP and MPS files are read by HiGHS. After importing a file with unusual extensions, compare the direction, constant and number of rows. MPS files that maximize should say so with OBJSENSE.
 - The time limit is cooperative. Conversion, some native code and the final check can run a little over.

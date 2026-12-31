@@ -145,6 +145,18 @@ def test_curves(quiet):
     assert x.X**2 + x.X * math.exp(x.X) == pytest.approx(4, abs=1e-4)
 
 
+def test_removed_functions_restrict_nothing(quiet):
+    m = quiet()
+    x, y = m.addVar(lb=-3, ub=3), m.addVar(lb=-10, ub=10)
+    log = m.addGenConstrLog(x, y)
+    m.setObjective(x)
+    m.optimize()
+    assert x.X > 0
+    m.remove(log)
+    m.optimize()
+    assert x.X == -3 and not m.problem().definitions
+
+
 def test_matrices(quiet):
     rng = np.random.default_rng(1)
     a, b, c = rng.integers(1, 9, (3, 5)), np.array([20, 25, 30]), rng.integers(1, 9, 5)

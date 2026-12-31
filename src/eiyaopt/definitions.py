@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import math
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 
 from .schema import Definition, Problem
 
@@ -29,6 +29,16 @@ def complete(p: Problem, values: Mapping) -> Mapping:
     for d in p.definitions:
         out[d.variable] = value_of(d, out)
     return out
+
+
+def needed(definitions: Iterable[Definition], names: Iterable[str]) -> list[Definition]:
+    """The definitions behind some variables, directly or through others, in their order."""
+    names, out = set(names), []
+    for d in reversed(list(definitions)):
+        if d.variable in names:
+            names.update(d.terms, d.by)
+            out.append(d)
+    return out[::-1]
 
 
 def value_of(d: Definition, values: dict) -> float:
