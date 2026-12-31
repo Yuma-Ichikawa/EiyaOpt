@@ -123,6 +123,7 @@ async function begin(task, hooks) {
         return;
       } else if (type === "understood") run.words = data;
       else if (type === "repair") run.notes.push(data.reason);
+      else if (type === "draft") { run.step = "model"; run.draft = data.number; }
       else if (type === "built") run.size = data.summary;
       else if (type === "solving") { run.step = "solve"; run.trace = []; }
       else if (type === "progress") { run.trace.push(data); if (performance.now() - (run.painted || 0) < 400) return; run.painted = performance.now(); }
@@ -177,7 +178,7 @@ function timeline(run) {
       run.connecting && h("p", { class: "footnote secondary" }, t("loadingAI", run.connecting)),
       run.words && h("p", null, run.words.understanding),
       run.words?.rules.length > 0 && h("ul", { class: "points footnote" }, run.words.rules.map(x => h("li", null, icon("check"), h("span", null, x)))), count("understand")],
-    model: () => [count("model"),
+    model: () => [count("model"), run.draft > 1 && h("p", { class: "footnote secondary" }, t("secondDraft", run.draft)),
       run.step === "model" && run.notes.length > 0 && h("p", { class: "footnote secondary" }, t("correcting", run.notes.length)),
       run.size && h("p", { class: "footnote secondary" }, t("sizeOf", format(run.size.variables), format(run.size.constraints)))],
     solve: () => run.trace.length > 1 && progressChart(run.trace),
@@ -326,6 +327,9 @@ function reading(out) {
     h("ul", { class: "points footnote" }, items.map(x => h("li", null, icon(symbol), h("span", null, x)))));
   if (!out.understanding && !out.unfounded.length) return null;
   return h("section", { class: "card stack" }, h("h2", null, t("howRead")), h("p", null, out.understanding),
+    out.doubt && h("div", { class: "notice warn" }, h("div", null, out.doubt.kind === "today" ? t("doubtToday") : t("doubtIdle", out.doubt.names.join(t("separator"))))),
+    out.agreed === false && h("div", { class: "notice warn" }, h("div", null, t("draftsDiffer"))),
+    out.agreed && h("p", { class: "footnote" }, t("draftsAgree")),
     out.missed.length > 0 && h("div", { class: "notice warn" }, h("div", null, t("missed", out.missed.join(" ")))),
     out.unfounded.length > 0 && h("div", { class: "notice warn" }, h("div", null, t("unfounded", out.unfounded.join(t("separator"))))),
     out.unused.length > 0 && h("p", { class: "footnote secondary" }, t("unused", out.unused.slice(0, 8).join(t("separator")))),

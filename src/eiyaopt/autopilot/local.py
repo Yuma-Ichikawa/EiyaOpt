@@ -352,4 +352,11 @@ def warm(path: str, system: str):
 
 _service = _Service()
 serve, release = _service.start, _service.end
+
+
+def touch():
+    """The model is in use. Without this it leaves the memory after a while."""
+    _service.used = monotonic()
+
+
 atexit.register(release)

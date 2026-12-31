@@ -121,6 +121,7 @@ class Claude:
 
     limit = 600_000  # characters of material
     reviews = True
+    drafts = False
 
     def __init__(self, choice: Choice):
         try:
@@ -218,6 +219,8 @@ class Server:
         self.log: list[dict] = []  # step, tokens and speed of every answer
         self.url, self.model, self.key, self.limit = url.rstrip("/"), model, key, limit
         self.reviews = reviews
+        self.drafts = not reviews  # small models write the model twice instead
+        self.touch: Callable[[], None] = lambda: None  # keeps a local model in memory
         self.messages: list[dict] = []
 
     def start(self, system: str):
@@ -240,6 +243,7 @@ class Server:
         if images:
             raise BrainError("This AI cannot read pictures. Paste the table as text")
         self.messages.append({"role": "user", "content": text})
+        self.touch()
         body = {
             "model": self.model,
             "messages": self.messages,
@@ -251,7 +255,7 @@ class Server:
         think = step in self.thinks and not again
         if self.url.startswith("http://127.0.0.1"):
             body |= {
-                "temperature": 0.6 if think else 0.2,
+                "temperature": 0.6 if think else 0.3,
                 "max_tokens": 6000,
                 "chat_template_kwargs": {
                     "enable_thinking": think,
@@ -271,6 +275,7 @@ class Server:
                         raise BrainError("The AI server did not accept the key")
                     raise BrainError(f"The AI server reported {r.status_code}: {r.text}"[:300])
                 for line in r.iter_lines():
+                    self.touch()
                     if not line.startswith("data:") or line.strip() == "data: [DONE]":
                         continue
                     event = json.loads(line[5:])
@@ -338,5 +343,7 @@ def connect(choice: Choice, on_status: Callable[[str], None] | None = None) -> C
         if on_status:
             on_status("loading")
         url, key = local.serve(choice.model)
-        return Server(url, "local", key, limit=2 * local.CONTEXT, reviews=False)
+        brain = Server(url, "local", key, limit=2 * local.CONTEXT, reviews=False)
+        brain.touch = local.touch
+        return brain
     raise BrainError("Choose an AI in Settings first")

@@ -11,7 +11,6 @@ Restate every rule so that it can be checked: who or what, how much, and under w
 - "At least", "at most" and "exactly" are different. "Up to five" is at most five.
 - A fixed cost is paid once if something is used at all, and not if it is not used.
 - The goal is not a rule, and neither is what is done now. The new plan may differ from it.
-- Something can only be used if it is opened, bought or present: used <= capacity * opened.
 
 # Recipe
 
@@ -21,6 +20,10 @@ Decisions:
 - `integer("what", key, ..., min=0, max=None)`: whole numbers, for things that cannot be split
 - `number("what", key, ..., min=0, max=None)`: any amount
 - `choice("what", key, ...)`: yes or no
+
+- `used("what", key, ..., amount)`: yes as soon as the amount is above 0. This is how every fixed
+  cost, opening and setup is written, without any further limit:
+  `minimize(... + total(s["fixed"] * used("open", s["site"], total(x[s["site"], c] for c in shops)) for s in sites))`
 
 The first argument is one short word or phrase in the person's language, the same for the whole
 family of decisions. The keys say which one, for example `choice("work", worker, day)`.
@@ -61,6 +64,7 @@ Other rules, written as limits, with `x[...]` integer and `yes[...]` a choice:
 - each task exactly once: `limit(f"{t} once", total(yes[w, t] for w in workers) == 1)`
 - two kinds not together, for every pair of rows, since a kind can occur in several rows:
   `for a in items: for b in items: if a["kind"] == "acid" and b["kind"] == "food": limit(f"{a['id']} not with {b['id']}", yes[a["id"]] + yes[b["id"]] <= 1)`
+- `a <= 1 - total(...)` also limits the total to one. Use pairs as above, or `when`.
 - a row that must be taken: `limit("must go", yes[row["id"]] == 1)`
 - a day that is marked in the table: `if row[day] == "off": limit(f"{name} off {day}", yes[name, day] == 0)`
 
@@ -71,9 +75,8 @@ Other rules, written as limits, with `x[...]` integer and `yes[...]` a choice:
    ask. If a usual reading is obvious, use it and list it under assumptions.
 3. Include every rule in the material, also those that seem obvious: supply, demand, each person
    in one place at a time, each task done once.
-4. Do not divide or multiply decisions with each other. For a fixed cost use a choice:
-   `limit("open", amount <= capacity * opened)`.
-5. Multiply a decision by a yes/no choice only through `when` or a limit like the one above.
+4. Do not divide or multiply decisions with each other.
+5. "Costs a fixed amount if it is used" is `used(...)`. "If ... then" is `when(...)`.
 6. In a table with one column per place, loop over `columns(table)[1:]` and read `row[c]`.
 7. A rule about a kind, a day or a person concerns every row that matches. Loop over all of them
    and never pick a single one.

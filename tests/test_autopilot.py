@@ -15,7 +15,7 @@ from fake_ai import Fake, reading, review
 from eiyaopt import solve, verify
 from eiyaopt._worker import handle
 from eiyaopt.autopilot import brains, documents, impact, local, recipe
-from eiyaopt.autopilot.agent import Autopilot, Reading, Task
+from eiyaopt.autopilot.agent import Autopilot, Reading, Task, present
 from eiyaopt.autopilot.brains import BrainError, Server
 
 PRODUCTS = b'product,profit,demand\nChair,45,40\nDesk,"70",\nShelf,30,25\n'
@@ -141,7 +141,6 @@ def test_mistakes_are_explained(factory, code, said):
         "x = product(range(10**5), range(10**5))",
         "x = [1]\nfor i in range(99):\n    x = [x, x]\ny = str(x)",
         "x = 'aa'.replace('', 'b' * 5)",
-        "total = 3",
         "(lambda f: f(f))(lambda f: f(f))",
         "global x",
         "while True: pass",
@@ -210,12 +209,12 @@ minimize(total(r["cost"] * ship[r["site"], r["shop"]] for r in lanes) + total(s[
     assert found > 40
 
 
-def _run(*replies, files, goal="Best production", **options):
+def _run(*replies, files, goal="Best production", drafts=False, **options):
     events = []
     fake = Fake(*replies)
     try:
         pilot = Autopilot(
-            Server(fake.url, "fake"),
+            Server(fake.url, "fake", reviews=not drafts),
             lambda request, on_progress=None: handle(request, on_progress, threading.Event()),
             lambda kind, data: events.append(kind),
         )
@@ -266,6 +265,114 @@ def test_invented_numbers_and_forgotten_tables_are_sent_back(factory):
     assert "does not use the table use and stock" in requests[2]["messages"][-1]["content"]
 
 
+def test_drafts_that_agree_win(factory):
+    wrong = FACTORY_RECIPE + '\nlimit("no shelves", make["Shelf"] <= 0)'
+    out, events, requests = _run(reading(), files=factory, drafts=True)
+    assert out["agreed"] and events.count("draft") == 1
+    assert len(requests[-1]["messages"]) == len(requests[1]["messages"])  # a fresh start
+    right = out["result"]["objective"]
+    out, events, _ = _run(
+        reading(), wrong, FACTORY_RECIPE, FACTORY_RECIPE, files=factory, drafts=True
+    )
+    assert out["agreed"] and out["result"]["objective"] == right and events.count("draft") == 2
+    third = FACTORY_RECIPE + '\nlimit("no chairs", make["Chair"] <= 0)'
+    out, _, _ = _run(reading(), wrong, FACTORY_RECIPE, third, files=factory, drafts=True)
+    assert out["agreed"] is False
+
+
+def test_the_plan_in_use_now_is_no_rule(factory):
+    goal = "Earn the most. The table shows the plan we use now."
+    read = reading(lines=[line(1, "goal"), line(2, meaning="Keep the plan of the table")])
+    today = FACTORY_RECIPE + '\ntoday(make["Chair"], 10)'
+    out, _, _ = _run(read, today, files=factory, goal=goal)
+    assert out["rules"] == [] and out["impact"]["kind"] == "today"
+    assert present("「現在」の表が、今の勤務表。") and present("Today Ann has this roster.")
+    assert not present("Keep the current plan on Monday.") and not present("現在の在庫は 100。")
+    assert not present("今のシフトは変えない。")
+
+
+def test_numbers_that_are_never_read_are_questioned(factory):
+    flat = FACTORY_RECIPE.replace('p["profit"] *', "1 *")
+    out, _, requests = _run(reading(), flat, files=factory)
+    assert "columns of numbers: products: profit" in requests[2]["messages"][-1]["content"]
+    assert not out["unused"]
+
+
+def test_the_present_plan_is_not_a_rule(factory):
+    fixed = (
+        FACTORY_RECIPE
+        + '\nfor p in products:\n    limit("as now", make[p["product"]] == 0)\n    today(make[p["product"]], 0)'
+    )
+    free = FACTORY_RECIPE + '\nfor p in products:\n    today(make[p["product"]], 0)'
+    out, events, _ = _run(reading(), fixed, free, files=factory)
+    assert events.count("repair") == 1 and out["impact"]["gain"] > 0
+
+
+def test_rows_are_not_crossed(factory):
+    code = "x = {p['product']: integer('a', p['product'], max=3) for p in products}\nmaximize(total(p['profit'] * x[q['product']] for p in products for q in products))"
+    with pytest.raises(recipe.RecipeError, match="Two loops over products"):
+        recipe.build(code, factory.tables)
+
+
+def test_doubts_that_remain_are_shown(factory):
+    odd = """x = {p["product"]: integer("make", p["product"], max=p["demand"]) for p in products}
+y = {p["product"]: choice("open", p["product"]) for p in products}
+for r in stock:
+    limit(r["resource"], total(u["hours"] * x[u["product"]] for u in use if u["resource"] == r["resource"]) <= r["available"])  # rule 1
+for p in products:
+    limit("link", y[p["product"]] <= x[p["product"]])
+maximize(total(p["profit"] * x[p["product"]] - 30 * y[p["product"]] for p in products))"""
+    out, _, _ = _run(reading(), odd, odd, files=factory)
+    assert out["doubt"] == {"kind": "idle", "names": ["open"]}
+    out, _, _ = _run(reading(), *[odd] * 6, files=factory, drafts=True)
+    assert out["agreed"] is False and out["doubt"]  # agreeing on an odd plan proves nothing
+
+
+def test_fixed_costs_are_tied_exactly():
+    sites = documents.Table(
+        "sites", ["site", "size", "fixed"], [["A", 50, 90], ["B", 60, 20], ["C", 40, 70]]
+    )
+    shops = documents.Table(
+        "shops", ["shop", "need", "A", "B", "C"], [["x", 30, 1, 4, 2], ["y", 25, 3, 3, 1]]
+    )
+    code = """
+send = {(s["site"], r["shop"]): number("send", s["site"], r["shop"]) for s in sites for r in shops}
+for r in shops:
+    limit(r["shop"], total(send[s["site"], r["shop"]] for s in sites) == r["need"])
+for s in sites:
+    limit(s["site"], total(send[s["site"], r["shop"]] for r in shops) <= s["size"])
+minimize(total(r[s["site"]] * send[s["site"], r["shop"]] for s in sites for r in shops)
+         + total(s["fixed"] * used("open", s["site"], total(send[s["site"], r["shop"]] for r in shops)) for s in sites))
+"""
+    p = recipe.build(code, [sites, shops]).problem
+    out = solve(p)
+    # Every way to send whole units, by exhaustion.
+    best = min(
+        90 * (a + b > 0) + 20 * (c + d > 0) + 70 * (e + f > 0) + a + 4 * c + 2 * e + 3 * b + 3 * d + f
+        for a in range(31) for c in range(31 - a) for b in range(26) for d in range(26 - b)
+        for e in [30 - a - c] for f in [25 - b - d]
+        if a + b <= 50 and c + d <= 60 and e + f <= 40
+    )  # fmt: skip
+    assert out.status == "optimal" and out.objective == pytest.approx(best)
+    amount = 'total(send[s["site"], r["shop"]] for r in shops)'
+    natural = [
+        code.replace(f'used("open", s["site"], {amount})', 'opened[s["site"]]').replace(
+            "minimize(", start + "\nminimize("
+        )
+        for start in (
+            f'opened = {{s["site"]: integer("open", s["site"], max=1) for s in sites}}\nfor s in sites:\n    when(opened[s["site"]], {amount} > 0)',
+            f'opened = {{s["site"]: used("open", s["site"], {amount} > 0) for s in sites}}',
+            f'used = {{s["site"]: used("open", s["site"], amount={amount} >= 1) for s in sites}}\nopened = used',
+        )
+    ]
+    for way in natural:
+        assert solve(recipe.build(way, [sites, shops]).problem).objective == pytest.approx(best)
+    with pytest.raises(recipe.RecipeError, match="such as >= 1"):
+        recipe.build('x = number("a", max=3)\nlimit("b", x > 0)\nminimize(x)', [sites])
+    with pytest.raises(recipe.RecipeError, match="needs a limit on the amount"):
+        recipe.build('x = number("a")\nminimize(used("open", x) - 2 * x)', [sites])
+
+
 def test_table_names_do_not_hide_functions():
     data = b"name,Mon\nAnn,x\n"
     names = [
@@ -282,6 +389,8 @@ def test_typical_slips_are_caught(factory):
         recipe.build("x = [p['demand'] * 2 for p in products]", factory.tables)
     with pytest.raises(recipe.RecipeError, match="was never created"):
         recipe.build("x = {('a', 1): 2}\ny = x['a', 2]", factory.tables)
+    extra = "x = integer('a', max=5)\nmaximize(2 * x))"
+    assert solve(recipe.build(extra, factory.tables).problem).objective == 10
     leak = "for p in products:\n    price = p['profit']\nx = integer('a', max=5)\nmaximize(price * x)"
     with pytest.raises(recipe.RecipeError, match="set in the loop at line 1"):
         recipe.build(leak, factory.tables)
@@ -357,7 +466,7 @@ def test_mistakes_are_repaired_and_questions_are_passed_on(factory):
     assert _run(asking, files=factory)[0]["questions"] == ["How much wood?"]
     assert _run(asking, files=factory, assume=True)[0]["result"]["values"]
     with pytest.raises(BrainError, match="could not write"):
-        _run(reading(), *[wrong] * 12, files=factory)
+        _run(reading(), *[wrong] * 13, files=factory)
 
 
 def test_review_may_correct_the_model_but_not_invent_numbers(factory):
@@ -527,3 +636,13 @@ def test_downloads_are_checked_and_resumed(tmp_path):
         local._fetch(url, tmp_path / "n.gguf", "0" * 64, lambda n: None, stop)
     assert not list(tmp_path.glob("n.gguf*"))
     server.shutdown()
+
+
+def test_a_model_in_use_stays_in_memory(factory):
+    fake, touched = Fake(), []
+    brain = Server(fake.url, "fake", reviews=False)
+    brain.touch = lambda: touched.append(1)
+    brain.start("guide")
+    brain.ask("task", None)
+    fake.close()
+    assert len(touched) > 3

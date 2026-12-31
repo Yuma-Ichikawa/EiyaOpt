@@ -55,6 +55,13 @@ class Built:
     hollow: list[str] = field(default_factory=list)  # limits that can never be violated
 
 
+@dataclass
+class _Above:
+    """amount > 0, which is no limit but a question: is there anything at all?"""
+
+    amount: Expr
+
+
 class _Gone:
     """A name that was only set inside a loop. Outside it would hold the last value."""
 
@@ -87,12 +94,13 @@ class Kitchen:
         self.names: set[str] = set()
         self.decisions: dict[str, tuple] = {}
         self.line = 0
+        self.links: list[tuple[int, Var, Expr, str]] = []
         self.effect: dict[int, list] = {}  # per line: limits and whether they can bind
         self.values = {t.name: t.records() for t in tables}
         self.columns = {id(self.values[t.name]): t.columns for t in tables}
         self.values |= {"inf": math.inf, "pi": math.pi, "tables": dict(self.values)}
         self.functions = {
-            "number": self.number, "integer": self.integer, "choice": self.choice,
+            "number": self.number, "integer": self.integer, "choice": self.choice, "used": self.used,
             "total": self.total, "sum": self.total, "limit": self.limit, "when": self.when,
             "largest": self.largest, "smallest": self.smallest, "absolute": self.absolute,
             "maximize": self.maximize, "minimize": self.minimize, "today": self.now,
@@ -146,6 +154,56 @@ class Kitchen:
     def choice(self, what, *keys):
         return self._decide("binary", what, keys, 0, 1)
 
+    def used(self, what, *rest, amount=None):
+        """A choice that is 1 as soon as an amount is above 0, as fixed costs need it."""
+        keys = list(rest)
+        if amount is None:
+            amount = keys.pop() if keys else None
+        if isinstance(amount, Relation) and amount.op == ">=":
+            amount = _Above(amount.expr)  # "at least 1" asks the same question
+        if not isinstance(amount, (Expr, _Above)):
+            raise TypeError('Write used("what", key, amount) with an amount made of decisions')
+        known = len(self.decisions)
+        y = self.choice(what, *keys)
+        if len(self.decisions) > known:
+            self.tie(y, amount)
+        return y
+
+    def tie(self, y, amount):
+        if isinstance(amount, _Above):
+            amount = amount.amount
+        if amount.quad or any(c < 0 for c in amount.terms.values()):
+            raise ValueError("used(...) needs a plain sum of amounts")
+        self.links.append((self.line, y, amount, self._label(f"{y.name} if used")))
+
+    def connect(self):
+        """Tie the choices of used(...) to their amounts, with bounds that the limits imply."""
+        if not self.links:
+            return
+        variables = self.model._vars
+        top = {k: math.inf if v.ub is None else v.ub for k, v in variables.items()}
+        rows = [
+            r for r in self.model._rows.values()
+            if r.op != ">=" and all(
+                c > 0 and variables[k].lb is not None and variables[k].lb >= 0
+                for k, c in r.terms.items()
+            )
+        ]  # fmt: skip
+        for r in rows:
+            for k, c in r.terms.items():
+                top[k] = min(top[k], r.rhs / c)
+        for line, y, amount, label in self.links:
+            most = sum(c * top[k] for k, c in amount.terms.items())
+            for r in rows:  # a capacity on the same sum gives the best bound
+                if all(r.terms.get(k, 0) >= c for k, c in amount.terms.items()):
+                    most = min(most, r.rhs)
+            if math.isinf(most):
+                raise RecipeError(
+                    f"Line {line}: used(...) needs a limit on the amount. Give the decisions a "
+                    "max, or add the limit on the capacity"
+                )
+            self.model.add(amount - amount.constant <= max(0.0, most) * y, label)
+
     # Expressions
 
     @staticmethod
@@ -154,7 +212,7 @@ class Kitchen:
         for x in items:
             if x is None:
                 raise TypeError("total() met an empty cell")
-            if isinstance(x, Relation):
+            if isinstance(x, (Relation, _Above)):
                 raise TypeError("total() adds amounts, not comparisons")
         if any(isinstance(x, Expr) for x in items):
             return quicksum([start, *items])
@@ -201,6 +259,8 @@ class Kitchen:
     def limit(self, name, relation):
         if isinstance(name, Relation) and isinstance(relation, str):
             name, relation = relation, name
+        if isinstance(relation, _Above):
+            raise TypeError(f"The limit {name!r} needs a smallest amount, such as >= 1")
         if relation is True:
             return
         if relation is False:
@@ -226,6 +286,13 @@ class Kitchen:
         if relation is False:
             relation = 1 * switch <= 0  # what can never hold rules the choice out
             self.model.add(relation, self._label(name))
+            return
+        if isinstance(switch, Var):
+            v = self.model._vars[switch.name]
+            if v.kind == "integer" and v.lb == 0 and v.ub == 1:
+                self.model._vars[switch.name] = v.model_copy(update={"kind": "binary"})
+        if isinstance(relation, _Above) and isinstance(switch, Var):
+            self.tie(switch, relation)
             return
         if not isinstance(relation, Relation) or not isinstance(switch, Var):
             raise TypeError("Write when(yes_or_no_decision, left <= right)")
@@ -280,7 +347,7 @@ class Kitchen:
 
     @staticmethod
     def text(x=""):
-        if isinstance(x, (Expr, Relation)):
+        if isinstance(x, (Expr, Relation, _Above)):
             raise TypeError("A decision has no text")
         if isinstance(x, (list, dict, set, tuple)):
             raise TypeError("Only single values can be turned into text")
@@ -411,8 +478,6 @@ class Cook:
 
     def bind(self, target, value, scope):
         if isinstance(target, ast.Name):
-            if target.id in self.kitchen.functions:
-                raise RecipeError(f"{target.id} is a function. Choose another name")
             own = isinstance(value, list) and all(isinstance(x, Row) for x in value)
             if target.id in self.kitchen.values["tables"] and not own:
                 raise RecipeError(
@@ -447,7 +512,7 @@ class Cook:
 
     def truth(self, node, scope) -> bool:
         value = self.eval(node, scope)
-        if isinstance(value, (Expr, Relation)):
+        if isinstance(value, (Expr, Relation, _Above)):
             raise RecipeError(
                 "A decision is not known yet, so it cannot be used in a condition. "
                 "Use choice(...) and when(...)"
@@ -527,7 +592,20 @@ class Cook:
             if all(self.truth(q, scope) for q in first.ifs):
                 self.loop(rest, scope, out)
 
+    def crossed(self, node):
+        """Two loops over one table pair every row with every other row, rarely on purpose."""
+        seen = set()
+        for g in node.generators:
+            name = getattr(g.iter, "id", None)
+            if name in seen and not g.ifs and name in self.kitchen.values["tables"]:
+                raise RecipeError(
+                    f"Two loops over {name} combine every row with every other row. Take all "
+                    "values from one row, in one loop"
+                )
+            seen.add(name)
+
     def on_ListComp(self, node, scope):
+        self.crossed(node)
         out = []
         self.loop(node.generators, dict(scope), lambda s: out.append(self.eval(node.elt, s)))
         return out
@@ -602,7 +680,7 @@ class Cook:
         value = None
         for part in node.values:
             value = self.eval(part, scope)
-            if isinstance(value, (Expr, Relation)):
+            if isinstance(value, (Expr, Relation, _Above)):
                 raise RecipeError("Use two limits instead of and/or with decisions")
             if bool(value) is stop:
                 break
@@ -620,6 +698,13 @@ class Cook:
             if isinstance(left, Expr) or isinstance(right, Expr):
                 if len(node.ops) > 1:
                     raise RecipeError("Write a <= x <= b as two limits")
+                if (
+                    type(op) is ast.Gt
+                    and right == 0
+                    and not isinstance(right, Expr)
+                    and len(node.ops) == 1
+                ):
+                    return _Above(left)
                 if type(op) in (ast.Lt, ast.Gt):
                     raise RecipeError("Use <= or >= with decisions, not < or >")
                 if (
@@ -632,7 +717,7 @@ class Cook:
                         f"A decision is compared with {right if isinstance(left, Expr) else left!r}"
                     )
             result = _COMPARE[type(op)](left, right)
-            if isinstance(result, Relation):
+            if isinstance(result, (Relation, _Above)):
                 return result
             if not result:
                 return False
@@ -751,6 +836,7 @@ def build(code: str, tables: list[Table], title: str = "Plan") -> Built:
     Cook(kitchen).run(code)
     if not kitchen.groups:
         raise RecipeError("The recipe creates no decision. Use number, integer or choice")
+    kitchen.connect()
     try:
         problem = kitchen.model.problem()
     except ValueError as exc:
@@ -767,6 +853,10 @@ def closed(code: str) -> str:
             ast.parse("\n".join(lines))
             break
         except SyntaxError as exc:
+            if re.match(r"unmatched '[)\]}]'", exc.msg or "") and exc.lineno and exc.offset:
+                text = lines[exc.lineno - 1]
+                lines[exc.lineno - 1] = text[: exc.offset - 1] + text[exc.offset :]
+                continue
             found = re.match(r"'([(\[{])' was never closed", exc.msg or "")
             if not found or not exc.lineno:
                 return code
@@ -817,15 +907,19 @@ def unfounded(code: str, sources: str, tables: list[Table]) -> list[str]:
 
 def idle(code: str, tables: list[Table]) -> tuple[list[str], list[str]]:
     """Tables that a recipe never touches, and columns that play no part."""
-    names, words, looped = set(), set(), set()
+    names, words, looped, dynamic = set(), set(), set(), False
     for node in ast.walk(ast.parse(closed(code))):
         if isinstance(node, ast.Name):
             names.add(node.id)
         elif isinstance(node, ast.Constant) and isinstance(node.value, str):
             words.add(node.value)
+        elif isinstance(node, ast.Subscript):
+            dynamic |= not isinstance(node.slice, (ast.Constant, ast.Tuple, ast.Slice))
         elif isinstance(node, ast.Call) and getattr(node.func, "id", "") == "columns":
             looped |= {a.id for a in node.args if isinstance(a, ast.Name)}
     unused = [t.name for t in tables if t.name not in names]
+    if dynamic:  # row[site] reaches the columns whose names are values of another table
+        words |= {x for t in tables for r in t.rows for x in r if isinstance(x, str)}
     columns = [
         f"{t.name}: {c}"
         for t in tables

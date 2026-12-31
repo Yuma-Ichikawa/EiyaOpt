@@ -33,6 +33,7 @@ RESERVED = frozenset(
         "number",
         "integer",
         "choice",
+        "used",
         "total",
         "sum",
         "limit",

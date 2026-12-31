@@ -23,7 +23,7 @@ from .documents import Dossier, describe
 from .recipe import idle, unfounded
 
 GUIDE = Path(__file__).with_name("guide.md")
-REPAIRS = 6
+REPAIRS = 3
 _LANGUAGES = {"en": "English", "ja": "Japanese"}
 
 
@@ -109,6 +109,24 @@ class Task:
     threads: int = 0
 
 
+@dataclass
+class Draft:
+    """One attempt at the model, with its solution and what still looks odd about it."""
+
+    recipe: str
+    built: dict
+    result: dict
+    impact: dict | None
+    doubt: Doubt | None = None
+
+
+@dataclass
+class Doubt:
+    kind: Literal["idle", "today"]
+    names: list[str]
+    advice: str
+
+
 class Stopped(Exception):
     pass
 
@@ -144,7 +162,7 @@ class Autopilot:
     def solve(self, task: Task) -> dict:
         began = perf_counter()
         self.emit("read", task.dossier.outline())
-        words, missed, recipe = None, [], task.recipe
+        words, missed, recipe, agreed, doubt = None, [], task.recipe, None, None
         if recipe:
             built = self.build(task, recipe)
         else:
@@ -152,15 +170,14 @@ class Autopilot:
             if words.questions and not task.assume:
                 return {"questions": words.questions, "title": words.title}
             task.title = words.title
-            recipe, built = self.write(task, words)
-            missed += [words.rules[i - 1] for i in unmarked(recipe, words)]
+            agreed, draft = self.agree(task, words)
+            recipe, built, doubt = draft.recipe, draft.built, draft.doubt
+            result, impact = draft.result, draft.impact
+        if task.recipe:
+            result, impact = self.calculate(task, built)
         unit = words.unit if words else task.unit
-        result, impact = self.calculate(task, built)
-        if words and (smell := suspicious(built, result)):
-            again = self.reconsider(task, words, recipe, smell)
-            if again:
-                recipe, built = again
-                result, impact = self.calculate(task, built)
+        if words:
+            missed += [words.rules[i - 1] for i in unmarked(recipe, words)]
         review = None
         # Small models confuse themselves when they judge their own work.
         if words and self.brain.reviews:
@@ -181,6 +198,8 @@ class Autopilot:
             "rules": words.rules if words else [],
             "assumptions": words.assumptions if words else [],
             "missed": missed,
+            "agreed": agreed,
+            "doubt": {"kind": doubt.kind, "names": doubt.names} if doubt else None,
             "unfounded": self.foreign(task, recipe) if words else [],
             "unused": idle(recipe, task.dossier.tables)[1] if words else [],
             "unit": unit,
@@ -233,7 +252,16 @@ class Autopilot:
                 Addition, "read", again=True,
             )  # fmt: skip
             words.lines.extend(more.lines)
+        for x in words.lines:
+            # Small models like to turn the plan in use now into a rule for the new one.
+            if (
+                x.kind == "rule"
+                and 0 < x.sentence <= len(asked)
+                and present(asked[x.sentence - 1])
+            ):
+                x.kind = "today"
         self.emit("understood", self.outline(words))
+        self.start = len(self.brain.messages)
         return words, [asked[i - 1] for i in open_points(asked, words)]
 
     @staticmethod
@@ -247,7 +275,7 @@ class Autopilot:
         recipe = self.think(
             f"Now write the recipe, and nothing else, in one code block. It has to carry\n{rules}\n"
             "Mark each of them with a comment such as `# rule 1`. Write no other comments."
-            + ("\nRecord the present plan with today(decision, amount)." if words.today else ""),
+            + ("\nRecord the present plan with today(decision, amount). It is not a rule." if words.today else ""),
             None, "model",
         )  # fmt: skip
         error: str | bool = ""
@@ -258,7 +286,7 @@ class Autopilot:
                 built = self.build(task, recipe)
                 # Two chances. What is open after that is shown to the person.
                 error = attempt < 2 and (
-                    lacking(recipe, words) or self.stray(task, recipe) or hollow(built)
+                    lacking(recipe, words) or self.stray(task, recipe, attempt) or hollow(built)
                 )
                 if not error:
                     return recipe, built
@@ -273,39 +301,90 @@ class Autopilot:
             )  # fmt: skip
         raise BrainError(f"The AI could not write a working model. Last problem: {error}"[:400])
 
-    def reconsider(self, task: Task, words: Reading, recipe: str, smell: str):
-        """Let the assistant look again at a plan that looks odd. None if it stands by it."""
-        self.emit("repair", {"reason": smell})
+    def agree(self, task: Task, words: Reading) -> tuple[bool | None, Draft]:
+        """Write the model, for small AIs until two drafts agree. Mistakes rarely lead to the
+        same value, so drafts that agree are far more likely to be right."""
+        drafts: list[Draft] = []
+        problem = None
+        for number in range(1, 4):
+            if number > 1:
+                self.emit("draft", {"number": number})
+                # A conversation full of mistakes rarely recovers. Start from the rules.
+                del self.brain.messages[self.start :]
+            try:
+                fresh = self.compose(task, words)
+            except BrainError as exc:
+                problem = exc
+                continue
+            if not self.brain.drafts:
+                return None, fresh
+            for old in drafts:
+                if not fresh.doubt and not old.doubt and same(old.result, fresh.result):
+                    # Prefer the one that knows today's plan.
+                    return True, max(old, fresh, key=lambda d: len(d.built["today"]))
+            drafts.append(fresh)
+        if not drafts:
+            raise problem or BrainError("The AI could not write a working model")
+        return False, min(drafts, key=lambda d: d.doubt is not None)
+
+    def compose(self, task: Task, words: Reading) -> Draft:
+        """Write, solve, and let the assistant look again if the plan looks odd."""
+        recipe, built = self.write(task, words)
+        draft = Draft(recipe, built, *self.calculate(task, built))
+        draft.doubt = suspicious(built, draft.result, draft.impact)
+        if not draft.doubt:
+            return draft
+        self.emit("repair", {"reason": draft.doubt.advice})
         fresh = clean(self.think(
-            f"{smell}\nIf a link between decisions is missing or points the wrong way, write the "
-            "whole recipe again in one code block. If the plan is right, repeat the recipe.",
-            None, "model", again=True,
+            f"{draft.doubt.advice}\nWrite the whole recipe again in one code block. If the plan is "
+            "right as it is, repeat the recipe.", None, "model", again=True,
         ))  # fmt: skip
-        if fresh == recipe:
-            return None
         try:
             built = self.build(task, fresh)
         except ValueError:
-            return None
-        return None if lacking(fresh, words) else (fresh, built)
+            return draft
+        better = Draft(fresh, built, *self.calculate(task, built))
+        better.doubt = suspicious(built, better.result, better.impact)
+        return draft if better.doubt or lacking(fresh, words) else better
 
     def foreign(self, task: Task, recipe: str) -> list[str]:
         """Numbers of the recipe that the material does not contain."""
         return unfounded(recipe, f"{self.material(task)}\n{task.previous}", task.dossier.tables)
 
-    def stray(self, task: Task, recipe: str) -> str:
+    def stray(self, task: Task, recipe: str, attempt: int) -> str:
         """Invented numbers and forgotten tables."""
         if found := self.foreign(task, recipe):
             return (
                 f"These numbers appear nowhere in the material: {', '.join(found[:12])}. Read "
                 "numbers from the tables with row[...], and do not make any up."
             )
-        if unused := idle(recipe, task.dossier.tables)[0]:
+        if not attempt and re.search(r"<=\s*1\s*-\s*total\(", recipe):
+            return (
+                "`x <= 1 - total(...)` allows at most one of the others even without x. Write "
+                "`when(x, total(...) <= 0)` if they are only ruled out by x."
+            )
+        unused, columns = idle(recipe, task.dossier.tables)
+        numeric = [c for c in columns if self.counts(task, c)]
+        if numeric and not attempt:  # once, since some columns really do not matter
+            return (
+                f"The recipe never reads these columns of numbers: {', '.join(numeric[:8])}. If a "
+                "cost, an amount or a limit is missing, add it. Otherwise repeat the recipe."
+            )
+        if unused:
             return (
                 f"The recipe does not use the table {' and '.join(unused)}. Add the rule that needs "
                 "it. If it shows the present plan, record it with today(decision, amount)."
             )
         return ""
+
+    @staticmethod
+    def counts(task: Task, column: str) -> bool:
+        """Whether a column, given as "table: column", holds numbers."""
+        name, _, title = column.partition(": ")
+        table = next(t for t in task.dossier.tables if t.name == name)
+        cells = [r[table.columns.index(title)] for r in table.rows]
+        numbers = [isinstance(x, (int, float)) for x in cells if x is not None]
+        return bool(numbers) and all(numbers)
 
     def build(self, task: Task, recipe: str) -> dict:
         recipe = clean(recipe)
@@ -371,6 +450,21 @@ def sentences(task: Task) -> list[str]:
     text = "\n".join([task.goal, *(x for _, x in task.dossier.texts if len(x) < 6000)])
     parts = re.split(r"(?<=[。！？])|(?<=[.!?;])\s+|\n+", text)
     return [x.strip() for x in parts if len(x.strip()) > 3][:80]
+
+
+_NOW = re.compile(
+    r"\b(now|today|currently|current|present)\b|今の|いまの|現在|現状", re.IGNORECASE
+)
+_PLAN = re.compile(r"\b(plan|schedule|roster|rota|assignment)|計画|シフト|勤務|予定|割り?当て|配置",
+                   re.IGNORECASE)  # fmt: skip
+_KEEP = re.compile(
+    r"\b(must|keep|stay|only|not|never|cannot|same)\b|守|維持|まま|ない|必ず|変え", re.IGNORECASE
+)
+
+
+def present(sentence: str) -> bool:
+    """Whether a sentence only describes the plan in use now."""
+    return bool(_NOW.search(sentence) and _PLAN.search(sentence) and not _KEEP.search(sentence))
 
 
 _WORDS = [
@@ -448,18 +542,35 @@ def hollow(built: dict) -> str:
     )
 
 
-def suspicious(built: dict, result: dict) -> str:
-    """Families of decisions that the best plan leaves at zero while others move."""
+def same(a: dict, b: dict) -> bool:
+    """Whether two drafts lead to the same answer."""
+    x, y = a["objective"], b["objective"]
+    if x is None or y is None:
+        return a["status"] == b["status"]
+    return abs(abs(x) - abs(y)) <= 1e-6 * max(1.0, abs(x))
+
+
+def suspicious(built: dict, result: dict, impact: dict | None) -> Doubt | None:
+    """Signs of a wrong model: nothing moves, or a family of decisions stays at zero."""
     values = result["values"]
     if not values:
-        return ""
+        return None
+    if impact and impact["kind"] == "today" and not impact["broken"] and not impact["changed"]:
+        return Doubt("today", [], (
+            "The best plan is exactly the present plan. The present plan must not be a rule: "
+            "record it with today(decision, amount) only, without a limit."
+        ))  # fmt: skip
     idle = [
         g["name"] for g in built["groups"]
         if len(g["names"]) > 1 and all(abs(values[n]) < 1e-9 for n in g["names"])
     ]  # fmt: skip
     if not idle or len(idle) == len(built["groups"]):
-        return ""
-    return f"In the best plan, every decision of “{' and '.join(idle)}” is 0."
+        return None
+    return Doubt("idle", idle, (
+        f"In the best plan, every decision of “{' and '.join(idle)}” is 0 while others are not. "
+        "If it stands for something that is opened or used, replace it by used(name, key, amount), "
+        "which is 1 as soon as the amount is above 0."
+    ))  # fmt: skip
 
 
 def numbers(text: str) -> set[float]:

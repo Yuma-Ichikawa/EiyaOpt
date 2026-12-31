@@ -46,6 +46,8 @@ def plan(args) -> int:
                 say(f"  {i}. {rule}")
         elif kind == "repair":
             say(f"  Correcting: {data['reason']}")
+        elif kind == "draft":
+            say(f"Draft {data['number']}, to compare the results")
         elif kind == "built":
             s = data["summary"]
             say(f"Solving: {s['variables']} decisions, {s['constraints']} limits ...")
@@ -100,6 +102,8 @@ def _show(out: dict):
         print(f"  {k} = {number(x)}")
     if len(shown) > 60:
         print(f"  and {len(shown) - 60} more")
+    if out["agreed"] is False:
+        print("\nIndependent drafts of the model gave different results. Check the rules.")
     if out["summary"]:
         print(f"\n{out['summary']}")
     for title, lines in (
