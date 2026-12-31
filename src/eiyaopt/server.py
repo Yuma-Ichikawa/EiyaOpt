@@ -21,7 +21,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import Field, ValidationError
 
 from . import __version__, gpu
-from .engines.cpsat import HAS_CPSAT
+from .engines.solvers.cpsat import HAS_CPSAT
 from .schema import Problem, Result, Strict, loads
 from .schema import Request as Job
 from .templates import catalog

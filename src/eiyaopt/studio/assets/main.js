@@ -4,6 +4,7 @@ import { editor } from "./editor.js";
 import { setLanguage, t } from "./i18n.js";
 import { compare, connect, home, settings, withAI } from "./pages.js";
 import { results } from "./results.js";
+import * as stage from "./stage.js";
 import { blank, canRedo, canUndo, change, initialLanguage, isSmall, persist, state, travel } from "./store.js";
 
 const app = document.getElementById("app");
@@ -110,7 +111,8 @@ function float() {
 }
 
 function refreshResult() {
-  if (state.route !== "model" || !resultSlot?.isConnected) return;
+  // In the full-window view the stage draws itself. The card follows when it closes.
+  if (state.route !== "model" || !resultSlot?.isConnected || stage.inTheater()) return;
   resultSlot.replaceChildren(results(hooks));
   document.querySelector(".toolbar").replaceWith(toolbar());
 }
@@ -141,17 +143,25 @@ async function solve(quiet = false) {
   // Small solves end before a spinner would help. Show progress only if it takes a moment.
   const reveal = setTimeout(() => { state.run = run; refreshResult(); }, quiet ? 500 : 120);
   let painted = 0;
+  // Watching costs a little time, so quick solves after an edit do without.
+  const watch = stage.wanted() && (!quiet || !isSmall(model));
+  stage.begin(model);
   const beat = setInterval(() => { if (state.run === run) refreshResult(); }, 1000);
   try {
-    const r = await api.solve({ model, engine, time_limit: limit, threads, lang: document.documentElement.lang }, {
+    const r = await api.solve({ model, engine, time_limit: limit, threads, watch, lang: document.documentElement.lang }, {
       signal: mine.signal,
       onjob: id => { run.id = id; },
       onprogress: point => {
         run.trace.push(point);
+        stage.record("progress", point);
         if (state.run === run && performance.now() - painted > 250) { painted = performance.now(); refreshResult(); }
       },
+      onview: data => stage.record("view", data),
     });
+    stage.record("finish", { status: r.status, objective: r.objective });
+    run.long = performance.now() - run.started > 900;
     state.result = { ...r, model };
+    state.watched = run.long && stage.filmed();
     state.stale = state.current !== model && JSON.stringify(state.current) !== JSON.stringify(model);
     if (run.stopped) toast(t("stopped"));
     // On narrow screens the result sits below the model that was just edited.

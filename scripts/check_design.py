@@ -19,6 +19,9 @@ PAIRS = [
     ("bad", "fill", 4.5),
     ("control-line", "surface", 3.0),
     ("chart-1", "surface", 3.0),
+    ("on-stage", "stage-2", 4.5),
+    ("on-stage-2", "stage-2", 4.5),
+    *((mark, "stage-2", 3.0) for mark in ("stage-plan", "stage-limit", "stage-open", "stage-branch")),
 ]  # fmt: skip
 
 

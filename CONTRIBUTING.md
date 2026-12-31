@@ -23,7 +23,7 @@ After changing `native/*.cpp`, install again. The kernels use only the stable AB
 - `optimal` needs a proof: matching bounds or an exhausted search. Otherwise return `feasible`.
 - A new special engine needs a recognizer that rejects near misses and a test against exhaustive
   search. Never select a method by names, file names or known optima.
-- CP-SAT may only receive models that translate to integers without rounding (`engines/cpsat.py`).
+- CP-SAT may only receive models that translate to integers without rounding (`engines/solvers/cpsat.py`).
 - Tune on the `development` list of `benchmarks/instances.json`. The `holdout` list is for reports.
 - QUBO heuristics and quasi-quantum annealing live in QQA4CO. Use the `qqa` package from PyPI and
   improve it there. Do not copy its algorithms into this repository.
@@ -47,9 +47,13 @@ After changing `native/*.cpp`, install again. The kernels use only the stable AB
 
 | Path | Role |
 | --- | --- |
-| `solver.py` | Dispatch: special structure, independent blocks, products, race |
-| `engines/race.py` | HiGHS, CP-SAT, SCIP and neighbourhood search on one board |
-| `engines/graphs.py`, `makespan.py`, `packing.py`, `tour.py` | Recognized structures |
+| `native/core/` | Our branch and cut in C++: `model`, `lp` (dual simplex), `rigor` (bounds that hold despite rounding), `propagate`, `cuts`, `search` |
+| `solver.py` | Dispatch: structures, independent blocks, products, race |
+| `engines/structures/` | One recognizer and one method per known structure |
+| `engines/rewrite/` | Reformulations that keep every plan |
+| `engines/solvers/` | Our solver, HiGHS, CP-SAT, SCIP and cuOpt behind one small interface |
+| `engines/race/` | The board, the line-up, neighbourhood search and the race itself |
+| `engines/view.py` | Messages for the 3D view of a running search |
 | `text.py`, `export.py`, `io.py` | Formats |
 | `insights.py` | Explanations, relaxation, scenarios |
 | `_worker.py`, `workers.py`, `server.py` | Solver processes and HTTP |

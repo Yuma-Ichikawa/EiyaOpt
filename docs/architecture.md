@@ -77,7 +77,7 @@ int A
 
 ## The race
 
-No single solver wins on every model. [`engines/race.py`](../src/eiyaopt/engines/race.py) runs several at once. They share the best solution and the best bound on one board, so each profits from what the others find.
+No single solver wins on every model. [`engines/race`](../src/eiyaopt/engines/race/__init__.py) runs several at once. They share the best solution and the best bound on one board, so each profits from what the others find.
 
 | Member | What it contributes |
 | --- | --- |
@@ -93,11 +93,11 @@ The design follows recent evidence that racing differently configured solvers, a
 
 The bounds of `coloring` and `stable` use only rows that are present in your model. Extra rows can therefore never make a bound wrong. They can only make the plan fail its check, and then the race takes over.
 
-**Stronger rows.** “Only open sites can serve customers” is usually written as one row per site. [`tighten.py`](../src/eiyaopt/engines/tighten.py) splits it into one row per customer, which every valid plan satisfies and which closes most of the gap of the relaxation.
+**Stronger rows.** “Only open sites can serve customers” is usually written as one row per site. [`tighten.py`](../src/eiyaopt/engines/rewrite/tighten.py) splits it into one row per customer, which every valid plan satisfies and which closes most of the gap of the relaxation.
 
 Three translations make CP-SAT useful more often:
 
-- **Implied integers.** If the matrix left after fixing the integer variables is totally unimodular and the data are integral, some optimal solution has integral continuous variables too (Hoffman and Kruskal). [`implied.py`](../src/eiyaopt/engines/implied.py) checks this. Start times in schedules and flows with fixed charges qualify.
+- **Implied integers.** If the matrix left after fixing the integer variables is totally unimodular and the data are integral, some optimal solution has integral continuous variables too (Hoffman and Kruskal). [`implied.py`](../src/eiyaopt/engines/rewrite/implied.py) checks this. Start times in schedules and flows with fixed charges qualify.
 - **Machines.** Pairs of big-M rows that say “one job before the other” become no-overlap constraints. The original rows already imply them, so no solution is lost.
 
 - **Routes.** Rows of the Miller–Tucker–Zemlin kind, for loads, times or positions, together with one arrival and one departure per stop, describe vehicle routes through a depot. CP-SAT then gets a routing constraint, with the loads and times attached. Again the rows already imply it. If a single row is missing, nothing is added.

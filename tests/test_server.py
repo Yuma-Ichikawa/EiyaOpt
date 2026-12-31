@@ -1,6 +1,8 @@
 import base64
+import contextlib
 import json
 import os
+import random
 import time
 from pathlib import Path
 
@@ -242,3 +244,41 @@ def test_studio_link_round_trip():
     code = link(model).split("#model=")[1]
     data = json.loads(base64.urlsafe_b64decode(code + "=" * (-len(code) % 4)))
     assert parse(dump(type(parse("max: x")).model_validate(data))).model_dump() == model
+
+
+def test_abandoned_solves_free_their_place():
+    """Closing the browser during a solve must not use up the capacity of the server."""
+    import asyncio
+
+    from eiyaopt.workers import Workers
+
+    rng = random.Random(4)
+    lines = [
+        " + ".join(f"{rng.randint(100, 999)} x{i}" for i in range(40)) + " <= 9000"
+        for _ in range(30)
+    ]
+    hard = parse(
+        "max: " + " + ".join(f"{rng.randint(100, 999)} x{i}" for i in range(40)) + "\n"
+        + "\n".join(lines) + "\nint " + ", ".join(f"x{i}" for i in range(40))
+    )  # fmt: skip
+    slow = {"op": "solve", "job": {"model": hard.model_dump(), "time_limit": 60}}
+
+    async def abandon(pool):
+        async for _ in pool.stream(slow, timeout=90):
+            await asyncio.sleep(60)
+
+    async def scene():
+        pool = Workers(limit=1)
+        for _ in range(3):
+            task = asyncio.create_task(abandon(pool))
+            await asyncio.sleep(2.5)
+            task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await task
+        quick = {"op": "solve", "job": {"model": parse("max: x\nc: x <= 4").model_dump()}}
+        r = await asyncio.wait_for(pool.call(quick, timeout=30), 30)
+        assert pool.busy == 0
+        await pool.close()
+        return r["objective"]
+
+    assert asyncio.run(scene()) == 4

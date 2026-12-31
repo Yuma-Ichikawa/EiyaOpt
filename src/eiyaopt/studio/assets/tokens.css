@@ -55,6 +55,20 @@
   --scene: 18rem;
   --meter: 0.5rem;
 
+  /* The 3D stage is dark in both appearances, because its light adds up. */
+  --stage-height: 22rem;
+  --stage: #060714;
+  --stage-2: #1b1e47;
+  --stage-plan: #58aefb;
+  --stage-limit: #ff8a4c;
+  --stage-branch: #8184ff;
+  --stage-open: #74e0ff;
+  --stage-dim: #5a5f82;
+  --on-stage: #f5f5f7;
+  --on-stage-2: #bfc2dc;
+  --stage-glass: rgb(255 255 255 / 0.1);
+  --stage-shade: rgb(6 7 20 / 0.72);
+
   /* Symbol tints, white marks on top */
   --tint-1: linear-gradient(160deg, #7b7eff, #4548ef);
   --tint-2: linear-gradient(160deg, #ee8f35, #d14f0f);

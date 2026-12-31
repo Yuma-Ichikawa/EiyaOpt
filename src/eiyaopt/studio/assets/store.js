@@ -2,7 +2,7 @@ import { language, t } from "./i18n.js";
 
 const KEY = "eiyaopt-studio";
 const defaults = {
-  settings: { theme: "system", lang: "", auto: true, time_limit: 30, threads: 0, engine: "auto" },
+  settings: { theme: "system", lang: "", auto: true, time_limit: 30, threads: 0, engine: "auto", picture: "3d" },
   recents: [], scenarios: [], current: null, collapsed: false,
 };
 

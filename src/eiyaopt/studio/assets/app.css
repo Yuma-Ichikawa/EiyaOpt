@@ -336,6 +336,48 @@ input[type="range"] { padding: 0; border: 0; background: none; accent-color: var
 @keyframes spin { to { rotate: 1turn; } }
 @media (prefers-reduced-motion: reduce) { .busy { animation: none; } }
 
+/* The 3D stage */
+.stage {
+  position: relative; height: var(--stage-height); overflow: hidden; isolation: isolate;
+  border-radius: var(--radius-l); background: var(--stage); color: var(--on-stage);
+}
+.stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: pan-y; cursor: grab; }
+.stage canvas:active { cursor: grabbing; }
+.stage canvas:focus-visible { outline-offset: calc(-1 * var(--focus)); outline-color: var(--on-stage); }
+.stage-head, .stage-foot { position: absolute; inset-inline: 0; padding: var(--space-4); pointer-events: none; }
+.stage-head { inset-block-start: 0; display: flex; align-items: flex-start; gap: var(--space-3); }
+.stage-foot {
+  inset-block-end: 0; display: grid; gap: var(--space-1); padding-block-start: var(--space-7);
+  background: linear-gradient(transparent, var(--stage-shade));
+}
+.stage-title { font: var(--text-footnote); font-weight: var(--strong); color: var(--on-stage-2); }
+.stage-value { font: var(--text-title1); letter-spacing: var(--tracking); font-variant-numeric: tabular-nums; }
+.stage-text, .stage-numbers, .stage-legend { font: var(--text-caption); color: var(--on-stage-2); }
+.stage-numbers { font-variant-numeric: tabular-nums; white-space: pre-wrap; min-height: var(--space-4); }
+.stage-legend { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); }
+.stage-legend li { display: inline-flex; align-items: center; gap: var(--space-1); }
+.stage-key { width: var(--space-2); height: var(--space-2); border-radius: var(--radius-full); background: var(--on-stage); }
+.stage-key.plan { background: var(--stage-plan); }
+.stage-key.limit { background: var(--stage-limit); }
+.stage-key.open { background: var(--stage-open); }
+.stage-key.dim { background: var(--stage-dim); }
+.stage-tools { display: flex; gap: var(--space-1); pointer-events: auto; }
+.stage-tools button { color: var(--on-stage); background: var(--stage-glass); }
+.stage-tools button:hover { background: var(--stage-dim); }
+.stage-foot .stage-text { max-width: var(--measure); }
+/* In a card the numbers stand next to the stage already. */
+.stage .stage-value, .stage .stage-text, .stage .stage-seal { display: none; }
+.theater .stage .stage-value, .theater .stage .stage-text { display: block; }
+.theater .stage .stage-seal { display: block; }
+.theater {
+  width: 100vw; height: 100dvh; max-width: none; max-height: none; border-radius: 0; background: var(--stage);
+}
+.theater .stage { height: 100%; width: 100%; border-radius: 0; }
+.theater .stage-head, .theater .stage-foot { padding: var(--space-6); }
+.theater .stage-title { font: var(--text-lead); }
+.theater .stage-value { font: var(--text-display); }
+.theater .stage-text, .theater .stage-numbers, .theater .stage-legend { font: var(--text-body); }
+
 /* Charts */
 .chart { display: grid; gap: var(--space-2); }
 .plot { position: relative; height: var(--plot); }

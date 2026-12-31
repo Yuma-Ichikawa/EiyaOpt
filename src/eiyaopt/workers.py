@@ -89,6 +89,7 @@ class Workers:
         self.turn = asyncio.Condition()
         self.idle: list[Worker] = []
         self.active: dict[str, Worker] = {}
+        self.chores: set[asyncio.Future] = set()
 
     async def stream(self, request: dict, *, timeout: float, ident: str = "") -> AsyncIterator:
         """Yield progress and view events, then exactly one result or error event."""
@@ -117,14 +118,23 @@ class Workers:
                     yield event
             yield event
         finally:
+            # A client that goes away cancels every await in here. The bookkeeping therefore
+            # comes first and without waiting, and the rest runs in a task of its own.
             self.active.pop(ident, None)
+            self.busy -= 1
+            unwanted = worker
             if worker is not None and healthy and len(self.idle) < self.limit:
                 self.idle.append(worker)
-            elif worker is not None:
-                await worker.kill()
-            self.busy -= 1
-            async with self.turn:
-                self.turn.notify()
+                unwanted = None
+            task = asyncio.ensure_future(self._release(unwanted))
+            self.chores.add(task)
+            task.add_done_callback(self.chores.discard)
+
+    async def _release(self, worker: Worker | None):
+        async with self.turn:
+            self.turn.notify()
+        if worker is not None:
+            await worker.kill()
 
     async def call(self, request: dict, *, timeout: float, on_progress=None):
         """Run one request and return its data. ValueError means the input was wrong."""
@@ -156,3 +166,4 @@ class Workers:
         for worker in [*self.idle, *self.active.values()]:
             await worker.kill()
         self.idle.clear()
+        await asyncio.gather(*self.chores, return_exceptions=True)

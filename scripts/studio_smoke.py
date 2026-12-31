@@ -1,6 +1,7 @@
 """Browser acceptance test. Start a local, token-free Studio before running this file."""
 
 import os
+import random
 import re
 import tempfile
 from pathlib import Path
@@ -154,6 +155,48 @@ def repair_and_compare(browser):
     audit(page, "compare")
 
 
+def picture(browser):
+    """The 3D stage shows the real search, can be enlarged, replayed and exchanged for a chart."""
+    page = open_page(browser)
+    rng = random.Random(4)
+    # Market split: small, and hard for every known method.
+    rows = []
+    for k in range(4):
+        weights = [rng.randint(0, 99) for _ in range(34)]
+        left = " + ".join(f"{w} x{i}" for i, w in enumerate(weights))
+        rows.append(f"{left} + s{k} - t{k} = {sum(weights) // 2}")
+    names = ", ".join(f"x{i}" for i in range(34))
+    text = "min: " + " + ".join(f"s{k} + t{k}" for k in range(4))
+    text += "\n" + "\n".join(rows) + f"\nbin {names}"
+    page.evaluate("text => window.eiyaopt.openContent('hard.eiya', text)", text)
+    page.locator("#solve").click()
+    state = """async () => {
+      const s = (await import('/assets/stage.js')).current();
+      return s && [s.nodes.size, s.best, s.bound];
+    }"""
+    if page.evaluate("Boolean(document.createElement('canvas').getContext('webgl2'))"):
+        expect(page.locator(".stage canvas")).to_be_visible(timeout=15000)
+        for _ in range(150):
+            if page.evaluate(state)[0] > 20:
+                break
+            page.wait_for_timeout(100)
+        nodes, best, bound = page.evaluate(state)
+        assert nodes > 20 and bound <= best, (nodes, best, bound)  # in minimization units
+        page.locator(".stage canvas").focus()
+        page.keyboard.press("ArrowLeft")
+        audit(page, "stage")
+        page.get_by_role("button", name="Fill the window").click()
+        expect(page.locator("dialog.theater .stage-value")).to_be_visible()
+        audit(page, "theater")
+        page.keyboard.press("Escape")
+        expect(page.locator("dialog.theater")).to_have_count(0)
+        page.locator(".toolbar #solve").click()  # stop here
+        expect(page.locator(".segmented", has_text="Plan")).to_be_visible(timeout=20000)
+        page.get_by_role("button", name="Replay").first.click()
+        page.get_by_role("button", name="Show as a chart").first.click()
+        expect(page.locator(".stage")).to_have_count(0)
+
+
 def guided(browser):
     page = open_page(browser)
     page.locator(".tile", has_text="Answer three questions").click()
@@ -206,7 +249,16 @@ def every_page(browser):
 def main():
     with sync_playwright() as p:
         browser = p.chromium.launch()
-        for test in (editing, files, explore, repair_and_compare, guided, assistant, every_page):
+        for test in (
+            editing,
+            files,
+            explore,
+            repair_and_compare,
+            picture,
+            guided,
+            assistant,
+            every_page,
+        ):
             test(browser)
             print("ok", test.__name__, flush=True)
         browser.close()

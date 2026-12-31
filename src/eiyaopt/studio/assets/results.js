@@ -4,6 +4,7 @@ import { hasRegion, progressChart, regionChart } from "./charts.js";
 import { format, said, t } from "./i18n.js";
 import { change, isSmall, persist, state } from "./store.js";
 import { countTo, gauge, seal } from "./brand.js";
+import * as stage from "./stage.js";
 
 const TONES = {
   optimal: ["good", "check"], feasible: ["warn", "info"], infeasible: ["bad", "warning"],
@@ -48,9 +49,18 @@ function running(hooks) {
       h("span", { class: "chip" }, icon("busy", "busy"), t("solving"))),
     h("div", { class: "verdict" }, large(last?.objective ?? null), last?.gap != null && last.gap < 1 && gauge(1 - last.gap, t("certain", format(100 * last.gap, 2)))),
     h("p", { class: "secondary footnote" }, last?.gap != null ? `${t("gap")} ${format(100 * last.gap, 2)}%` : t("bestSoFar")),
-    trace.length > 1 && progressChart(trace),
+    picture(() => trace.length > 1 && progressChart(trace)),
     h("div", { class: "row row-wrap" }, button(t("stop"), hooks.stop, { icon: "stop" }),
       h("span", { class: "footnote secondary" }, t("stopHint"))));
+}
+
+// The same search as a 3D scene or as a chart, with a button to change over.
+function picture(chart) {
+  if (stage.wanted()) return stage.element();
+  const plain = chart();
+  return plain && h("div", { class: "stack-tight" }, plain, h("div", { class: "row" }, button(t("as3d"), () => {
+    state.settings.picture = "3d"; persist(); document.dispatchEvent(new CustomEvent("refresh-result"));
+  }, { icon: "sparkle" })));
 }
 
 function finished(r, hooks) {
@@ -61,6 +71,7 @@ function finished(r, hooks) {
     state.stale && h("div", { class: "notice warn" }, h("div", null, t("stale")),
       button(t("solve"), hooks.solve, { class: "plain" })),
     Number.isFinite(r.objective) && h("div", { class: "verdict" }, large(r.objective, state.stale ? "stale" : ""), !state.stale && certainty(r)),
+    state.watched && !state.stale && stage.wanted() && stage.element(),
     h("p", { class: "strong" }, story.headline),
     story.points.length ? h("ul", { class: "points" }, story.points.map(p =>
       h("li", null, icon("info"), h("span", null, p.text)))) : null,
@@ -202,6 +213,7 @@ function graph(r, m) {
   const parts = [];
   if (hasRegion(m)) parts.push(h("h3", null, t("region")), regionChart(m, r));
   const chart = r.details.trace?.length > 1 && progressChart(r.details.trace);
+  if (!state.watched && !state.stale && stage.wanted() && stage.filmed()) parts.push(stage.element());
   if (chart) parts.push(h("h3", null, t("progress")), chart);
   return parts.length ? h("div", { class: "stack" }, parts) : h("p", { class: "secondary footnote" }, t("noGraph"));
 }
