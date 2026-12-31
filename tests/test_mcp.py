@@ -53,7 +53,7 @@ def test_tools(env):
             assert "1,760" in data["explanation"]["headline"] and r.content[0].text
 
             r = await call("solve_optimization", model="max: x\nc: x + <= 3")
-            assert r.is_error and "2 行目" in r.content[0].text  # enough to repair the model
+            assert r.is_error and "Line 2" in r.content[0].text  # enough to repair the model
 
             r = await call("check_model", model=MODEL)
             assert r.structured_content["summary"]["class"] == "MILP"

@@ -49,7 +49,8 @@ class Limits:
 
 
 class SolveRequest(Job):
-    lang: Literal["ja", "en"] = "ja"
+    lang: Literal["ja", "en"] = "en"
+    watch: bool = False  # also send what a picture of the search needs
 
 
 class ConvertRequest(Strict):
@@ -72,7 +73,7 @@ class DocumentRequest(Strict):
     model: Problem
     result: Result | None = None
     target: Literal["xlsx", "html"]
-    lang: Literal["ja", "en"] = "ja"
+    lang: Literal["ja", "en"] = "en"
 
 
 class AlternativesRequest(Strict):
@@ -112,7 +113,7 @@ def token_from_env() -> str:
     if token and (
         not token.isascii() or len(token) < 32 or not token.isprintable() or " " in token
     ):
-        raise ValueError("EIYAOPT_TOKEN は空白なしの ASCII 文字で 32 文字以上にしてください")
+        raise ValueError("EIYAOPT_TOKEN needs at least 32 ASCII characters without spaces")
     return token
 
 
@@ -120,10 +121,10 @@ def _allowed(headers, client, hostname, token) -> tuple[int, str] | None:
     if token:
         given = headers.get("authorization", "").encode()
         if not secrets.compare_digest(given, f"Bearer {token}".encode()):
-            return 401, "API トークンが必要です"
+            return 401, "An API token is required"
     elif client not in LOCAL or hostname not in LOCAL:
         # The host check also stops web pages that rebind their own domain to this machine.
-        return 403, "外部アクセスには EIYAOPT_TOKEN が必要です"
+        return 403, "Access from other computers needs EIYAOPT_TOKEN"
     return None
 
 
@@ -203,21 +204,23 @@ def create_app(
     async def body(request: Request) -> Any:
         kind = request.headers.get("content-type", "").partition(";")[0].strip().lower()
         if kind != "application/json":
-            raise HTTPException(415, "application/json を指定してください")
+            raise HTTPException(415, "Send application/json")
         data = bytearray()
         try:
             async with asyncio.timeout(30):
                 async for chunk in request.stream():
                     if len(data) + len(chunk) > limits.bytes:
                         size = limits.bytes // 2**20
-                        raise HTTPException(413, f"入力は {size} MiB 以下にしてください")
+                        raise HTTPException(413, f"The input must not exceed {size} MiB")
                     data.extend(chunk)
         except TimeoutError as exc:
-            raise HTTPException(408, "入力の受信がタイムアウトしました") from exc
+            raise HTTPException(408, "Receiving the input timed out") from exc
         try:
             return loads(bytes(data))
         except (ValueError, RecursionError):
-            raise HTTPException(422, "JSON の構文、数値、重複キーを確認してください") from None
+            raise HTTPException(
+                422, "Invalid JSON. Check the syntax, the numbers and duplicate keys"
+            ) from None
 
     def accept(schema):
         """Dependency that authenticates, bounds, parses and validates one request body."""
@@ -228,7 +231,7 @@ def create_app(
                 value = schema.model_validate(data)
             except (ValidationError, RecursionError) as exc:
                 if isinstance(exc, RecursionError):
-                    raise HTTPException(422, "入れ子が深すぎます") from None
+                    raise HTTPException(422, "The JSON is nested too deeply") from None
                 first = exc.errors(include_url=False, include_input=False)[0]
                 where = ".".join(map(str, first["loc"]))
                 message = f"{where} {first['msg']}"[:500].encode("utf8", "replace").decode()
@@ -239,9 +242,13 @@ def create_app(
                 or len(model.constraints) > limits.constraints
                 or sum(len(r.terms) for r in model.constraints) > limits.nonzeros
             ):
-                raise HTTPException(413, "モデルが大きすぎます。CLI を利用してください")
+                raise HTTPException(
+                    413, "The model is too large for this server. Use the command line"
+                )
             if getattr(value, "time_limit", 0) > limits.seconds:
-                raise HTTPException(422, f"計算時間は最大 {limits.seconds} 秒です")
+                raise HTTPException(
+                    422, f"The time limit must not exceed {limits.seconds} seconds"
+                )
             return value
 
         return dependency
@@ -261,7 +268,7 @@ def create_app(
         except Busy as exc:
             raise HTTPException(429, str(exc), headers={"Retry-After": "2"}) from exc
         except TimeoutError as exc:
-            raise HTTPException(504, "計算が制限時間を超えました") from exc
+            raise HTTPException(504, "The calculation exceeded its time limit") from exc
         except WorkerFailed as exc:
             raise HTTPException(500, str(exc)) from exc
         except ValueError as exc:
@@ -287,7 +294,7 @@ def create_app(
         return JSONResponse(Job.model_json_schema())
 
     @app.get("/api/templates")
-    async def templates(lang: Literal["ja", "en"] = "ja"):
+    async def templates(lang: Literal["ja", "en"] = "en"):
         return catalog(lang)
 
     @app.get("/api/info", dependencies=[Depends(guard)])
@@ -319,11 +326,14 @@ def create_app(
 
     @app.post("/api/solve/stream", openapi_extra=documented(SolveRequest))
     async def stream(job=Depends(accept(SolveRequest))):
-        """Server-sent events: job, progress (repeated), then result or error."""
+        """Server-sent events: job, progress and view (repeated), then result or error."""
         ident = secrets.token_hex(8)
-        request = {"op": "solve", "job": job.model_dump(exclude={"lang"}), "lang": job.lang}
+        request = {"op": "solve", "job": job.model_dump(exclude={"lang", "watch"})}
+        request |= {"lang": job.lang, "watch": job.watch}
         if limits.shared and workers.busy >= workers.limit:
-            raise HTTPException(429, "ほかの計算を実行中です", headers={"Retry-After": "2"})
+            raise HTTPException(
+                429, "Another calculation is running", headers={"Retry-After": "2"}
+            )
 
         async def events():
             def pack(kind, data):
@@ -337,7 +347,7 @@ def create_app(
                     async for event in source:
                         yield pack(event["type"], event["data"])
             except TimeoutError:
-                yield pack("error", "計算が制限時間を超えました")
+                yield pack("error", "The calculation exceeded its time limit")
             except (Busy, WorkerFailed) as exc:
                 yield pack("error", str(exc))
 
@@ -425,7 +435,7 @@ def create_app(
                 if refusal is None and not token and origin and "://" in origin:
                     host = origin.split("://", 1)[1].rsplit(":", 1)[0].strip("[]")
                     if host not in LOCAL:
-                        refusal = 403, "この Web ページからは接続できません"
+                        refusal = 403, "This web page is not allowed to connect"
                 if refusal:
                     response = JSONResponse({"detail": refusal[1]}, refusal[0])
                     return await response(scope, receive, send)

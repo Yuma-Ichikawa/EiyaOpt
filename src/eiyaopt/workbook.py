@@ -12,7 +12,7 @@ _HEADS = {
         "model": "モデル", "variables": "決めること", "constraints": "守ること", "result": "結果",
         "name": "名前", "kind": "種類", "lower": "下限", "upper": "上限", "effect": "1 あたりの効果",
         "relation": "関係", "limit": "限度", "value": "値", "used": "使用量", "room": "余裕",
-        "goal": "目標", "max": "最大", "min": "最小", "constant": "定数", "status": "状態",
+        "goal": "目標", "max": "最大", "min": "最小", "constant": "Constant", "status": "状態",
         "continuous": "小数", "integer": "整数", "binary": "する/しない",
     },
     "en": {
@@ -32,17 +32,17 @@ _OPS = {"<=": "<=", "≤": "<=", "≦": "<=", ">=": ">=", "≥": ">=", "≧": ">
 _MAX_CELLS = 2_000_000
 
 
-def write(p: Problem, r: Result | None = None, lang: str = "ja") -> bytes:
+def write(p: Problem, r: Result | None = None, lang: str = "en") -> bytes:
     from openpyxl import Workbook
     from openpyxl.styles import Alignment, Font, PatternFill
     from openpyxl.utils import get_column_letter
     from openpyxl.worksheet.datavalidation import DataValidation
 
     if p.quadratic:
-        raise ValueError("2 乗や積を含むモデルは Excel に書き出せません")
+        raise ValueError("Models with squares or products cannot be written to Excel")
     if len(p.variables) > 16_000 or len(p.variables) * len(p.constraints) > _MAX_CELLS:
-        raise ValueError("Excel に書き出すにはモデルが大きすぎます。LP 形式を選んでください")
-    w = _HEADS["en" if lang == "en" else "ja"]
+        raise ValueError("This model is too large for Excel. Choose the LP format")
+    w = _HEADS["ja" if lang == "ja" else "en"]
     book = Workbook()
     head = Font(bold=True), PatternFill("solid", fgColor="ECECFE")
 
@@ -116,18 +116,18 @@ def read(data: bytes, name: str | None = None) -> Problem:
     try:
         book = load_workbook(io.BytesIO(data), read_only=True, data_only=True)
     except Exception as exc:
-        raise ValueError("Excel ファイル (.xlsx) として読み込めませんでした") from exc
+        raise ValueError("This is not a readable Excel file (.xlsx)") from exc
     sheets = {_LOOKUP.get(s.title.strip().lower()): s for s in book.worksheets}
     if "variables" not in sheets or "constraints" not in sheets:
         raise ValueError(
-            "「決めること」と「守ること」のシートが必要です。書き出した表を手本にしてください"
+            "The workbook needs the sheets “Decisions” and “Limits”. Export a model to see an example"
         )
 
     def table(s):
         out = []
         for i, row in enumerate(s.iter_rows(values_only=True)):
             if i > 200_000:
-                raise ValueError("表が大きすぎます")
+                raise ValueError("The table is too large")
             if any(x not in (None, "") for x in row):
                 out.append((i + 1, list(row)))
         return out
@@ -142,7 +142,7 @@ def read(data: bytes, name: str | None = None) -> Problem:
             try:
                 return float(str(x).replace(",", ""))
             except ValueError:
-                raise ValueError(f"{where}: 「{x}」は数値ではありません") from None
+                raise ValueError(f"{where}: “{x}” is not a number") from None
         return float(x)
 
     meta = {}
@@ -153,7 +153,7 @@ def read(data: bytes, name: str | None = None) -> Problem:
     (_, titles), *body = table(sheets["variables"]) or [(1, [])]
     at = {_LOOKUP.get(str(t).strip().lower()): i for i, t in enumerate(titles) if t}
     if "name" not in at:
-        raise ValueError("「決めること」の 1 行目に「名前」の列が必要です")
+        raise ValueError("The first row of “Decisions” needs a “Name” column")
     variables, objective = [], {}
     for line, row in body:
 
@@ -161,10 +161,10 @@ def read(data: bytes, name: str | None = None) -> Problem:
             return row[at[key]] if key in at and at[key] < len(row) else None
 
         if cell("name") in (None, ""):
-            raise ValueError(f"「決めること」{line} 行目: 名前がありません")
+            raise ValueError(f"Decisions, row {line}: the name is missing")
         label = text(cell("name"))
         kind = _LOOKUP.get(str(cell("kind") or "").strip().lower(), "continuous")
-        where = f"「決めること」{label}"
+        where = f"Decisions, {label}"
         lower = None if cell("lower") in (None, "") else value(cell("lower"), where)
         upper = None if cell("upper") in (None, "") else value(cell("upper"), where)
         if "lower" not in at or kind == "binary" and lower is None:
@@ -176,12 +176,12 @@ def read(data: bytes, name: str | None = None) -> Problem:
     constraints = []
     for line, row in body:
         row += [None] * (len(titles) - len(row))
-        where = f"「守ること」{line} 行目"
+        where = f"Limits, row {line}"
         if row[0] in (None, ""):
-            raise ValueError(f"{where}: 名前がありません")
+            raise ValueError(f"{where}: the name is missing")
         op = _OPS.get(str(row[1] or "").strip())
         if op is None:
-            raise ValueError(f"{where}: 関係には ≤、≥、= を指定してください")
+            raise ValueError(f"{where}: the relation must be ≤, ≥ or =")
         terms = {
             k: value(x, where) for k, x in zip(columns, row[3:]) if k and x not in (None, "")
         }
@@ -197,5 +197,5 @@ def read(data: bytes, name: str | None = None) -> Problem:
         variables=variables,
         objective={k: c for k, c in objective.items() if c},
         constraints=constraints,
-        offset=value(meta.get("constant"), "定数"),
+        offset=value(meta.get("constant"), "Constant"),
     )

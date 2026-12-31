@@ -1,5 +1,5 @@
 {
-  "name": "資材の余りを最小化",
+  "name": "Least leftover material",
   "sense": "min",
   "variables": [
     {
@@ -21,13 +21,13 @@
       "ub": 1.0
     },
     {
-      "name": "余り1",
+      "name": "left_1",
       "kind": "continuous",
       "lb": 0.0,
       "ub": null
     },
     {
-      "name": "余り2",
+      "name": "left_2",
       "kind": "continuous",
       "lb": 0.0,
       "ub": null
@@ -35,31 +35,31 @@
   ],
   "constraints": [
     {
-      "name": "資材1",
+      "name": "material_1",
       "terms": {
         "A": 4.0,
         "B": 3.0,
         "C": 1.0,
-        "余り1": 1.0
+        "left_1": 1.0
       },
       "op": "==",
       "rhs": 7.0
     },
     {
-      "name": "資材2",
+      "name": "material_2",
       "terms": {
         "A": 2.0,
         "B": 5.0,
         "C": 4.0,
-        "余り2": 1.0
+        "left_2": 1.0
       },
       "op": "==",
       "rhs": 8.0
     }
   ],
   "objective": {
-    "余り1": 1.0,
-    "余り2": 1.0
+    "left_1": 1.0,
+    "left_2": 1.0
   },
   "offset": 0.0
 }

@@ -14,7 +14,7 @@ from .solver import solve
 
 def _scalar(value) -> float:
     if isinstance(value, bool) or not isinstance(value, Real) or not isfinite(value):
-        raise TypeError("式には有限の実数を指定してください")
+        raise TypeError("Expressions accept finite real numbers only")
     return float(value)
 
 
@@ -24,7 +24,9 @@ class Relation:
     op: str
 
     def __bool__(self):
-        raise TypeError("比較の連結はできません。上下限を別々の制約にしてください")
+        raise TypeError(
+            "Comparisons cannot be chained. Add the two limits as separate constraints"
+        )
 
 
 class Expr:
@@ -35,7 +37,7 @@ class Expr:
         self.quad = quad or {}
 
     def __bool__(self):
-        raise TypeError("式を真偽値に変換できません")
+        raise TypeError("An expression has no truth value")
 
     def __add__(self, other):
         return quicksum((self, other))
@@ -69,7 +71,7 @@ class Expr:
 
     def __pow__(self, power):
         if power != 2:
-            raise TypeError("べき乗は 2 乗だけに対応しています")
+            raise TypeError("The only supported power is 2")
         return _product(self, self)
 
     def __truediv__(self, scalar):
@@ -85,7 +87,7 @@ class Expr:
         return Relation(self - other, "==")
 
     def __ne__(self, other):
-        raise TypeError("!= は線形制約ではありません")
+        raise TypeError("!= is not a linear constraint")
 
     __hash__ = None
 
@@ -101,9 +103,9 @@ def _product(a: Expr, b: Expr) -> Expr:
         if not value.terms and not value.quad:
             return other * value.constant
     if a.quad or b.quad:
-        raise TypeError("3 次以上の項は扱えません")
+        raise TypeError("Terms of degree three or more are not supported")
     if a.owner is not None and b.owner is not None and a.owner is not b.owner:
-        raise ValueError("異なるモデルの変数は混在できません")
+        raise ValueError("Variables of different models cannot be combined")
     quad = {}
     for i, c in a.terms.items():
         for j, d in b.terms.items():
@@ -122,7 +124,7 @@ def quicksum(terms: Iterable[Expr | Real]) -> Expr:
             constant += _scalar(t)
             continue
         if owner is not None and t.owner is not None and owner is not t.owner:
-            raise ValueError("異なるモデルの変数は混在できません")
+            raise ValueError("Variables of different models cannot be combined")
         if t.owner is not None:
             owner = t.owner
         for k, c in t.terms.items():
@@ -155,7 +157,7 @@ class Model:
         ub: float | None = None,
     ) -> Var:
         if name in self._vars:
-            raise ValueError(f"変数 {name} は既にあります")
+            raise ValueError(f"Variable {name} already exists")
         self._vars[name] = Variable(name=name, kind=kind, lb=lb, ub=ub)
         return Var(self, name)
 
@@ -182,19 +184,19 @@ class Model:
 
     def _own(self, expr):
         if expr.owner is not None and expr.owner is not self:
-            raise ValueError("異なるモデルの式です")
+            raise ValueError("This expression belongs to another model")
         return expr
 
     def add(self, rel: Relation, name: str | None = None):
         if not isinstance(rel, Relation):
-            raise TypeError("制約は x + y <= 3 のように指定してください")
+            raise TypeError("Write a constraint like x + y <= 3")
         expr = self._own(rel.expr)
         if expr.quad:
-            raise ValueError("変数同士の積は目的関数でのみ使えます")
+            raise ValueError("Products of variables are allowed in the objective only")
         if name is None:
             name = self._fresh("c", self._rows)
         if name in self._rows:
-            raise ValueError(f"制約 {name} は既にあります")
+            raise ValueError(f"Constraint {name} already exists")
         self._rows[name] = Constraint(name=name, terms=expr.terms, op=rel.op, rhs=-expr.constant)
         return self
 
@@ -204,7 +206,7 @@ class Model:
         """Smallest interval implied by the variable bounds. Ends may be infinite."""
         expr = self._own(quicksum([expr]))
         if expr.quad:
-            raise ValueError("変数同士の積には範囲を計算できません")
+            raise ValueError("The range of a product of variables is unknown")
         lo = hi = expr.constant
         for k, c in expr.terms.items():
             v = self._vars[k]
@@ -217,12 +219,12 @@ class Model:
     def indicator(self, switch: Var, rel: Relation, name: str | None = None, *, active=1):
         """Enforce rel whenever the binary switch equals active."""
         if not isinstance(switch, Var) or self._vars[switch.name].kind != "binary":
-            raise TypeError("indicator の条件には二値変数を指定してください")
+            raise TypeError("The condition of indicator must be a binary variable")
         off = 1 - switch if active else 1 * switch
         name = name or self._fresh("indicator", self._rows)
         lo, hi = self.bounds(rel.expr)
         if (rel.op != ">=" and hi == inf) or (rel.op != "<=" and lo == -inf):
-            raise ValueError(f"{name}: 式に含まれる変数の上下限を指定してください")
+            raise ValueError(f"{name}: every variable in the expression needs finite bounds")
         both = rel.op == "=="
         if rel.op != ">=":
             self.add(rel.expr <= max(hi, 0) * off, name + "#ub" if both else name)
@@ -234,11 +236,11 @@ class Model:
         """A new variable equal to the largest expression."""
         exprs = [self._own(quicksum([e])) for e in exprs]
         if not exprs:
-            raise ValueError("式を 1 つ以上指定してください")
+            raise ValueError("Give at least one expression")
         name = name or self._fresh("max", self._vars)
         ranges = [self.bounds(e) for e in exprs]
         if any(not (isfinite(a) and isfinite(b)) for a, b in ranges):
-            raise ValueError(f"{name}: 式に含まれる変数の上下限を指定してください")
+            raise ValueError(f"{name}: every variable in the expression needs finite bounds")
         top = max(b for _, b in ranges)
         y = self.var(name, lb=max(a for a, _ in ranges), ub=top)
         picks = [self.binary(f"{name}#{i}") for i in range(len(exprs))]
@@ -259,7 +261,7 @@ class Model:
         """A new variable y = f(x) through the given (x, y) breakpoints."""
         points = [(_scalar(a), _scalar(b)) for a, b in points]
         if len(points) < 2 or any(p[0] >= q[0] for p, q in pairwise(points)):
-            raise ValueError("折れ線には x が増加する点を 2 つ以上指定してください")
+            raise ValueError("A piecewise function needs at least two points with increasing x")
         name = name or self._fresh("pwl", self._vars)
         ys = [b for _, b in points]
         y = self.var(name, lb=min(ys), ub=max(ys))
@@ -284,7 +286,7 @@ class Model:
 
     def problem(self) -> Problem:
         if self._objective is None:
-            raise ValueError("maximize または minimize で目的関数を設定してください")
+            raise ValueError("Set an objective with maximize or minimize")
         return Problem(
             name=self.name,
             sense=self._sense,

@@ -4,17 +4,20 @@ import { lineChart } from "./charts.js";
 import { format, parseNumber, t } from "./i18n.js";
 import { persist, state } from "./store.js";
 import { statusChip } from "./results.js";
+import { leap, seal } from "./brand.js";
 
-const tile = (symbol, title, text, onclick) => h("button", { type: "button", class: "tile", onclick },
-  icon(symbol), h("span", { class: "strong" }, title), h("span", { class: "footnote secondary" }, text));
+const tile = (symbol, title, text, onclick, tint = 1) => h("button", { type: "button", class: "tile", onclick },
+  h("span", { class: `symbol tint-${tint}` }, icon(symbol)), h("span", { class: "strong" }, title), h("span", { class: "footnote secondary" }, text));
+const TINTS = { production: 2, budget: 5, assignment: 4, transport: 3, blend: 6, facility: 7, booking: 1, portfolio: 8 };
 
 export function home(hooks) {
   const grid = h("div", { class: "grid" });
   call(`/api/templates?lang=${state.settings.lang || document.documentElement.lang}`).then(list => grid.replaceChildren(
-    ...list.map(x => h("div", { class: "span-tile" }, tile(x.symbol, x.title, x.summary, () => hooks.load(x.model))))),
+    ...list.map(x => h("div", { class: "span-tile" }, tile(x.symbol, x.title, x.summary, () => hooks.load(x.model), TINTS[x.id])))),
   error => grid.replaceChildren(h("div", { class: "notice bad" }, h("div", null, error.message))));
   return h("div", { class: "page stack-loose" },
-    h("div", { class: "stack-tight reading" }, h("h1", null, t("heroTitle")), h("p", { class: "secondary" }, t("heroText"))),
+    h("section", { class: "welcome" },
+      h("div", { class: "stack" }, h("h1", null, t("heroTitle")), h("p", { class: "lead" }, t("heroText"))), leap()),
     h("div", { class: "grid" },
       h("div", { class: "span-tile" }, tile("help", t("startGuide"), t("startGuideText"), () => guided(hooks))),
       h("div", { class: "span-tile" }, tile("sparkle", t("startAI"), t("startAIText"), () => withAI(hooks))),
@@ -263,13 +266,13 @@ export function settings(hooks) {
       return set(key, key === "threads" ? Math.round(x) : x);
     } });
   return h("div", { class: "page reading stack-loose" }, h("h1", null, t("settings")),
-    h("section", { class: "card" },
+    h("section", { class: "card settings" },
       h("div", { class: "setting" }, h("span", { class: "strong" }, t("appearance")),
         segmented(t("appearance"), [["system", t("system")], ["light", t("light")], ["dark", t("dark")]], s.theme, v => set("theme", v))),
       row("lang", t("language"), null, h("select", { id: "lang", value: document.documentElement.lang, onchange: e => set("lang", e.target.value) },
         h("option", { value: "ja" }, "日本語"), h("option", { value: "en" }, "English")))),
-    h("section", { class: "card" },
-      row("auto", t("autoSolve"), t("autoSolveText"), h("input", { id: "auto", type: "checkbox", checked: s.auto, onchange: e => set("auto", e.target.checked) })),
+    h("section", { class: "card settings" },
+      row("auto", t("autoSolve"), t("autoSolveText"), h("input", { id: "auto", type: "checkbox", role: "switch", checked: s.auto, onchange: e => set("auto", e.target.checked) })),
       row("limit", t("timeLimit"), null, number("limit", "time_limit", 0.1, state.info?.max_seconds || 86400)),
       row("threads", t("threads"), t("threadsText"), number("threads", "threads", 0, state.info?.cores || 256)),
       h("div", { class: "setting" }, h("span", { class: "strong" }, t("gpu")), h("span", { class: "footnote secondary" },
@@ -277,7 +280,7 @@ export function settings(hooks) {
       row("engine", t("method"), null, h("select", { id: "engine", value: s.engine, onchange: e => set("engine", e.target.value) },
         [["auto", t("methodAuto")], ["portfolio", t("methodPortfolio")], ["highs", "HiGHS"], ...(state.info?.engines.includes("cpsat") ? [["cpsat", "CP-SAT"]] : [])]
           .map(([k, x]) => h("option", { value: k }, x))))),
-    h("section", { class: "card" }, h("div", { class: "setting" },
+    h("section", { class: "card settings" }, h("div", { class: "setting" },
       h("div", { class: "grow" }, h("p", { class: "strong" }, t("clearData")), h("p", { class: "footnote secondary" }, t("clearDataText"))),
       button(t("clear"), () => {
         const before = [state.recents, state.scenarios];
@@ -285,5 +288,7 @@ export function settings(hooks) {
         persist(); hooks.refresh();
         toast(t("cleared"), { label: t("undo"), run: () => { [state.recents, state.scenarios] = before; persist(); hooks.refresh(); } });
       }, { class: "destructive" }))),
-    h("p", { class: "caption secondary" }, `EiyaOpt ${state.info?.version || ""}`));
+    h("section", { class: "card row about" }, seal(t("proven")), h("div", { class: "stack-tight" },
+      h("h2", null, t("aboutTitle")), h("p", { class: "footnote" }, t("aboutText")),
+      h("p", { class: "caption secondary" }, `EiyaOpt ${state.info?.version || ""}`))));
 }

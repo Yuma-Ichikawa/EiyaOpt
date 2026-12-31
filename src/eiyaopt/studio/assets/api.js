@@ -1,4 +1,4 @@
-import { t } from "./i18n.js";
+import { said, t } from "./i18n.js";
 
 let token = "";
 let askToken = null;
@@ -38,7 +38,7 @@ async function send(path, body, options = {}) {
   if (response.status === 401 && askToken && await askToken()) return send(path, body, options);
   if (!response.ok) {
     const detail = await response.json().catch(() => ({}));
-    const error = new Error(typeof detail.detail === "string" ? detail.detail : response.statusText);
+    const error = new Error(typeof detail.detail === "string" ? said(detail.detail) : response.statusText);
     error.status = response.status;
     throw error;
   }
@@ -62,7 +62,7 @@ export async function solve(job, { signal, onjob, onprogress }) {
       if (type === "job") onjob?.(data.id);
       else if (type === "progress") onprogress?.(data);
       else if (type === "result") return data;
-      else throw new Error(data);
+      else throw new Error(said(data));
     }
   }
 }

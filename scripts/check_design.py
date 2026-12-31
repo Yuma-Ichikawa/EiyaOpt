@@ -110,6 +110,20 @@ def check_scripts(errors: list[str]):
         errors.append(f"i18n.js: no text for {key}")
 
 
+def check_messages(errors: list[str]):
+    """Every translated message must still exist in the library."""
+    source = "".join(p.read_text(encoding="utf8") for p in STUDIO.parent.rglob("*.py"))
+    source = re.sub(r'"\s*\n\s*f?"', "", source)  # adjacent literals form one message
+    entries = re.findall(
+        r'^  \["((?:[^"\\]|\\.)*)", "', (ASSETS / "messages.js").read_text("utf8"), re.MULTILINE
+    )
+    for entry in entries:
+        for piece in re.split(r"\{\d\}", entry):
+            words = piece.strip(" .:,()“”")
+            if len(words) > 8 and words not in source:
+                errors.append(f"messages.js: no message contains {words!r}")
+
+
 def main() -> int:
     errors: list[str] = []
     check_tokens(errors)
@@ -120,6 +134,7 @@ def main() -> int:
     style = re.search(r"<style>(.*?)</style>", view, re.DOTALL)[1]
     check_css("result-view.html", style, defined, errors)
     check_scripts(errors)
+    check_messages(errors)
     print("\n".join(errors) or "The Studio follows the design system.")
     return bool(errors)
 

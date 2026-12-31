@@ -1,8 +1,9 @@
-"""Command line entry point. Without arguments it opens the Studio."""
+"""Command line entry point."""
 
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import os
 import subprocess
@@ -15,25 +16,29 @@ from pydantic import ValidationError
 
 from . import __version__, check_prices, jobs, read_problem, solve, verify
 from .export import FORMATS, export
-from .insights import explain, relax
+from .insights import explain, number, relax
 from .schema import Engine, Request, loads
 
 _SLURM = ("sbatch", "srun", "squeue", "scancel", "sacct", "scontrol")
 
 
 def _batch_parser(prog: str) -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(prog=f"eiyaopt {prog}", description="Slurm 互換のジョブ投入")
+    p = argparse.ArgumentParser(
+        prog=f"eiyaopt {prog}", description="Submit a job, in the manner of Slurm"
+    )
     p.add_argument("-J", "--job-name")
     p.add_argument("-c", "--cpus-per-task", type=int, default=None)
-    p.add_argument("-t", "--time", help="分、MM:SS、HH:MM:SS、D-HH:MM:SS")
-    p.add_argument("-o", "--output", default=None, help="%%j ID、%%x 名前、%%A 配列、%%a 番号")
+    p.add_argument("-t", "--time", help="minutes, MM:SS, HH:MM:SS or D-HH:MM:SS")
+    p.add_argument(
+        "-o", "--output", default=None, help="%%j job ID, %%x name, %%A array ID, %%a index"
+    )
     p.add_argument("-e", "--error")
     p.add_argument("-D", "--chdir")
     p.add_argument("-d", "--dependency", help="afterok:ID、afterany:ID、singleton")
-    p.add_argument("-a", "--array", help="0-9%%2 のように指定")
-    p.add_argument("--gres", help="gpu:T4:1 のように指定すると Google Colab の GPU で計算")
-    p.add_argument("--wrap", help="スクリプトの代わりに実行するコマンド")
-    p.add_argument("--parsable", action="store_true", help="ジョブ ID だけを表示")
+    p.add_argument("-a", "--array", help="for example 0-9%%2")
+    p.add_argument("--gres", help="gpu:T4:1 runs the job on a Google Colab GPU")
+    p.add_argument("--wrap", help="command to run instead of a script")
+    p.add_argument("--parsable", action="store_true", help="print only the job ID")
     p.add_argument("--engine", choices=get_args(Engine), default="auto")
     p.add_argument("--relative-gap", type=float, default=0)
     return p
@@ -46,13 +51,13 @@ def _gres(spec: str | None) -> str | None:
     kind, *rest = spec.split(":")
     count = rest.pop() if rest and rest[-1].isdigit() else "1"
     if kind != "gpu" or len(rest) > 1 or count != "1":
-        raise ValueError("--gres は gpu:T4:1 のように、GPU 1 台で指定してください")
+        raise ValueError("--gres takes one GPU, for example gpu:T4:1")
     return (rest or ["T4"])[0].upper()
 
 
 def _sbatch(argv: list[str]) -> int:
     parser = _batch_parser("sbatch")
-    parser.add_argument("script", nargs="?", help="モデル、または #SBATCH 行を含むスクリプト")
+    parser.add_argument("script", nargs="?", help="a model, or a script with #SBATCH lines")
     parser.add_argument("args", nargs=argparse.REMAINDER)
     given = parser.parse_args(argv)
     script = Path(given.script) if given.script else None
@@ -61,14 +66,14 @@ def _sbatch(argv: list[str]) -> int:
     if script and not model:
         body = script.read_text(encoding="utf8")
         if not body.startswith("#!"):
-            raise ValueError("スクリプトの 1 行目に #!/bin/bash などを書いてください")
+            raise ValueError("The script must start with a line such as #!/bin/bash")
         # The command line wins over the directives in the file, as in Slurm.
         merged = parser.parse_args([*jobs.directives(body), *argv])
         given = merged
     if given.gres and not model:
-        raise ValueError("--gres はモデルのファイルにだけ使えます")
+        raise ValueError("--gres works with model files only")
     if (script is None) == (given.wrap is None):
-        raise ValueError("モデル、スクリプト、--wrap のいずれかを 1 つ指定してください")
+        raise ValueError("Give exactly one of a model, a script or --wrap")
     options = {
         "name": given.job_name or (script.name if script else "wrap"),
         "cpus": given.cpus_per_task or 1,
@@ -106,7 +111,7 @@ def _srun(argv: list[str]) -> int:
     parser.add_argument("command", nargs=argparse.REMAINDER)
     given = parser.parse_args(argv)
     if not given.command:
-        raise ValueError("実行するコマンドを指定してください")
+        raise ValueError("Give a command to run")
     cpus = given.cpus_per_task or 1
     env = os.environ | {"SLURM_CPUS_PER_TASK": str(cpus)}
     limit = jobs.duration(given.time) if given.time else None
@@ -121,7 +126,7 @@ def _srun(argv: list[str]) -> int:
             run, env=env, cwd=given.chdir, timeout=limit, check=False
         ).returncode
     except subprocess.TimeoutExpired:
-        print("時間制限に達しました", file=sys.stderr)
+        print("The time limit was reached", file=sys.stderr)
         return 124
 
 
@@ -195,12 +200,12 @@ def _slurm(action: str, argv: list[str]) -> int:
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="eiyaopt",
-        description="EiyaOpt えいやopt | 数理最適化",
-        epilog="ジョブ管理: eiyaopt " + " / ".join(_SLURM),
+        description="EiyaOpt えいや | Make the leap. Keep the proof.",
+        epilog="Job queue: eiyaopt " + " / ".join(_SLURM),
     )
     parser.add_argument("--version", action="version", version=__version__)
     sub = parser.add_subparsers(dest="action")
-    run = sub.add_parser("solve", help="モデルを解く (.eiya / .json / .lp / .mps)")
+    run = sub.add_parser("solve", help="solve a model (.eiya, .xlsx, .json, .lp, .mps)")
     run.add_argument("file", type=Path)
     run.add_argument("--engine", choices=get_args(Engine), default="auto")
     run.add_argument("--time-limit", type=float, default=30)
@@ -209,27 +214,29 @@ def _parser() -> argparse.ArgumentParser:
     run.add_argument(
         "--threads", type=int, default=int(os.getenv("SLURM_CPUS_PER_TASK", "0") or 0)
     )
-    run.add_argument("--on", choices=["here", "colab"], default="here", help="計算する場所")
-    run.add_argument("--gpu", default="T4", help="Colab の GPU (T4、L4、G4、A100、H100)")
+    run.add_argument("--on", choices=["here", "colab"], default="here", help="where to run")
+    run.add_argument("--gpu", default="T4", help="Colab GPU (T4, L4, G4, A100, H100)")
     run.add_argument("--json", action="store_true")
-    run.add_argument("--progress", action="store_true", help="途中経過を標準エラーに表示")
-    run.add_argument("-o", "--output", type=Path, help="結果を JSON に保存")
-    fix = sub.add_parser("relax", help="実行不可能なモデルで、緩めるべき制約を調べる")
+    run.add_argument("--progress", action="store_true", help="print progress to standard error")
+    run.add_argument("-o", "--output", type=Path, help="save the result as JSON")
+    fix = sub.add_parser(
+        "relax", help="find the smallest changes that make an infeasible model feasible"
+    )
     fix.add_argument("file", type=Path)
-    check = sub.add_parser("check", help="元のモデルで解を検算")
+    check = sub.add_parser("check", help="verify a solution against the original model")
     check.add_argument("file", type=Path)
     check.add_argument("result", type=Path)
-    convert = sub.add_parser("convert", help="モデルの形式を変換")
+    convert = sub.add_parser("convert", help="convert between model formats")
     convert.add_argument("file", type=Path)
     convert.add_argument("--to", choices=FORMATS, default="json")
-    sub.add_parser("schema", help="API リクエストの JSON Schema")
-    server = sub.add_parser("serve", help="Studio と HTTP API を起動")
+    sub.add_parser("schema", help="JSON Schema of an API request")
+    server = sub.add_parser("serve", help="start the Studio and the HTTP API")
     server.add_argument("--host", default="127.0.0.1")
     server.add_argument("--port", type=int, default=8000)
-    server.add_argument("--open", action="store_true", help="ブラウザで開く")
-    sub.add_parser("app", help="デスクトップアプリを開く").add_argument("file", nargs="?")
-    sub.add_parser("gpu", help="使える GPU とライブラリを表示")
-    sub.add_parser("mcp", help="AI アシスタント用の MCP サーバー (stdio)")
+    server.add_argument("--open", action="store_true", help="open the browser")
+    sub.add_parser("app", help="open the desktop app").add_argument("file", nargs="?")
+    sub.add_parser("gpu", help="show usable GPUs and libraries")
+    sub.add_parser("mcp", help="MCP server for AI assistants (stdio)")
     return parser
 
 
@@ -239,9 +246,9 @@ def _serve(parser, args) -> int:
 
         from .server import LOCAL, create_app, token_from_env
     except ImportError:
-        parser.error("Studio をインストールしてください (pip install 'eiyaopt[studio]')")
+        parser.error("Install the Studio first: pip install 'eiyaopt[studio]'")
     if args.host not in LOCAL and not token_from_env():
-        parser.error("外部での待ち受けには EIYAOPT_TOKEN が必要です")
+        parser.error("Listening on other addresses needs EIYAOPT_TOKEN")
     app = create_app()
     if args.open:
         import threading
@@ -265,6 +272,10 @@ def _serve(parser, args) -> int:
 
 def main(argv=None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
+    for stream in (sys.stdout, sys.stderr):
+        # A redirected Windows console may not know every character of a name.
+        with contextlib.suppress(AttributeError, ValueError):
+            stream.reconfigure(errors="replace")
     if argv[:1] == ["_worker"]:
         from ._worker import main as work
 
@@ -289,7 +300,7 @@ def main(argv=None) -> int:
             try:
                 from .mcp_server import main as mcp
             except ImportError:
-                parser.error("MCP をインストールしてください (pip install 'eiyaopt[mcp]')")
+                parser.error("Install MCP support first: pip install 'eiyaopt[mcp]'")
             mcp()
             return 0
         if args.action == "gpu":
@@ -322,7 +333,7 @@ def main(argv=None) -> int:
 def _check(problem, path: Path) -> int:
     data = loads(path.read_bytes())
     if not isinstance(data, dict) or not isinstance(data.get("values"), dict):
-        raise ValueError("結果 JSON に values がありません")  # noqa: TRY004
+        raise ValueError("The result JSON has no values")  # noqa: TRY004
     audit = verify(problem, data["values"])
     out = audit.model_dump()
     out["objective_matches"] = audit.valid and audit.objective == data.get("objective")
@@ -337,13 +348,49 @@ def _check(problem, path: Path) -> int:
     return 0 if ok else 1
 
 
+def _show(problem, r):
+    """The answer for a person. Color and bars appear in a terminal only."""
+    tty = sys.stdout.isatty() and not os.getenv("NO_COLOR")
+
+    def paint(code, text):
+        return f"\033[{code}m{text}\033[0m" if tty else text
+
+    story = explain(problem, r)
+    print(paint("1", problem.name))
+    if r.objective is not None:
+        tone = {"optimal": "1;97;48;5;160", "feasible": "1;30;43"}.get(r.status, "1")
+        label = {"optimal": "Eiya! Proven optimal", "feasible": "Feasible, not proven"}
+        seal = " えいや！ " if tty and r.status == "optimal" else ""
+        mark = paint(tone, seal) + " Proven optimal" if seal else label.get(r.status, r.status)
+        print(f"\n  {paint('1', number(r.objective))}   {mark}")
+    print(f"  {story['headline']}\n")
+    shown = [(k, x) for k, x in r.values.items() if abs(x) > 1e-9] or list(r.values.items())
+    if shown:
+        width = min(40, max(len(k) for k, _ in shown[:40]))
+        figures = [number(x) for _, x in shown[:40]]
+        right = max(map(len, figures))
+        top = max(abs(x) for _, x in shown) or 1
+        for (k, x), figure in zip(shown, figures, strict=False):
+            bar = paint("34", "█" * max(1, round(24 * abs(x) / top))) if tty else ""
+            print(f"  {k:<{width}}  {figure:>{right}}  {bar}".rstrip())
+        if len(shown) > 40:
+            print(f"  and {len(shown) - 40} more. Use --json to see all")
+        print()
+    for point in story["points"]:
+        print(f"  · {point['text']}")
+    if hint := r.details.get("hint"):
+        print(f"  · {hint}")
+    bound = "" if r.bound is None or r.status == "optimal" else f" · bound {number(r.bound)}"
+    print(paint("2", f"  {r.status} · {r.engine} · {r.elapsed:.3f} s{bound}"))
+
+
 def _solve(problem, args) -> int:
     if args.output and args.output.resolve() == args.file.resolve():
-        raise ValueError("出力先が入力ファイルと同じです")
+        raise ValueError("The output would overwrite the input file")
 
     def report(point):
         print(
-            f"{point['t']:8.2f}s  {point['objective']}  界 {point['bound']}  {point['source']}",
+            f"{point['t']:8.2f}s  {point['objective']}  bound {point['bound']}  {point['source']}",
             file=sys.stderr,
         )
 
@@ -367,17 +414,5 @@ def _solve(problem, args) -> int:
     if args.json:
         print(r.model_dump_json())
     else:
-        story = explain(problem, r)
-        print(f"{problem.name}   {r.status}   {r.engine}   {r.elapsed:.4f} s")
-        print(story["headline"])
-        for point in story["points"]:
-            print(f"  ・{point['text']}")
-        if r.values:
-            print(f"目的値 {r.objective}   界 {r.bound}   相対ギャップ {r.gap}")
-            if hint := r.details.get("hint"):
-                print(hint)
-            for k, v in list(r.values.items())[:30]:
-                print(f"  {k} = {v}")
-            if len(r.values) > 30:
-                print("続きは --json で表示できます")
+        _show(problem, r)
     return 0 if r.values else (1 if r.status == "error" else 3)

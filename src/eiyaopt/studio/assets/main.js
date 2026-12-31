@@ -31,6 +31,7 @@ function go(route) {
   if (location.hash !== `#${state.route}`) history.pushState(null, "", `#${state.route}`);
   render();
   document.getElementById("content").focus({ preventScroll: true });
+  document.querySelector(".page")?.classList.add("entering");
 }
 
 function load(model) {
@@ -60,11 +61,13 @@ function toolbar() {
         change({ ...state.current, name });
         state.stale = stale;
         render();
-      } }) : h("span", { class: "grow strong" }, t(state.route)),
-    model && iconButton("undo", `${t("undo")} (${keys("mod+Z")})`, () => step(true), { disabled: !canUndo(), "data-undo": true }),
-    model && iconButton("redo", `${t("redo")} (${keys("mod+shift+Z")})`, () => step(false), { disabled: !canRedo(), "data-redo": true, class: "compact-hide" }),
-    iconButton("search", `${t("commands")} (${keys("mod+K")})`, palette, { class: model ? "compact-hide" : "" }),
-    model && iconButton("share", t("exportMenu"), event => exportMenu(event.currentTarget)),
+      } }) : h("span", { class: "grow strong page-title" }, t(state.route)),
+    model && h("div", { class: "group glass" },
+      iconButton("undo", `${t("undo")} (${keys("mod+Z")})`, () => step(true), { disabled: !canUndo(), "data-undo": true }),
+      iconButton("redo", `${t("redo")} (${keys("mod+shift+Z")})`, () => step(false), { disabled: !canRedo(), "data-redo": true, class: "compact-hide" })),
+    h("div", { class: "group glass" },
+      iconButton("search", `${t("commands")} (${keys("mod+K")})`, palette, { class: model ? "compact-hide" : "" }),
+      model && iconButton("share", t("exportMenu"), event => exportMenu(event.currentTarget))),
     model && button(t(state.run ? "stop" : "solve"), () => (state.run ? stop() : solve()), {
       icon: state.run ? "stop" : "play", class: state.run ? "" : "primary", id: "solve", title: keys("mod+enter"),
     }));
@@ -88,15 +91,22 @@ function render() {
   document.title = state.route === "model" && state.current ? `${state.current.name} · EiyaOpt` : `${t(state.route)} · EiyaOpt`;
   app.className = `shell ${state.collapsed ? "collapsed" : ""}`;
   app.replaceChildren(
-    h("aside", { class: "sidebar" }, h("div", { class: "brand" }, logo(), "EiyaOpt"),
+    h("aside", { class: "sidebar glass" }, h("div", { class: "brand" }, logo(), "EiyaOpt"),
       h("nav", { class: "nav", "aria-label": "EiyaOpt" }, nav()),
       state.recents.length > 0 && h("div", { class: "nav" }, h("h2", { class: "nav-title" }, t("recent")),
         state.recents.map(x => h("button", { type: "button", title: x.model.name, onclick: () => load(x.model) }, h("span", null, x.model.name))))),
     h("div", { class: "main" }, toolbar(),
-      h("main", { class: "content", id: "content", tabindex: -1, "data-route": state.route }, page()),
-      h("nav", { class: "tabbar", "aria-label": "EiyaOpt" }, nav())));
+      h("main", { class: "content", id: "content", tabindex: -1, "data-route": state.route, onscroll: float }, page()),
+      h("nav", { class: "tabbar glass", "aria-label": "EiyaOpt" }, nav())));
   document.getElementById("content").scrollTop = scroll;
+  float();
   if (focus) document.querySelector(`[data-cell="${focus}"]`)?.focus();
+}
+
+// The toolbar gets its material once something is behind it.
+function float() {
+  const content = document.getElementById("content");
+  content.parentElement.classList.toggle("scrolled", content.scrollTop > 8);
 }
 
 function refreshResult() {

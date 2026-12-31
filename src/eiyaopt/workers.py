@@ -57,7 +57,7 @@ class Worker:
         worker = cls(process)
         try:
             if (await asyncio.wait_for(worker.receive(), 90))["type"] != "ready":
-                raise WorkerFailed("求解プロセスを起動できませんでした")
+                raise WorkerFailed("The solver process did not start")
         except BaseException:
             await worker.kill()
             raise
@@ -70,7 +70,7 @@ class Worker:
     async def receive(self) -> dict:
         line = await self.process.stdout.readline()
         if not line:
-            raise WorkerFailed("求解プロセスが途中で終了しました")
+            raise WorkerFailed("The solver process ended unexpectedly")
         return json.loads(line)
 
     async def kill(self):
@@ -91,9 +91,9 @@ class Workers:
         self.active: dict[str, Worker] = {}
 
     async def stream(self, request: dict, *, timeout: float, ident: str = "") -> AsyncIterator:
-        """Yield progress events, then exactly one result or error event."""
+        """Yield progress and view events, then exactly one result or error event."""
         if self.busy >= self.limit and not self.wait:
-            raise Busy("ほかの計算を実行中です。終わってからもう一度お試しください")
+            raise Busy("Another calculation is running. Try again when it has finished")
         async with self.turn:
             await self.turn.wait_for(lambda: self.busy < self.limit)
             self.busy += 1
@@ -110,7 +110,7 @@ class Workers:
                 await worker.send(request)
                 while True:
                     event = await worker.receive()
-                    if event["type"] != "progress":
+                    if event["type"] not in ("progress", "view"):
                         worker.served += 1
                         healthy = worker.served < 200 and event["type"] != "failure"
                         break
@@ -134,13 +134,15 @@ class Workers:
                 if event["type"] == "progress":
                     if on_progress:
                         await on_progress(event["data"])
+                elif event["type"] == "view":
+                    continue
                 elif event["type"] == "result":
                     return event["data"]
                 elif event["type"] == "error":
                     raise ValueError(event["data"])
                 else:
                     raise WorkerFailed(event["data"])
-        raise WorkerFailed("求解プロセスから応答がありません")
+        raise WorkerFailed("The solver process does not respond")
 
     async def stop(self, ident: str) -> bool:
         """Ask a running solve to return its best solution now."""

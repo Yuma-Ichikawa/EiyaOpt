@@ -40,9 +40,9 @@ def rows(p: Problem, values) -> list[dict[str, Any]]:
     return out
 
 
-def explain(p: Problem, r: Result, lang: str = "ja") -> dict[str, Any]:
+def explain(p: Problem, r: Result, lang: str = "en") -> dict[str, Any]:
     """A headline, supporting points and suggested next steps in Japanese or English."""
-    ja = lang != "en"
+    ja = lang == "ja"
 
     def t(japanese, english):
         return japanese if ja else english
@@ -152,8 +152,9 @@ def explain(p: Problem, r: Result, lang: str = "ja") -> dict[str, Any]:
                 f"余裕がなく、結果を左右している条件は {names} です。",
                 f"No room left in {names}. These shape the result.",
             )
-        spare = [q for q in table if q["usage"] is not None and q["usage"] < 0.9]
-        if spare:
+        # Large models link their parts with technical rows, whose use tells a person nothing.
+        spare = [q for q in table if q["usage"] is not None and 0.005 <= q["usage"] < 0.9]
+        if spare and len(table) <= 50:
             q = min(spare, key=lambda q: q["usage"])
             add(
                 "spare",
@@ -240,9 +241,11 @@ def alternatives(
     whatever the earlier plans used. This works for every kind of variable.
     """
     if not r.values or not 0 <= within <= 1 or not 1 <= count <= 10:
-        raise ValueError("別の案を探すには、解のある結果と 0 から 1 の許容幅が必要です")
+        raise ValueError(
+            "Finding other plans needs a solved result and a tolerance between 0 and 1"
+        )
     if p.quadratic:
-        raise ValueError("2 乗や積を含むモデルでは別の案を探せません")
+        raise ValueError("Other plans are not available for models with squares or products")
     room = within * max(abs(r.objective - p.offset), 1e-9)
     label = "objective"
     while any(c.name == label for c in p.constraints):
@@ -300,22 +303,22 @@ def modify(p: Problem, change: dict[str, Any]) -> Problem:
     """
     unknown = set(change) - {"rhs", "objective", "lb", "ub"}
     if unknown:
-        raise ValueError(f"変更できる項目は rhs、objective、lb、ub です（{', '.join(unknown)}）")
+        raise ValueError(f"Only rhs, objective, lb and ub can change, not {', '.join(unknown)}")
     data = p.model_dump()
     by_row = {r["name"]: r for r in data["constraints"]}
     by_var = {v["name"]: v for v in data["variables"]}
     for k, value in (change.get("rhs") or {}).items():
         if k not in by_row:
-            raise ValueError(f"制約 {k} がありません")
+            raise ValueError(f"Constraint {k} does not exist")
         by_row[k]["rhs"] = float(value)
     for key in ("lb", "ub"):
         for k, value in (change.get(key) or {}).items():
             if k not in by_var:
-                raise ValueError(f"変数 {k} がありません")
+                raise ValueError(f"Variable {k} does not exist")
             by_var[k][key] = None if value is None else float(value)
     for k, value in (change.get("objective") or {}).items():
         if k not in by_var:
-            raise ValueError(f"変数 {k} がありません")
+            raise ValueError(f"Variable {k} does not exist")
         data["objective"][k] = float(value)
     return Problem.model_validate(data)
 
@@ -344,9 +347,9 @@ def sweep(
 ):
     """Objective as one number moves from start to stop."""
     if kind not in ("rhs", "objective", "lb", "ub"):
-        raise ValueError("kind は rhs、objective、lb、ub のいずれかです")
+        raise ValueError("kind must be rhs, objective, lb or ub")
     if not 2 <= steps <= 101 or not (math.isfinite(start) and math.isfinite(stop)):
-        raise ValueError("steps は 2 から 101 の範囲で指定してください")
+        raise ValueError("steps must be between 2 and 101")
     at = [start + (stop - start) * i / (steps - 1) for i in range(steps)]
     results = compare(p, [{"name": repr(v), kind: {name: v}} for v in at], **options)
     return [{"at": v, **r} for v, r in zip(at, results, strict=True)]

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+from functools import cache
 from html import escape
 from pathlib import Path
 
@@ -25,6 +26,8 @@ _STYLE = """
  padding:var(--space-5);display:grid;gap:var(--space-5)}
 .eiyaopt h1{font:var(--text-title1);margin:0}.eiyaopt h2{font:var(--text-headline);margin:0}
 .eiyaopt p,.eiyaopt ul{margin:0}.eiyaopt .hero{font:var(--text-hero)}
+.eiyaopt .verdict{display:flex;justify-content:space-between;align-items:center;
+ gap:var(--space-4)}
 .eiyaopt section{display:grid;gap:var(--space-2)}
 .eiyaopt table{border-collapse:collapse;width:100%;font:var(--text-footnote)}
 .eiyaopt th,.eiyaopt td{padding:var(--space-2);text-align:start;font-weight:inherit;
@@ -56,15 +59,25 @@ def _table(heads, body, limit, words):
     return f"<table><thead><tr>{cells}</tr></thead><tbody>{''.join(lines)}</tbody></table>{rest}"
 
 
-def fragment(p: Problem, r: Result, lang: str = "ja", *, limit: int = 1000, model=True) -> str:
-    w = _WORDS["en" if lang == "en" else "ja"]
+@cache
+def _seal() -> str:
+    path = Path(__file__).parent / "studio" / "assets" / "seal.svg"
+    # Inside HTML the namespace is implied.
+    name = 'xmlns="http://www.w3.org/2000/svg"'
+    return path.read_text(encoding="utf8").strip().replace(name, 'width="56"', 1)
+
+
+def fragment(p: Problem, r: Result, lang: str = "en", *, limit: int = 1000, model=True) -> str:
+    w = _WORDS["ja" if lang == "ja" else "en"]
     story = explain(p, r, lang)
     parts = [
         f"<h1>{escape(p.name)}</h1>",
         f'<span class="chip">{escape(w.get(r.status, r.status))}</span>',
     ]
     if r.objective is not None:
-        parts.append(f'<p class="hero">{escape(number(r.objective))}</p>')
+        seal = _seal() if r.status == "optimal" else ""  # it marks a finished proof only
+        value = escape(number(r.objective))
+        parts.append(f'<div class="verdict"><p class="hero">{value}</p>{seal}</div>')
     points = "".join(f"<li>{escape(q['text'])}</li>" for q in story["points"])
     parts.append(f"<section><h2>{escape(story['headline'])}</h2><ul>{points}</ul></section>")
     if r.values:
@@ -94,12 +107,12 @@ def fragment(p: Problem, r: Result, lang: str = "ja", *, limit: int = 1000, mode
     return f'<div class="eiyaopt">{"".join(parts)}</div>'
 
 
-def html(p: Problem, r: Result, lang: str = "ja") -> str:
+def html(p: Problem, r: Result, lang: str = "en") -> str:
     tokens = (Path(__file__).parent / "studio" / "assets" / "tokens.css").read_text(
         encoding="utf8"
     )
     return (
-        f'<!doctype html><html lang="{"en" if lang == "en" else "ja"}"><head><meta charset="utf-8">'
+        f'<!doctype html><html lang="{"ja" if lang == "ja" else "en"}"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
         '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; '
         "style-src 'unsafe-inline'\">"

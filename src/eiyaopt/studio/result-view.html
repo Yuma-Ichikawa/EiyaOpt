@@ -13,7 +13,9 @@ main{display:grid;gap:var(--space-4)}
 header{display:flex;justify-content:space-between;align-items:center;gap:var(--space-2)}
 h1{font:var(--text-headline);overflow-wrap:anywhere}
 h2{font:var(--text-footnote);font-weight:var(--strong);color:var(--text-2)}
-.hero{font:var(--text-hero);overflow-wrap:anywhere}
+.hero{font:var(--text-hero);letter-spacing:var(--tracking);overflow-wrap:anywhere}
+.verdict{display:flex;justify-content:space-between;align-items:center;gap:var(--space-4)}
+.seal svg{display:block;width:var(--seal-size);height:var(--seal-size);rotate:-6deg}
 .strong{font-weight:var(--strong)}
 .chip{font:var(--text-caption);font-weight:var(--strong);padding:var(--space-1) var(--space-2);border-radius:var(--radius-full);white-space:nowrap}
 .good{background:var(--good-soft);color:var(--good)}.warn{background:var(--warn-soft);color:var(--warn)}.bad{background:var(--bad-soft);color:var(--bad)}
@@ -22,13 +24,14 @@ section{display:grid;gap:var(--space-2)}
 table{width:100%;border-collapse:collapse;font:var(--text-footnote)}
 th,td{padding:var(--space-2);text-align:start;font-weight:inherit;border-block-end:var(--hairline) solid var(--line)}
 .number{text-align:end;font-variant-numeric:tabular-nums}
-.meter{height:var(--meter);min-width:var(--field);border-radius:var(--radius-full);background:var(--chart-1-soft);overflow:hidden}
+.meter{height:var(--meter);min-width:var(--field);border-radius:var(--radius-full);background:var(--fill);overflow:hidden}
 .meter i{display:block;height:100%;background:var(--chart-1);border-radius:var(--radius-full)}
 footer{font:var(--text-caption);color:var(--text-2)}
 </style>
 </head>
 <body>
 <main id="root" aria-live="polite"><p>…</p></main>
+<template id="seal"><!--SEAL--></template>
 <script>
 "use strict";
 // MCP Apps view (spec 2026-01-26). It only displays the tool result: no network, no storage.
@@ -66,7 +69,9 @@ function show(r) {
   const values = Object.entries(r.values || {});
   const top = Math.max(1e-12, ...values.map(([, x]) => Math.abs(x)));
   const parts = [h("header", "", h("h1", "", r.model_name || "EiyaOpt"), h("span", `chip ${tone}`, w(r.status)))];
-  if (Number.isFinite(r.objective)) parts.push(h("p", "hero", fmt(r.objective)));
+  // The seal marks a finished proof and nothing else.
+  const seal = r.status === "optimal" ? h("span", "seal", document.getElementById("seal").content.cloneNode(true)) : null;
+  if (Number.isFinite(r.objective)) parts.push(h("div", "verdict", h("p", "hero", fmt(r.objective)), seal));
   if (r.explanation?.headline) parts.push(h("p", "strong", r.explanation.headline));
   const points = r.explanation?.points || [];
   if (points.length) parts.push(h("ul", "", ...points.map(p => h("li", "", p.text))));

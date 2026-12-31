@@ -49,7 +49,7 @@ def verify(
         return Check(
             valid=False,
             objective=None,
-            violations=["変数の集合が一致しません"],
+            violations=["The variables do not match the model"],
             max_violation=None,
         )
     worst = 0.0
@@ -67,11 +67,11 @@ def verify(
             if isinstance(x, bool) or not isinstance(x, Real) or not math.isfinite(x):
                 raise ValueError
             if v.lb is not None:
-                note(f"{v.name} 下限", v.lb - x)
+                note(f"{v.name} lower bound", v.lb - x)
             if v.ub is not None:
-                note(f"{v.name} 上限", x - v.ub)
+                note(f"{v.name} upper bound", x - v.ub)
             if v.kind != "continuous":
-                note(f"{v.name} 整数性", abs(x - round(x)))
+                note(f"{v.name} integrality", abs(x - round(x)))
         for r in model.constraints:
             lhs = dot(r.terms, values)
             if not math.isfinite(lhs):
@@ -85,7 +85,7 @@ def verify(
         return Check(
             valid=False,
             objective=None,
-            violations=["解に無効な数値があります"],
+            violations=["The solution contains an invalid number"],
             max_violation=None,
         )
     return Check(valid=not errors, objective=objective, violations=errors, max_violation=worst)

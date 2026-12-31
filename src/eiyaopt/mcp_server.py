@@ -70,7 +70,8 @@ def _view() -> str:
     """One self-contained document, since hosts block requests from the sandboxed frame."""
     page = (_HERE / "studio" / "result-view.html").read_text(encoding="utf8")
     tokens = (_HERE / "studio" / "assets" / "tokens.css").read_text(encoding="utf8")
-    return page.replace("/*TOKENS*/", tokens)
+    seal = (_HERE / "studio" / "assets" / "seal.svg").read_text(encoding="utf8")
+    return page.replace("/*TOKENS*/", tokens).replace("<!--SEAL-->", seal.strip())
 
 
 def create_server(workers: Workers | None = None, max_seconds: float = 86400) -> MCPServer:

@@ -1,4 +1,4 @@
-"""EiyaOpt | えいやopt"""
+"""EiyaOpt (えいや): find the best plan under your limits, and prove it."""
 
 from ._version import __version__
 from .engines.interval import check_prices

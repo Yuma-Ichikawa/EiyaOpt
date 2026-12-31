@@ -1,7 +1,11 @@
+import { MESSAGES_JA } from "./messages.js";
+
 const JA = {
   home: "ホーム", model: "モデル", compare: "比較", connect: "AI 連携", settings: "設定",
   recent: "最近のモデル", skip: "本文へ移動", toggleSidebar: "サイドバーの表示を切り替え",
-  heroTitle: "何を決めますか？", heroText: "条件を入れると、いちばん良い組み合わせを計算し、理由も説明します。",
+  heroTitle: "何を決めますか？", heroText: "えいや！と飛ぶ前に、着地点を確かめましょう。条件を入れると、いちばん良い計画を求めて、その証明までお見せします。",
+  leapFrom: "いまの案", leapTo: "証明された最良", proven: "これより良い答えはないと証明済み", certain: "理論上の限界まで、あと最大 {0}%",
+  aboutTitle: "「えいや」について", aboutText: "「えいや！」は、迷いを断ち切って思い切るときの掛け声です。「えいやで決める」と言えば、根拠より勢いで決めることを指します。EiyaOpt は、その思い切りに証明を添えます。朱い印は、これより良い答えがないと証明できたときにだけ押されます。",
   startGuide: "質問に答えて作る", startGuideText: "はじめての方に。3 つの質問に答えると表ができます",
   back: "戻る", next: "次へ", guideStep: "{0} / 3", guideGoal: "どうしたいですか？", guideMax: "利益や効果を増やす", guideMin: "費用や手間を減らす",
   guideItems: "何について決めますか？", guideItemsMax: "1 行に 1 つ、名前と 1 つあたりの利益を書きます。", guideItemsMin: "1 行に 1 つ、名前と 1 つあたりの費用を書きます。", guideItemsExample: "椅子 45\n机 70",
@@ -62,8 +66,10 @@ const JA = {
 const EN = {
   home: "Home", model: "Model", compare: "Compare", connect: "Connect AI", settings: "Settings",
   recent: "Recent models", skip: "Skip to content", toggleSidebar: "Toggle sidebar",
-  heroTitle: "What do you need to decide?", heroText: "Enter your limits. EiyaOpt finds the best combination and explains why.",
-  startGuide: "Answer three questions", startGuideText: "A good first start. Your answers become a table",
+  heroTitle: "What do you need to decide?", heroText: "Before you leap, know where to land. Enter your limits. EiyaOpt finds the best plan, explains it and proves it.",
+  leapFrom: "Today’s plan", leapTo: "Proven best", proven: "Proven: no better plan exists", certain: "At most {0}% from the theoretical limit",
+  aboutTitle: "About the name", aboutText: "Eiya! (えいや！) is what people in Japan shout when they stop hesitating and go for it. To decide something “by eiya” is to trust your gut. EiyaOpt keeps the boldness and adds the proof. The red seal appears only when no better plan can exist.",
+  startGuide: "Answer three questions", startGuideText: "The easiest way to begin. Your answers become a table",
   back: "Back", next: "Next", guideStep: "{0} of 3", guideGoal: "What do you want?", guideMax: "More profit or effect", guideMin: "Less cost or effort",
   guideItems: "What are you deciding about?", guideItemsMax: "One per line: a name and its profit for one unit.", guideItemsMin: "One per line: a name and its cost for one unit.", guideItemsExample: "chair 45\ndesk 70",
   guideKind: "How is it counted?", guideLimits: "What is limited?", guideNeeds: "What is the least you need?", guideLimitsText: "One per line: a name and the amount.", guideLimitsExample: "wood 100\nhours 90",
@@ -112,7 +118,7 @@ const EN = {
   httpNote: "Available while the Studio is running.", chatgptNote: "ChatGPT connects directly only to MCP servers published over HTTPS. Set up a server with EIYAOPT_TOKEN and register this URL as a connector in developer mode.",
   aiTitle: "Create with AI", aiStep1: "Describe the decision", aiPlaceholder: "Example: We ship goods from two warehouses to three stores. Freight costs…",
   aiStep2: "Copy the request into the AI you use", aiCopy: "Copy request", aiStep3: "Paste the reply", aiPaste: "Paste the whole reply here", aiImport: "Create model", aiPrivacy: "EiyaOpt never sends this text anywhere.",
-  appearance: "Appearance", system: "Automatic", light: "Light", dark: "Dark", language: "Language", autoSolve: "Solve after each change", autoSolveText: "Works for small models",
+  appearance: "Appearance", system: "Automatic", light: "Light", dark: "Dark", language: "Language", autoSolve: "Solve after each change", autoSolveText: "For small models",
   timeLimit: "Time limit (seconds)", threads: "Cores to use", threadsText: "0 is automatic. 1 repeats the same steps every time", method: "Method", methodAuto: "Automatic (recommended)", methodPortfolio: "Several methods in parallel", clearData: "Clear saved data", clearDataText: "Removes recent models and compared results from this browser", clear: "Clear", cleared: "Cleared", undo: "Undo",
   shortcuts: "Keyboard shortcuts", commands: "Search commands", redo: "Redo", exportAs: "Export", exportMenu: "Export and share",
   exportText: "Formula text (.eiya)", exportJson: "Model JSON", exportExcel: "Excel (.xlsx)", exportReport: "Report (HTML)", copyTable: "Copy result as a table", exportLp: "LP format", exportMps: "MPS format", exportPython: "Python code", exportCsv: "Result CSV", exportResult: "Result JSON", copyLink: "Copy link with this model", print: "Print the result",
@@ -121,14 +127,28 @@ const EN = {
   badNumber: "Enter a number", needName: "Enter a name", duplicate: "“{0}” is already used", badBounds: "The minimum exceeds the maximum", binaryBounds: "Yes / no values allow only 0 or 1", modelName: "Model name", pasted: "Table pasted", linkTooLong: "The model is too large for a link. Export a file instead.", stopped: "Best plan found so far",
 };
 const TABLES = { ja: JA, en: EN };
-let lang = "ja";
+let lang = "en";
 export const language = () => lang;
 export function setLanguage(value) {
-  lang = TABLES[value] ? value : "ja";
+  lang = TABLES[value] ? value : "en";
   document.documentElement.lang = lang;
 }
 export const t = (key, ...values) =>
   (TABLES[lang][key] ?? key).replace(/\{(\d)\}/g, (_, i) => values[i] ?? "");
+
+let patterns = null;
+const compile = ([english, japanese]) => [new RegExp(`^${english
+  .replace(/[.*+?^$()|[\]\\]/g, "\\$&").replace(/\{(\d)\}/g, "(?<v$1>[\\s\\S]+?)")}$`), japanese];
+// Messages arrive from the library in English. Show them in the language of the interface.
+export function said(message) {
+  if (lang !== "ja" || !message) return message;
+  patterns ??= MESSAGES_JA.map(compile);
+  for (const [pattern, japanese] of patterns) {
+    const found = pattern.exec(message);
+    if (found) return japanese.replace(/\{(\d)\}/g, (_, i) => said(found.groups[`v${i}`]));
+  }
+  return message;
+}
 
 export function format(x, digits = 4) {
   if (x === null || x === undefined || Number.isNaN(x)) return "—";

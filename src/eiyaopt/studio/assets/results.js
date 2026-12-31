@@ -1,14 +1,29 @@
 import { button, chip, h, icon, iconButton, segmented, sheet, toast } from "./dom.js";
 import { call } from "./api.js";
 import { hasRegion, progressChart, regionChart } from "./charts.js";
-import { format, t } from "./i18n.js";
+import { format, said, t } from "./i18n.js";
 import { change, isSmall, persist, state } from "./store.js";
+import { countTo, gauge, seal } from "./brand.js";
 
 const TONES = {
   optimal: ["good", "check"], feasible: ["warn", "info"], infeasible: ["bad", "warning"],
   unbounded: ["bad", "warning"], infeasible_or_unbounded: ["bad", "warning"],
   limit: ["warn", "warning"], error: ["bad", "error"],
 };
+const large = (x, className = "") => {
+  const text = format(x);
+  return countTo(h("p", { class: `hero-value ${text.length > 11 ? "long" : ""} ${className}` }), x, format);
+};
+// Stamp a proof once, not on every repaint of the same result.
+let stamped = null;
+function certainty(r) {
+  if (r.status === "optimal") {
+    const fresh = stamped !== r;
+    stamped = r;
+    return seal(t("proven"), fresh ? "fresh" : "");
+  }
+  return r.gap != null && r.gap < 1 ? gauge(1 - r.gap, t("certain", format(100 * r.gap, 2))) : null;
+}
 const statusName = s => t(s === "limit" ? "limitStatus" : s);
 export const statusChip = s => chip(TONES[s][0], statusName(s), TONES[s][1]);
 
@@ -31,7 +46,7 @@ function running(hooks) {
   return h("div", { class: "stack" },
     h("div", { class: "row spread" }, h("h2", null, t("result")),
       h("span", { class: "chip" }, icon("busy", "busy"), t("solving"))),
-    h("p", { class: "hero-value" }, format(last?.objective ?? null)),
+    h("div", { class: "verdict" }, large(last?.objective ?? null), last?.gap != null && last.gap < 1 && gauge(1 - last.gap, t("certain", format(100 * last.gap, 2)))),
     h("p", { class: "secondary footnote" }, last?.gap != null ? `${t("gap")} ${format(100 * last.gap, 2)}%` : t("bestSoFar")),
     trace.length > 1 && progressChart(trace),
     h("div", { class: "row row-wrap" }, button(t("stop"), hooks.stop, { icon: "stop" }),
@@ -45,7 +60,7 @@ function finished(r, hooks) {
     h("div", { class: "row spread" }, h("h2", null, t("result")), statusChip(r.status)),
     state.stale && h("div", { class: "notice warn" }, h("div", null, t("stale")),
       button(t("solve"), hooks.solve, { class: "plain" })),
-    Number.isFinite(r.objective) && h("p", { class: `hero-value ${state.stale ? "stale" : ""}` }, format(r.objective)),
+    Number.isFinite(r.objective) && h("div", { class: "verdict" }, large(r.objective, state.stale ? "stale" : ""), !state.stale && certainty(r)),
     h("p", { class: "strong" }, story.headline),
     story.points.length ? h("ul", { class: "points" }, story.points.map(p =>
       h("li", null, icon("info"), h("span", null, p.text)))) : null,
@@ -201,7 +216,7 @@ function details(r) {
     r.details.verified && [t("verified"), t("passed")],
     r.details.nodes > 0 && [t("nodes"), format(r.details.nodes)],
     members && [t("members"), Object.entries(members).map(([k, n]) => (n > 1 ? `${k} × ${n}` : k)).join(", ")],
-    r.message && [t("result"), r.message],
+    r.message && [t("result"), said(r.message)],
   ].filter(Boolean);
   return h("div", { class: "scroller" }, h("table", null, h("tbody", null, rows.map(([k, v]) =>
     h("tr", null, h("th", { scope: "row", class: "secondary" }, k), h("td", { class: "number" }, v))))));

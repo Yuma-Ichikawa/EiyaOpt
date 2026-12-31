@@ -58,7 +58,7 @@ def test_indicator(active):
             if op != "<=":
                 assert m.minimize(x).solve().objective == pytest.approx(bound or -5)
     m = Model()
-    with pytest.raises(ValueError, match="上下限"):
+    with pytest.raises(ValueError, match="finite bounds"):
         m.indicator(m.binary("on"), m.var("free") <= 1)
     with pytest.raises(TypeError):
         m.indicator(m.var("notbinary"), m.var("z", ub=1) <= 1)

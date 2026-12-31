@@ -62,7 +62,7 @@ def duration(value: str | float) -> float:
     text = str(value).strip()
     match = re.fullmatch(r"(?:(\d+)-)?(\d+)(?::(\d+))?(?::(\d+))?", text)
     if not match:
-        raise ValueError(f"時間は 10、10:00、1:00:00、1-00:00 のように指定してください（{text}）")
+        raise ValueError(f"Write the time like 10, 10:00, 1:00:00 or 1-00:00, not {text}")
     days, *rest = match.groups()
     parts = [int(x) for x in rest if x is not None]
     if days is not None:
@@ -75,7 +75,7 @@ def duration(value: str | float) -> float:
     else:
         seconds = parts[0] * 3600 + parts[1] * 60 + parts[2]
     if seconds <= 0:
-        raise ValueError("時間は 0 より長くしてください")
+        raise ValueError("The time must be longer than 0")
     return seconds
 
 
@@ -98,11 +98,11 @@ def array(spec: str) -> tuple[list[int], int | None]:
     for part in body.split(","):
         match = re.fullmatch(r"(\d+)(?:-(\d+)(?::(\d+))?)?", part.strip())
         if not match:
-            raise ValueError(f"--array の形式が正しくありません（{spec}）")
+            raise ValueError(f"Invalid --array: {spec}")
         first, last, step = (int(x) if x else None for x in match.groups())
         out += range(first, (last if last is not None else first) + 1, step or 1)
     if len(out) > 10_000 or len(set(out)) != len(out) or (limit and int(limit) < 1):
-        raise ValueError(f"--array の範囲が正しくありません（{spec}）")
+        raise ValueError(f"Invalid range in --array: {spec}")
     return out, int(limit) if limit else None
 
 
@@ -126,13 +126,13 @@ def _dependency(db, spec: str | None) -> str | None:
         if kind == "singleton" and not ids:
             continue
         if kind not in ("afterok", "afterany", "afternotok", "after") or not ids:
-            raise ValueError(f"--dependency の形式が正しくありません（{spec}）")
+            raise ValueError(f"Invalid --dependency: {spec}")
         for ident in ids:
             known = db.execute(
                 "SELECT 1 FROM jobs WHERE id=? OR array_job=?", (ident, ident)
             ).fetchone()
             if not known:
-                raise ValueError(f"依存先のジョブ {ident} がありません")
+                raise ValueError(f"Dependency not found: job {ident}")
     return spec
 
 
@@ -151,7 +151,7 @@ def submit(
     """Queue one command, or one per array task. Return the job (or array) id."""
     cores = os.cpu_count() or 1
     if not 1 <= cpus <= cores:
-        raise ValueError(f"--cpus-per-task は 1 から {cores} の範囲で指定してください")
+        raise ValueError(f"--cpus-per-task must be between 1 and {cores}")
     indices, limit = tasks or ([None], None)
     folder = str(Path(workdir or ".").resolve())
     with database() as db:
@@ -441,7 +441,7 @@ def find(label: str) -> list[int]:
     """Ids behind 12 (a job or a whole array) or 12_3 (one array task)."""
     match = re.fullmatch(r"(\d+)(?:_(\d+))?", label)
     if not match:
-        raise ValueError(f"ジョブ ID が正しくありません（{label}）")
+        raise ValueError(f"Invalid job ID: {label}")
     with database() as db:
         if match[2] is not None:
             query = "SELECT id FROM jobs WHERE array_job=? AND array_task=?"
@@ -450,14 +450,14 @@ def find(label: str) -> list[int]:
             query = "SELECT id FROM jobs WHERE id=? OR array_job=?"
             rows = db.execute(query, (match[1], match[1])).fetchall()
     if not rows:
-        raise ValueError(f"ジョブ {label} がありません")
+        raise ValueError(f"Job {label} does not exist")
     return [r["id"] for r in rows]
 
 
 def show(ident: int) -> dict:
     rows = listing(active=False, ids=[ident])
     if not rows:
-        raise ValueError(f"ジョブ {ident} がありません")
+        raise ValueError(f"Job {ident} does not exist")
     return next((r for r in rows if r["id"] == ident), rows[0])
 
 

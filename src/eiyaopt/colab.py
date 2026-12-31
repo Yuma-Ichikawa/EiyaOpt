@@ -40,7 +40,10 @@ def pip(*what):
 
 
 if SOURCE.startswith("git+"):
-    pip("eiyaopt[qqa] @ " + SOURCE)
+    try:
+        pip("eiyaopt[qqa]=={version}")
+    except subprocess.CalledProcessError:  # this version is not on PyPI
+        pip("eiyaopt[qqa] @ " + SOURCE)
 else:
     zipfile.ZipFile(io.BytesIO(base64.b64decode(SOURCE))).extractall("/tmp/eiyaopt-source")
     pip("/tmp/eiyaopt-source[qqa]")
@@ -79,7 +82,7 @@ class ColabError(ValueError):
 
 
 def _source() -> str:
-    """This checkout as a small archive, or the public repository for installed packages."""
+    """This checkout as a small archive. Installed packages use PyPI or the repository."""
     root = Path(__file__).resolve().parents[2]
     if not (root / "pyproject.toml").exists() or not (root / "native").exists():
         return _REPOSITORY
@@ -99,7 +102,10 @@ def script(p: Problem, *, cuopt: bool = True, **options) -> str:
     """The self-contained program that runs on the remote machine."""
     job = json.dumps({"model": p.model_dump(), "options": options}).encode()
     return _SCRIPT.format(
-        source=_source(), job=base64.b64encode(gzip.compress(job)).decode(), cuopt=cuopt
+        version=__version__,
+        source=_source(),
+        job=base64.b64encode(gzip.compress(job)).decode(),
+        cuopt=cuopt,
     )
 
 
@@ -109,12 +115,12 @@ def solve(
     """Solve on a rented GPU. Raises ColabError with the next step if something is missing."""
     gpu = gpu.upper()
     if gpu not in GPUS:
-        raise ColabError(f"GPU は {', '.join(GPUS)} から選んでください")
+        raise ColabError(f"Choose a GPU from {', '.join(GPUS)}")
     tool = os.getenv("EIYAOPT_COLAB") or shutil.which("colab")
     if not tool:
         raise ColabError(
-            "Colab CLI が見つかりません。`uv tool install google-colab-cli` で導入し、"
-            "`colab sessions` で Google にサインインしてください"
+            "The Colab CLI was not found. Install it with `uv tool install google-colab-cli`, "
+            "then sign in to Google with `colab sessions`"
         )
     result, tail = None, []
     with tempfile.TemporaryDirectory() as folder:
@@ -148,14 +154,12 @@ def solve(
     if result is None:
         text = "\n".join(tail)
         if re.search(r"accounts\.google\.com|authoriz", text, re.IGNORECASE):
-            raise ColabError(
-                "Google にサインインしてください。端末で `colab sessions` を実行します"
-            )
-        raise ColabError(f"Colab での計算に失敗しました\n{text[-800:]}")
+            raise ColabError("Sign in to Google first: run `colab sessions` in a terminal")
+        raise ColabError(f"The calculation on Colab failed\n{text[-800:]}")
     if result.values:
         check = verify(p, result.values)
         if not check.valid:
-            raise ColabError("Colab から戻った解が元のモデルを満たしません")
+            raise ColabError("The solution returned by Colab does not satisfy the original model")
         result = result.model_copy(update={"objective": check.objective})
     result.details["colab"] = {"gpu": gpu, "version": __version__}
     return result

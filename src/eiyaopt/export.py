@@ -78,7 +78,9 @@ def to_lp(p: Problem) -> str:
 
 def to_mps(p: Problem) -> str:
     if p.quadratic:
-        raise ValueError("MPS 形式は二次の目的関数に対応していません。LP 形式を選んでください")
+        raise ValueError(
+            "The MPS format does not support quadratic objectives. Choose the LP format"
+        )
     var = _safe([v.name for v in p.variables], "x")
     row = _safe([r.name for r in p.constraints], "c")
     title = re.sub(r"[^A-Za-z0-9_.-]+", "_", p.name).strip("_") or "eiyaopt"
@@ -168,5 +170,5 @@ def export(p: Problem, form: str) -> str:
         "python": to_python,
     }
     if form not in writers:
-        raise ValueError(f"形式は {', '.join(FORMATS)} から選んでください")
+        raise ValueError(f"Choose a format from {', '.join(FORMATS)}")
     return writers[form](p)

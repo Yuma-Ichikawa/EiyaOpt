@@ -1,5 +1,5 @@
 {
-  "name": "会議室の予約",
+  "name": "Room booking",
   "sense": "max",
   "variables": [
     {
@@ -29,7 +29,7 @@
   ],
   "constraints": [
     {
-      "name": "09時",
+      "name": "at_9",
       "terms": {
         "A": 1.0,
         "B": 1.0
@@ -38,7 +38,7 @@
       "rhs": 1.0
     },
     {
-      "name": "10時",
+      "name": "at_10",
       "terms": {
         "B": 1.0,
         "C": 1.0
@@ -47,7 +47,7 @@
       "rhs": 1.0
     },
     {
-      "name": "11時",
+      "name": "at_11",
       "terms": {
         "C": 1.0,
         "D": 1.0

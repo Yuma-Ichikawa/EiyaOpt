@@ -13,7 +13,7 @@ AXE = os.getenv("AXE_PATH")  # axe.min.js from the axe-core package, for accessi
 problems: list[str] = []
 
 
-def open_page(browser, *, width=1366, height=900, locale="ja-JP", **options):
+def open_page(browser, *, width=1366, height=900, locale="en-US", **options):
     context = browser.new_context(
         viewport={"width": width, "height": height},
         locale=locale,
@@ -52,16 +52,16 @@ def value(page):
 
 def editing(browser):
     page = open_page(browser)
-    page.locator(".tile", has_text="生産計画").click()
+    page.locator(".tile", has_text="Production plan").click()
     expect(value(page)).to_have_text("4,610", timeout=15000)
     # Each edit is solved again without pressing anything.
-    page.get_by_label("椅子 の1 あたりの効果").fill("60")
+    page.get_by_label("chair: Effect per unit").fill("60")
     page.keyboard.press("Tab")
     expect(value(page)).not_to_have_text("4,610", timeout=15000)
     page.keyboard.press("ControlOrMeta+z")
     expect(value(page)).to_have_text("4,610", timeout=15000)
 
-    limit = page.get_by_label("木材 の限度")
+    limit = page.get_by_label("wood: Limit")
     limit.fill("１,０００")  # full-width digits with a separator
     page.keyboard.press("Tab")
     expect(limit).to_have_value("1000")
@@ -69,23 +69,23 @@ def editing(browser):
     page.keyboard.press("Tab")
     expect(limit).to_have_attribute("aria-invalid", "true")
 
-    page.get_by_role("button", name="数式", exact=True).click()
+    page.get_by_role("button", name="Formula", exact=True).click()
     source = page.locator("textarea.source")
-    expect(source).to_have_value(re.compile("max: 45 椅子"), timeout=15000)
+    expect(source).to_have_value(re.compile("max: 45 chair"), timeout=15000)
     source.fill("max: 3 <b>x</b>")
-    expect(page.locator("#source-message .notice")).to_contain_text("1 行目", timeout=15000)
-    source.fill("# <img src=x onerror=alert(1)>\nmax: 3 x + y\n`<b>注意</b>`: x + y <= 7\nx <= 5")
+    expect(page.locator("#source-message .notice")).to_contain_text("Line 1", timeout=15000)
+    source.fill("# <img src=x onerror=alert(1)>\nmax: 3 x + y\n`<b>note</b>`: x + y <= 7\nx <= 5")
     expect(value(page)).to_have_text("17", timeout=15000)
-    page.get_by_role("button", name="表", exact=True).click()
-    page.get_by_role("button", name="条件", exact=True).click()
-    expect(page.locator("table").last).to_contain_text("<b>注意</b>")
-    page.get_by_role("button", name="図", exact=True).click()
+    page.get_by_role("button", name="Table", exact=True).click()
+    page.get_by_role("button", name="Limits", exact=True).click()
+    expect(page.locator("table").last).to_contain_text("<b>note</b>")
+    page.get_by_role("button", name="Chart", exact=True).click()
     expect(page.locator(".plot .area")).to_have_count(1)
     audit(page, "region")
 
     with page.expect_download() as download:
-        page.get_by_role("button", name="書き出しと共有").first.click()
-        page.get_by_role("menuitem", name="LP 形式").click()
+        page.get_by_role("button", name="Export and share").first.click()
+        page.get_by_role("menuitem", name="LP format").click()
     assert "Maximize" in Path(download.value.path()).read_text(encoding="utf8")
 
 
@@ -97,36 +97,36 @@ def files(browser):
         page.locator("input[type=file]").set_input_files(ROOT / "examples" / name)
         expect(value(page)).to_have_text(expected, timeout=15000)
     page.reload()
-    page.locator(".sidebar button", has_text="積荷").click()
+    page.locator(".sidebar button", has_text="Choose the cargo").click()
     expect(value(page)).to_have_text("22", timeout=15000)
 
 
 def explore(browser):
     """What-if sliders, other plans, and the documents that go to other programs."""
     page = open_page(browser)
-    page.locator(".tile", has_text="生産計画").click()
+    page.locator(".tile", has_text="Production plan").click()
     expect(value(page)).to_have_text("4,610", timeout=15000)
     page.locator(".what-if summary").click()
-    slider = page.get_by_label("条件「塗装」の限度")
+    slider = page.get_by_label("limit of “paint”")
     slider.focus()
     for _ in range(10):
         page.keyboard.press("ArrowRight")
     expect(page.locator(".what-if output").last).to_contain_text("+", timeout=15000)
     audit(page, "what-if")
-    page.get_by_role("button", name="この限度にする").click()
+    page.get_by_role("button", name="Use this limit").click()
     expect(value(page)).not_to_have_text("4,610", timeout=15000)
     page.keyboard.press("ControlOrMeta+z")
     expect(value(page)).to_have_text("4,610", timeout=15000)
 
-    page.get_by_role("button", name="別の案を探す").click()
+    page.get_by_role("button", name="Find other plans").click()
     expect(page.locator("dialog .notice").first).to_be_visible(timeout=20000)
     audit(page, "alternatives")
     page.keyboard.press("Escape")
 
     folder = Path(tempfile.mkdtemp())
-    for item, name in (("Excel (.xlsx)", "plan.xlsx"), ("レポート (HTML)", "report.html")):
+    for item, name in (("Excel (.xlsx)", "plan.xlsx"), ("Report (HTML)", "report.html")):
         with page.expect_download() as download:
-            page.get_by_role("button", name="書き出しと共有").first.click()
+            page.get_by_role("button", name="Export and share").first.click()
             page.get_by_role("menuitem", name=item).click()
         download.value.save_as(folder / name)
     page.locator("input[type=file]").set_input_files(folder / "plan.xlsx")
@@ -139,15 +139,15 @@ def explore(browser):
 def repair_and_compare(browser):
     page = open_page(browser)
     page.evaluate(
-        "eiyaopt.openContent('a.eiya', 'min: x + y\\n需要: x + y >= 10\\n在庫: x <= 3\\n生産: y <= 4')"
+        "eiyaopt.openContent('a.eiya', 'min: x + y\\nneed: x + y >= 10\\nstock: x <= 3\\nmade: y <= 4')"
     )
     expect(page.locator(".chip.bad")).to_be_visible(timeout=15000)
-    page.get_by_role("button", name="緩める案を調べる").click()
-    page.get_by_role("button", name="すべて適用").click()
+    page.get_by_role("button", name="Suggest what to relax").click()
+    page.get_by_role("button", name="Apply all").click()
     expect(value(page)).to_have_text("7", timeout=15000)
-    page.get_by_role("button", name="比較に追加").click()
+    page.get_by_role("button", name="Add to compare").click()
     page.keyboard.press("ControlOrMeta+3")
-    page.get_by_role("button", name="調べる", exact=True).click()
+    page.get_by_role("button", name="Run", exact=True).click()
     expect(page.locator(".plot svg")).to_be_visible(timeout=20000)
     page.locator(".plot svg").focus()
     expect(page.locator(".tooltip")).to_be_visible()
@@ -156,19 +156,19 @@ def repair_and_compare(browser):
 
 def guided(browser):
     page = open_page(browser)
-    page.locator(".tile", has_text="質問に答えて作る").click()
-    page.get_by_role("button", name="次へ").click()
+    page.locator(".tile", has_text="Answer three questions").click()
+    page.get_by_role("button", name="Next").click()
     expect(page.locator("dialog .bad")).to_be_visible()
-    page.locator("#guide-items").fill("椅子 45円\n机: ７０")
+    page.locator("#guide-items").fill("chair 45 USD\ndesk: ７０")
     audit(page, "guide")
-    page.get_by_role("button", name="次へ").click()
-    page.locator("#guide-limits").fill("木材 100\n作業時間 90")
-    page.get_by_role("button", name="次へ").click()
-    for label, amount in (("木材 の 椅子", 2), ("木材 の 机", 5), ("作業時間 の 椅子", 3),
-                          ("作業時間 の 机", 2)):  # fmt: skip
-        page.get_by_label(f"{label} の係数").fill(str(amount))
+    page.get_by_role("button", name="Next").click()
+    page.locator("#guide-limits").fill("wood 100\nhours 90")
+    page.get_by_role("button", name="Next").click()
+    for label, amount in (("wood: coefficient of chair", 2), ("wood: coefficient of desk", 5), ("hours: coefficient of chair", 3),
+                          ("hours: coefficient of desk", 2)):  # fmt: skip
+        page.get_by_label(label).fill(str(amount))
     audit(page, "guide table")
-    page.locator("dialog").get_by_role("button", name="計算する").click()
+    page.locator("dialog").get_by_role("button", name="Solve").click()
     expect(value(page)).to_have_text("1,760", timeout=15000)
 
 
@@ -186,9 +186,14 @@ def assistant(browser):
 def every_page(browser):
     for width, scheme in ((375, "light"), (700, "dark"), (1000, "light"), (1440, "dark")):
         touch = width < 840
-        page = open_page(browser, width=width, color_scheme=scheme, has_touch=touch)
+        locale, tile = (
+            ("ja-JP", "配送計画") if width in (375, 1440) else ("en-US", "Transport plan")
+        )
+        page = open_page(
+            browser, width=width, color_scheme=scheme, has_touch=touch, locale=locale
+        )
         audit(page, f"home {width}")
-        page.locator(".tile", has_text="配送計画").click()
+        page.locator(".tile", has_text=tile).click()
         expect(value(page)).to_have_text("1,010", timeout=15000)
         audit(page, f"model {width}")
         for route in ("compare", "connect", "settings"):

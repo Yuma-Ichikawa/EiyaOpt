@@ -1,9 +1,9 @@
-# パン屋の仕込み
-max: 120 食パン + 90 ロール + 150 あんパン - 200 夜勤
+# Morning at the bakery
+max: 120 loaf + 90 roll + 150 bun - 200 night_shift
 
-小麦粉: 0.5 食パン + 0.2 ロール + 0.3 あんパン <= 9
-オーブン: 食パン + ロール + あんパン - 10 夜勤 <= 16   # 夜勤があれば 10 個多く焼ける
-あんこ: あんパン <= 8
+flour: 0.5 loaf + 0.2 roll + 0.3 bun <= 9
+oven: loaf + roll + bun - 10 night_shift <= 16   # a night shift bakes 10 more
+filling: bun <= 8
 
-int 食パン, ロール, あんパン
-bin 夜勤
+int loaf, roll, bun
+bin night_shift

@@ -204,11 +204,11 @@ target: 7 stocks + 2 bonds + 5 property >= 4
 
 
 @cache
-def catalog(lang: str = "ja") -> list[dict]:
+def catalog(lang: str = "en") -> list[dict]:
     """Templates with their parsed models, in display order."""
     out = []
     for ident, symbol, *rest in _SOURCES:
-        title, summary, source = rest[3:] if lang == "en" else rest[:3]
+        title, summary, source = rest[:3] if lang == "ja" else rest[3:]
         model = parse(source.strip(), title).model_dump()
         out.append(
             {"id": ident, "symbol": symbol, "title": title, "summary": summary, "model": model}

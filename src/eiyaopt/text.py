@@ -1,11 +1,11 @@
 """Plain-text algebra that people type and language models write.
 
-    # 週次生産
-    max: 45 椅子 + 70 机
-    木材: 2 椅子 + 5 机 <= 100
-    作業: 3 椅子 + 2 机 <= 90
-    0 <= 椅子 <= 40
-    int 椅子, 机
+    # Weekly production
+    max: 45 chair + 70 desk
+    wood: 2 chair + 5 desk <= 100
+    labor: 3 chair + 2 desk <= 90
+    0 <= chair <= 40
+    int chair, desk
 
 Variables exist once they are mentioned and start at zero. A lone variable compared with a
 number is a bound unless the line has a label. Unusual names go in backticks.
@@ -53,7 +53,7 @@ class _Line:
                 break
             match = _TOKEN.match(source, at)
             if not match:
-                raise ValueError(f"「{source[at:].strip()[:12]}」を読み取れません")
+                raise ValueError(f"cannot read “{source[at:].strip()[:12]}”")
             kind = match.lastgroup
             self.tokens.append(("name" if kind == "quoted" else kind, match[kind], kind))
             at = match.end()
@@ -93,7 +93,7 @@ class _Line:
             elif self.accept("/"):
                 divisor = self.factor()
                 if divisor.terms or divisor.quad or not divisor.constant:
-                    raise ValueError("0 以外の数値でのみ割り算できます")
+                    raise ValueError("you can only divide by a number other than 0")
                 value = value / divisor.constant
             elif self.peek()[0] in ("name", "number") or self.peek() == ("op", "("):
                 value = value * self.factor()  # 45 x means 45 * x
@@ -113,13 +113,15 @@ class _Line:
         elif (kind, value) == ("op", "("):
             base = self.expression()
             if not self.accept(")"):
-                raise ValueError("括弧が閉じていません")
+                raise ValueError("a parenthesis is not closed")
         else:
-            raise ValueError("式が途中で終わっています" if kind is None else f"「{value}」の位置")
+            raise ValueError(
+                "the expression is incomplete" if kind is None else f"unexpected “{value}”"
+            )
         if self.accept("^", "**"):
             power = self.next()
             if power != ("number", "2"):
-                raise ValueError("べき乗は 2 乗だけに対応しています")
+                raise ValueError("the only supported power is 2")
             base = base * base
         return base
 
@@ -158,7 +160,7 @@ def _uncomment(line: str) -> str:
 def parse(text: str, name: str | None = None) -> Problem:
     """Read the text format. Errors name the line in question."""
     if len(text) > 20_000_000:
-        raise ValueError("入力が大きすぎます")
+        raise ValueError("The input is too large")
     order: dict[str, dict] = {}
     rows, goal, sense = [], None, None
     used_rows = set()
@@ -191,12 +193,12 @@ def parse(text: str, name: str | None = None) -> Problem:
                 line.next()
                 line.accept(":")
                 if goal is not None:
-                    raise ValueError("目的関数が 2 つあります")
+                    raise ValueError("there are two objectives")
                 goal, sense = line.expression(), direction
                 if line.accept("="):  # max: profit = 3 x + 2 y
                     goal = line.expression()
                 if line.peek()[0]:
-                    raise ValueError(f"「{line.peek()[1]}」の位置")
+                    raise ValueError(f"unexpected “{line.peek()[1]}”")
                 mention(goal)
                 continue
             kind = line.word(_KINDS)
@@ -206,7 +208,7 @@ def parse(text: str, name: str | None = None) -> Problem:
                 while line.peek()[0]:
                     token, k = line.next()
                     if token != "name":
-                        raise ValueError(f"変数名の代わりに「{k}」があります")
+                        raise ValueError(f"expected a variable name, found “{k}”")
                     touch(k)
                     if kind == "free":
                         order[k]["lb"] = None
@@ -226,13 +228,13 @@ def parse(text: str, name: str | None = None) -> Problem:
                 ops.append(_COMPARE[op])
                 sides.append(line.expression())
             if line.peek()[0]:
-                raise ValueError(f"「{line.peek()[1]}」の位置")
+                raise ValueError(f"unexpected “{line.peek()[1]}”")
             if not ops:
-                raise ValueError("制約には <= 、>= 、= のいずれかが必要です")
+                raise ValueError("a constraint needs <=, >= or =")
             for i, op in enumerate(ops):
                 left, right = sides[i], sides[i + 1]
                 if left.quad or right.quad:
-                    raise ValueError("変数同士の積は目的関数でのみ使えます")
+                    raise ValueError("products of variables are allowed in the objective only")
                 if not left.terms and right.terms:
                     left, right, op = right, left, _FLIP[op]
                 lone = len(left.terms) == 1 and not right.terms and not left.constant
@@ -247,7 +249,7 @@ def parse(text: str, name: str | None = None) -> Problem:
                     key = f"{label}#{i + 1}"
                 while key in used_rows:
                     if label:
-                        raise ValueError(f"制約名が重複しています（{key}）")
+                        raise ValueError(f"duplicate constraint name {key}")
                     key += "'"
                 used_rows.add(key)
                 rows.append(
@@ -255,11 +257,11 @@ def parse(text: str, name: str | None = None) -> Problem:
                 )
         except (ValueError, TypeError) as exc:
             message = exc.errors()[0]["msg"] if hasattr(exc, "errors") else str(exc)
-            raise ValueError(f"{number} 行目: {message}") from None
+            raise ValueError(f"Line {number}: {message}") from None
     if goal is None:
-        raise ValueError("「max: 」または「min: 」で始まる目的関数の行を書いてください")
+        raise ValueError("Write an objective line that starts with “max:” or “min:”")
     if not order:
-        raise ValueError("変数がありません")
+        raise ValueError("The model has no variables")
     variables = []
     for k, v in order.items():
         if v["kind"] == "binary":

@@ -31,16 +31,16 @@ def read_problem(file: str | Path) -> Problem:
                 shutil.copyfileobj(src, dst)
             return read_problem(output)
     if suffix not in (".lp", ".mps"):
-        raise ValueError(
-            "対応する拡張子は .eiya / .xlsx / .json / .lp / .mps / .lp.gz / .mps.gz です"
-        )
+        raise ValueError("Supported files: .eiya, .xlsx, .json, .lp, .mps, .lp.gz and .mps.gz")
     import highspy as h
 
     s = new_solver()
     if s.readModel(str(path)) != h.HighsStatus.kOk:
-        raise ValueError("モデル読込時にエラーまたは警告がありました。入力形式を確認してください")
+        raise ValueError(
+            "The file could not be read without errors or warnings. Check its format"
+        )
     if s.getHessianNumNz() or s.getNumLinearObjectives() > 1:
-        raise ValueError("単一の線形目的関数を指定してください")
+        raise ValueError("The model needs a single linear objective")
     s.ensureRowwise()
     lp = s.getLp()
     matrix = lp.a_matrix_
@@ -52,7 +52,7 @@ def read_problem(file: str | Path) -> Problem:
         kind = "continuous"
         if flags and flags[i] != h.HighsVarType.kContinuous:
             if flags[i] != h.HighsVarType.kInteger:
-                raise ValueError(f"{k} の変数型は未対応です")
+                raise ValueError(f"{k}: this variable type is not supported")
             kind = "binary" if (lo, hi) == (0, 1) else "integer"
         variables.append(
             {
@@ -100,13 +100,13 @@ def from_pulp(model) -> Problem:
     """Convert a PuLP linear problem without requiring a PuLP solver."""
     data = model.toDict()
     if data["sos1"] or data["sos2"]:
-        raise ValueError("SOS 制約は未対応です")
+        raise ValueError("SOS constraints are not supported")
 
     def terms(r):
         pairs = r["coefficients"]
         result = {v["name"]: v["value"] for v in pairs}
         if len(pairs) != len(result):
-            raise ValueError("PuLP の変数名が重複しています")
+            raise ValueError("The PuLP model has duplicate variable names")
         return result
 
     variables = []

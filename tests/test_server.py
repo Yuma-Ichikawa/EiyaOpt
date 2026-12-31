@@ -159,7 +159,7 @@ def test_convert_export_relax_sweep(local):
     out = local.post("/api/export", json={"model": model.model_dump(), "target": "text"}).json()
     assert out["content"] == dump(model)
     bad = local.post("/api/convert", json={"content": "max: x\nc: x <"})
-    assert bad.status_code == 422 and "2 行目" in bad.json()["detail"]
+    assert bad.status_code == 422 and "Line 2" in bad.json()["detail"]
 
     tight = parse("min: x + y\nneed: x + y >= 10\ncap: x <= 3\ncap2: y <= 4")
     out = local.post("/api/relax", json={"model": tight.model_dump()}).json()

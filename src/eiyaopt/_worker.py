@@ -47,10 +47,10 @@ def read(content: str, form: str, name: str | None) -> Problem:
         try:
             data = base64.b64decode(content, validate=True)
         except ValueError as exc:
-            raise ValueError("Excel ファイルが壊れています") from exc
+            raise ValueError("The Excel file is damaged") from exc
         return workbook.read(data, name)
     if form not in ("lp", "mps"):
-        raise ValueError("読み込める形式は text、json、lp、mps、xlsx です")
+        raise ValueError("Supported formats: text, json, lp, mps and xlsx")
     with tempfile.TemporaryDirectory() as folder:
         path = Path(folder) / f"model.{form}"
         path.write_text(content, encoding="utf8")
@@ -58,7 +58,7 @@ def read(content: str, form: str, name: str | None) -> Problem:
     return problem.model_copy(update={"name": name}) if name else problem
 
 
-def handle(request: dict, emit, cancel) -> object:
+def handle(request: dict, emit, cancel, view=None) -> object:
     op = request["op"]
     if op == "convert":
         p = read(request["content"], request["from"], request.get("name"))
@@ -71,11 +71,11 @@ def handle(request: dict, emit, cancel) -> object:
     if op == "document":
         p = Problem.model_validate(request["model"])
         r = Result.model_validate(request["result"]) if request.get("result") else None
-        lang = request.get("lang", "ja")
+        lang = request.get("lang", "en")
         if request["to"] == "xlsx":
             return {"content": base64.b64encode(workbook.write(p, r, lang)).decode()}
         if r is None:
-            raise ValueError("先に計算してください")
+            raise ValueError("Solve the model first")
         return {"content": report.html(p, r, lang)}
     if op == "alternatives":
         p = Problem.model_validate(request["model"])
@@ -97,8 +97,9 @@ def handle(request: dict, emit, cancel) -> object:
     if op == "solve":
         job = Request.model_validate(request["job"])
         options = job.model_dump(exclude={"model"})
-        r = solve(job.model, **options, cancel=cancel, on_progress=emit)
-        lang = request.get("lang", "ja")
+        watch = view if request.get("watch") else None
+        r = solve(job.model, **options, cancel=cancel, on_progress=emit, on_view=watch)
+        lang = request.get("lang", "en")
         out = r.model_dump()
         out["explanation"] = insights.explain(job.model, r, lang)
         out["constraints"] = insights.rows(job.model, r.values) if r.values else []
@@ -143,7 +144,10 @@ def main() -> int:
         request = requests.get()
         cancel.clear()
         try:
-            send("result", handle(request, lambda point: send("progress", point), cancel))
+            answer = handle(
+                request, lambda x: send("progress", x), cancel, lambda x: send("view", x)
+            )
+            send("result", answer)
         except (ValueError, TypeError, KeyError, RecursionError, OverflowError) as exc:
             send("error", describe(exc))
         except Exception as exc:  # noqa: BLE001 - report it and keep serving

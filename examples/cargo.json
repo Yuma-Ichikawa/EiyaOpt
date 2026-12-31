@@ -1,5 +1,5 @@
 {
-  "name": "積荷の選択",
+  "name": "Choose the cargo",
   "sense": "max",
   "variables": [
     {
@@ -23,7 +23,7 @@
   ],
   "constraints": [
     {
-      "name": "重量",
+      "name": "weight",
       "terms": {
         "camera": 1.0,
         "tent": 2.0,

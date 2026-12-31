@@ -1,27 +1,27 @@
 {
-  "name": "シフト割当",
+  "name": "Shift assignment",
   "sense": "min",
   "variables": [
     {
-      "name": "A朝",
+      "name": "A_morning",
       "kind": "binary",
       "lb": 0.0,
       "ub": 1.0
     },
     {
-      "name": "A夜",
+      "name": "A_night",
       "kind": "binary",
       "lb": 0.0,
       "ub": 1.0
     },
     {
-      "name": "B朝",
+      "name": "B_morning",
       "kind": "binary",
       "lb": 0.0,
       "ub": 1.0
     },
     {
-      "name": "B夜",
+      "name": "B_night",
       "kind": "binary",
       "lb": 0.0,
       "ub": 1.0
@@ -29,47 +29,47 @@
   ],
   "constraints": [
     {
-      "name": "担当A",
+      "name": "person_A",
       "terms": {
-        "A朝": 1.0,
-        "A夜": 1.0
+        "A_morning": 1.0,
+        "A_night": 1.0
       },
       "op": "==",
       "rhs": 1.0
     },
     {
-      "name": "担当B",
+      "name": "person_B",
       "terms": {
-        "B朝": 1.0,
-        "B夜": 1.0
+        "B_morning": 1.0,
+        "B_night": 1.0
       },
       "op": "==",
       "rhs": 1.0
     },
     {
-      "name": "朝",
+      "name": "morning",
       "terms": {
-        "A朝": 1.0,
-        "B朝": 1.0
+        "A_morning": 1.0,
+        "B_morning": 1.0
       },
       "op": "==",
       "rhs": 1.0
     },
     {
-      "name": "夜",
+      "name": "night",
       "terms": {
-        "A夜": 1.0,
-        "B夜": 1.0
+        "A_night": 1.0,
+        "B_night": 1.0
       },
       "op": "==",
       "rhs": 1.0
     }
   ],
   "objective": {
-    "A朝": 6.0,
-    "A夜": 2.0,
-    "B朝": 3.0,
-    "B夜": 5.0
+    "A_morning": 6.0,
+    "A_night": 2.0,
+    "B_morning": 3.0,
+    "B_night": 5.0
   },
   "offset": 0.0
 }

@@ -48,10 +48,10 @@ def test_workbook_edges(tmp_path):
         return out.getvalue()
 
     for edit, message in (
-        (lambda b: b.remove(b["守ること"]), "シート"),
-        (lambda b: b["守ること"].__setitem__("B2", "?"), "2 行目"),
-        (lambda b: b["守ること"].__setitem__("D2", "many"), "数値"),
-        (lambda b: b["決めること"].__setitem__("A2", None), "名前"),
+        (lambda b: b.remove(b["Limits"]), "sheets"),
+        (lambda b: b["Limits"].__setitem__("B2", "?"), "row 2"),
+        (lambda b: b["Limits"].__setitem__("D2", "many"), "number"),
+        (lambda b: b["Decisions"].__setitem__("A2", None), "name"),
     ):
         with pytest.raises(ValueError, match=message):
             read(broken(edit))
@@ -117,7 +117,7 @@ def test_colab(monkeypatch, tmp_path):
     assert r.details["colab"]["gpu"] == "A100"
 
     for body, message in (
-        ("print('To authorize visit https://accounts.google.com/x')", "サインイン"),
+        ("print('To authorize visit https://accounts.google.com/x')", "Sign in"),
         ("print('quota exceeded'); sys.exit(1)", "quota exceeded"),
     ):
         monkeypatch.setenv("EIYAOPT_COLAB", fake_colab(tmp_path, body))
