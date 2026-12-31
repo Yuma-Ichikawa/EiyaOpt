@@ -9,7 +9,7 @@
    "best": 1.536415162,
    "outcome": "proven",
    "value": 1.5364151563711999,
-   "time": 0.277
+   "time": 0.22
   },
   {
    "solver": "eiyaopt, 8 threads",
@@ -17,7 +17,7 @@
    "best": -936.0,
    "outcome": "found",
    "value": -932,
-   "time": 10.212
+   "time": 10.095
   },
   {
    "solver": "eiyaopt, 8 threads",
@@ -25,7 +25,7 @@
    "best": -354.7506124,
    "outcome": "proven",
    "value": -354.75061125018135,
-   "time": 0.033
+   "time": 0.036
   },
   {
    "solver": "eiyaopt, 8 threads",
@@ -40,8 +40,8 @@
    "name": "pooling_foulds2stp",
    "best": -1100.0,
    "outcome": "proven",
-   "value": -1100.0000000552507,
-   "time": 0.019
+   "value": -1100,
+   "time": 0.015
   },
   {
    "solver": "eiyaopt, 8 threads",
@@ -64,16 +64,16 @@
    "name": "batch_nc",
    "best": 285506.5082,
    "outcome": "proven",
-   "value": 285506.5082437847,
-   "time": 0.068
+   "value": 285506.5082437892,
+   "time": 0.045
   },
   {
    "solver": "eiyaopt, 8 threads",
    "name": "sssd12-05persp",
    "best": 281408.6353,
    "outcome": "found",
-   "value": 282925.13765023294,
-   "time": 10.114
+   "value": 282605.90998109273,
+   "time": 10.117
   },
   {
    "solver": "eiyaopt, 8 threads",
@@ -81,7 +81,7 @@
    "best": 0.398797498,
    "outcome": "proven",
    "value": 0.3987975,
-   "time": 0.063
+   "time": 0.065
   },
   {
    "solver": "eiyaopt, 8 threads",
@@ -89,7 +89,7 @@
    "best": 8.07365758,
    "outcome": "proven",
    "value": 8.073657594350875,
-   "time": 0.02
+   "time": 0.027
   },
   {
    "solver": "eiyaopt, 8 threads",
@@ -97,7 +97,7 @@
    "best": 0.8901935907,
    "outcome": "proven",
    "value": 0.8901935843261088,
-   "time": 0.023
+   "time": 0.014
   },
   {
    "solver": "eiyaopt, 8 threads",
@@ -113,7 +113,7 @@
    "best": 17.0,
    "outcome": "proven",
    "value": 17,
-   "time": 0.003
+   "time": 0.004
   },
   {
    "solver": "eiyaopt, 8 threads",
@@ -136,8 +136,8 @@
    "name": "cvxnonsep_pcon40r",
    "best": -46.59916883,
    "outcome": "proven",
-   "value": -46.599168503348395,
-   "time": 0.171
+   "value": -46.59915205773262,
+   "time": 0.147
   },
   {
    "solver": "eiyaopt, 8 threads",
@@ -145,7 +145,7 @@
    "best": -132.661629,
    "outcome": "proven",
    "value": -132.66162883042634,
-   "time": 0.045
+   "time": 0.039
   },
   {
    "solver": "eiyaopt, 8 threads",
@@ -153,15 +153,15 @@
    "best": 0.398797498,
    "outcome": "proven",
    "value": 0.3987975,
-   "time": 0.065
+   "time": 0.06
   },
   {
    "solver": "eiyaopt, 8 threads",
    "name": "kall_congruentcircles_c72",
    "best": 1.966314471,
    "outcome": "proven",
-   "value": 1.9663144513701818,
-   "time": 0.272
+   "value": 1.9663144563639794,
+   "time": 0.36
   },
   {
    "solver": "eiyaopt, 8 threads",
@@ -177,7 +177,7 @@
    "best": 281.0,
    "outcome": "proven",
    "value": 281.0,
-   "time": 0.004
+   "time": 0.003
   },
   {
    "solver": "eiyaopt, 8 threads",
@@ -193,7 +193,7 @@
    "best": 0.0,
    "outcome": "proven",
    "value": -4.998584118452373e-09,
-   "time": 0.021
+   "time": 0.025
   },
   {
    "solver": "eiyaopt, 8 threads",
@@ -201,7 +201,7 @@
    "best": -877.6457399,
    "outcome": "proven",
    "value": -877.6457401166901,
-   "time": 0.071
+   "time": 0.073
   },
   {
    "solver": "eiyaopt, 8 threads",
@@ -209,15 +209,15 @@
    "best": 6.274634337,
    "outcome": "proven",
    "value": 6.274634331539328,
-   "time": 0.041
+   "time": 0.057
   },
   {
    "solver": "eiyaopt, 8 threads",
    "name": "ex6_1_1",
    "best": -0.0201983117,
    "outcome": "best",
-   "value": -0.02019833490134636,
-   "time": 10.281
+   "value": -0.020198339510436432,
+   "time": 10.223
   },
   {
    "solver": "eiyaopt, 8 threads",
@@ -240,16 +240,16 @@
    "name": "spectra2",
    "best": 13.97830588,
    "outcome": "proven",
-   "value": 13.97830632661489,
-   "time": 0.072
+   "value": 13.978306259882757,
+   "time": 0.09
   },
   {
    "solver": "eiyaopt, 8 threads",
    "name": "kall_diffcircles_5a",
    "best": 5.116178901,
    "outcome": "proven",
-   "value": 5.116180534026186,
-   "time": 0.027
+   "value": 5.116178896369094,
+   "time": 0.028
   },
   {
    "solver": "eiyaopt, 8 threads",
@@ -257,7 +257,7 @@
    "best": 0.9999999995,
    "outcome": "proven",
    "value": 1,
-   "time": 0.01
+   "time": 0.009
   },
   {
    "solver": "eiyaopt, 8 threads",
@@ -281,7 +281,7 @@
    "best": 8.3,
    "outcome": "proven",
    "value": 8.3,
-   "time": 1.27
+   "time": 1.353
   },
   {
    "solver": "eiyaopt, 8 threads",
@@ -289,14 +289,14 @@
    "best": 39.16214186,
    "outcome": "proven",
    "value": 39.162142,
-   "time": 0.116
+   "time": 0.128
   },
   {
    "solver": "eiyaopt, 8 threads",
    "name": "ex2_1_10",
    "best": 49318.01796,
    "outcome": "proven",
-   "value": 49318.01795343866,
+   "value": 49318.01795343863,
    "time": 0.005
   },
   {
@@ -313,7 +313,7 @@
    "best": 173983.33,
    "outcome": "proven",
    "value": 173983.03498476653,
-   "time": 0.004
+   "time": 0.005
   },
   {
    "solver": "eiyaopt, 8 threads",
@@ -329,7 +329,7 @@
    "best": -2.672407762e-06,
    "outcome": "proven",
    "value": -2.6700050909014145e-06,
-   "time": 0.013
+   "time": 0.012
   },
   {
    "solver": "eiyaopt, 8 threads",
@@ -337,7 +337,7 @@
    "best": 0.398797498,
    "outcome": "proven",
    "value": 0.3987975,
-   "time": 0.061
+   "time": 0.056
   },
   {
    "solver": "eiyaopt, 8 threads",
@@ -352,8 +352,8 @@
    "name": "kall_diffcircles_6",
    "best": 7.787894596,
    "outcome": "proven",
-   "value": 7.787894591403524,
-   "time": 0.046
+   "value": 7.787894591403527,
+   "time": 0.049
   },
   {
    "solver": "eiyaopt, 8 threads",
@@ -361,15 +361,15 @@
    "best": -416.0,
    "outcome": "proven",
    "value": -416,
-   "time": 2.305
+   "time": 2.097
   },
   {
    "solver": "eiyaopt, 8 threads",
    "name": "inscribedsquare01",
    "best": 0.990074741,
    "outcome": "proven",
-   "value": 0.9900747503756082,
-   "time": 0.051
+   "value": 0.9900747524179396,
+   "time": 0.047
   },
   {
    "solver": "eiyaopt, 8 threads",
@@ -393,7 +393,7 @@
    "best": 0.7071067812,
    "outcome": "best",
    "value": 0.7071067761879618,
-   "time": 10.03
+   "time": 10.024
   },
   {
    "solver": "eiyaopt, 8 threads",
@@ -401,7 +401,7 @@
    "best": -0.03406618412,
    "outcome": "proven",
    "value": -0.034066183392380905,
-   "time": 0.079
+   "time": 0.062
   },
   {
    "solver": "eiyaopt, 8 threads",
@@ -409,7 +409,7 @@
    "best": 12.0,
    "outcome": "proven",
    "value": 12.00000000000262,
-   "time": 0.035
+   "time": 0.023
   },
   {
    "solver": "eiyaopt, 8 threads",
@@ -417,7 +417,7 @@
    "best": 0.02931083072,
    "outcome": "best",
    "value": 0.02931121977516652,
-   "time": 10.022
+   "time": 10.018
   },
   {
    "solver": "eiyaopt, 8 threads",
@@ -425,7 +425,7 @@
    "best": 0.1996018366,
    "outcome": "proven",
    "value": 0.19960183660215255,
-   "time": 0.101
+   "time": 0.097
   },
   {
    "solver": "eiyaopt, 8 threads",
@@ -433,23 +433,23 @@
    "best": 1.473777778,
    "outcome": "proven",
    "value": 1.4737777777777812,
-   "time": 0.01
+   "time": 0.013
   },
   {
    "solver": "eiyaopt, 8 threads",
    "name": "cvxnonsep_pcon30",
    "best": -35.9868423,
    "outcome": "proven",
-   "value": -35.986826974,
-   "time": 0.083
+   "value": -35.98683180613384,
+   "time": 0.073
   },
   {
    "solver": "eiyaopt, 8 threads",
    "name": "wallfix",
    "best": 1.000004658,
    "outcome": "best",
-   "value": 1.000004654941689,
-   "time": 10.548
+   "value": 1.0000046552434603,
+   "time": 10.554
   },
   {
    "solver": "eiyaopt, 8 threads",
@@ -457,7 +457,7 @@
    "best": 5.3,
    "outcome": "proven",
    "value": 5.3,
-   "time": 0.02
+   "time": 0.016
   },
   {
    "solver": "eiyaopt, 8 threads",
@@ -471,9 +471,9 @@
    "solver": "eiyaopt, 8 threads",
    "name": "sporttournament14",
    "best": 96.0,
-   "outcome": "found",
-   "value": 94.5,
-   "time": 10.046
+   "outcome": "best",
+   "value": 96,
+   "time": 10.053
   },
   {
    "solver": "eiyaopt, 8 threads",
@@ -481,7 +481,7 @@
    "best": 0.398797498,
    "outcome": "proven",
    "value": 0.3987975,
-   "time": 0.067
+   "time": 0.056
   },
   {
    "solver": "eiyaopt, 8 threads",
@@ -489,7 +489,7 @@
    "best": -384.0,
    "outcome": "best",
    "value": -383.99999999999943,
-   "time": 10.013
+   "time": 10.004
   },
   {
    "solver": "eiyaopt, 8 threads",
@@ -497,7 +497,7 @@
    "best": -0.0,
    "outcome": "found",
    "value": 1.062185288638048,
-   "time": 10.003
+   "time": 10.027
   },
   {
    "solver": "eiyaopt, 8 threads",
@@ -505,7 +505,7 @@
    "best": 8.6,
    "outcome": "proven",
    "value": 8.6,
-   "time": 0.075
+   "time": 0.077
   },
   {
    "solver": "eiyaopt, 8 threads",
@@ -521,38 +521,38 @@
    "best": -20.0,
    "outcome": "proven",
    "value": -20,
-   "time": 0.403
+   "time": 0.401
   },
   {
    "solver": "eiyaopt, 8 threads",
    "name": "cvxnonsep_nsig20r",
    "best": 80.94929546,
    "outcome": "proven",
-   "value": 80.94931109320578,
-   "time": 0.068
+   "value": 80.94931109320576,
+   "time": 0.08
   },
   {
    "solver": "eiyaopt, 8 threads",
    "name": "cvxnonsep_nsig40",
    "best": 133.9613305,
    "outcome": "found",
-   "value": 134.62341708429054,
-   "time": 10.026
+   "value": 134.381426196,
+   "time": 10.028
   },
   {
    "solver": "eiyaopt, 8 threads",
    "name": "smallinvDAXr1b050-055",
    "best": 9.797143454,
-   "outcome": "best",
+   "outcome": "proven",
    "value": 9.7971435,
-   "time": 0.119
+   "time": 0.095
   },
   {
    "solver": "eiyaopt, 8 threads",
    "name": "trigx",
    "best": 0.09563138741,
    "outcome": "proven",
-   "value": 0.09563138669627763,
+   "value": 0.09563138669230836,
    "time": 0.004
   },
   {
@@ -561,15 +561,15 @@
    "best": -5.508013271,
    "outcome": "proven",
    "value": -5.50801327334882,
-   "time": 0.002
+   "time": 0.003
   },
   {
    "solver": "eiyaopt, 8 threads",
    "name": "wastewater05m1",
    "best": 229.7008394,
    "outcome": "found",
-   "value": 730.2443980365209,
-   "time": 10.028
+   "value": 424.07651869444925,
+   "time": 10.023
   },
   {
    "solver": "eiyaopt, 8 threads",
@@ -585,7 +585,7 @@
    "best": 1227.226075,
    "outcome": "best",
    "value": 1227.2260139033197,
-   "time": 10.531
+   "time": 10.249
   },
   {
    "solver": "eiyaopt, 8 threads",
@@ -601,7 +601,7 @@
    "best": -213.0,
    "outcome": "proven",
    "value": -213.0,
-   "time": 0.025
+   "time": 0.024
   },
   {
    "solver": "eiyaopt, 8 threads",
@@ -609,15 +609,15 @@
    "best": 0.0,
    "outcome": "proven",
    "value": 0.0,
-   "time": 0.004
+   "time": 0.003
   },
   {
    "solver": "eiyaopt, 8 threads",
    "name": "cvxnonsep_normcon40",
    "best": -32.62966972,
    "outcome": "proven",
-   "value": -32.629666979,
-   "time": 0.282
+   "value": -32.62966973303658,
+   "time": 0.498
   },
   {
    "solver": "eiyaopt, 8 threads",
@@ -625,23 +625,23 @@
    "best": -3730.410134,
    "outcome": "proven",
    "value": -3730.4101349392577,
-   "time": 0.032
+   "time": 0.037
   },
   {
    "solver": "eiyaopt, 8 threads",
    "name": "ann_fermentation_exp",
    "best": -99.93663292,
    "outcome": "proven",
-   "value": -99.9366331313847,
-   "time": 0.141
+   "value": -99.93663306337467,
+   "time": 0.138
   },
   {
    "solver": "eiyaopt, 8 threads",
    "name": "clay0203m",
    "best": 41573.26252,
    "outcome": "proven",
-   "value": 41573.26251769613,
-   "time": 0.076
+   "value": 41573.26251770646,
+   "time": 0.079
   },
   {
    "solver": "eiyaopt, 1 thread",
@@ -649,7 +649,7 @@
    "best": 1.536415162,
    "outcome": "proven",
    "value": 1.5364151563711872,
-   "time": 1.65
+   "time": 1.449
   },
   {
    "solver": "eiyaopt, 1 thread",
@@ -657,7 +657,7 @@
    "best": -936.0,
    "outcome": "found",
    "value": -932,
-   "time": 10.01
+   "time": 10.013
   },
   {
    "solver": "eiyaopt, 1 thread",
@@ -665,7 +665,7 @@
    "best": -354.7506124,
    "outcome": "proven",
    "value": -354.75061125018135,
-   "time": 0.222
+   "time": 0.145
   },
   {
    "solver": "eiyaopt, 1 thread",
@@ -680,8 +680,8 @@
    "name": "pooling_foulds2stp",
    "best": -1100.0,
    "outcome": "proven",
-   "value": -1100.0000000552507,
-   "time": 0.148
+   "value": -1100.0000000552527,
+   "time": 0.099
   },
   {
    "solver": "eiyaopt, 1 thread",
@@ -689,7 +689,7 @@
    "best": 7.667180069,
    "outcome": "proven",
    "value": 7.667180064341689,
-   "time": 0.002
+   "time": 0.004
   },
   {
    "solver": "eiyaopt, 1 thread",
@@ -697,7 +697,7 @@
    "best": -35.76067064,
    "outcome": "proven",
    "value": -35.76067063855296,
-   "time": 0.175
+   "time": 0.08
   },
   {
    "solver": "eiyaopt, 1 thread",
@@ -705,7 +705,7 @@
    "best": 285506.5082,
    "outcome": "proven",
    "value": 285506.51047660265,
-   "time": 0.385
+   "time": 0.275
   },
   {
    "solver": "eiyaopt, 1 thread",
@@ -713,7 +713,7 @@
    "best": 281408.6353,
    "outcome": "found",
    "value": 284008.03779195086,
-   "time": 10.039
+   "time": 10.031
   },
   {
    "solver": "eiyaopt, 1 thread",
@@ -721,7 +721,7 @@
    "best": 0.398797498,
    "outcome": "proven",
    "value": 0.3987975,
-   "time": 0.157
+   "time": 0.16
   },
   {
    "solver": "eiyaopt, 1 thread",
@@ -729,7 +729,7 @@
    "best": 8.07365758,
    "outcome": "proven",
    "value": 8.073657594350875,
-   "time": 0.172
+   "time": 0.168
   },
   {
    "solver": "eiyaopt, 1 thread",
@@ -737,7 +737,7 @@
    "best": 0.8901935907,
    "outcome": "proven",
    "value": 0.8901935843261088,
-   "time": 0.005
+   "time": 0.004
   },
   {
    "solver": "eiyaopt, 1 thread",
@@ -745,7 +745,7 @@
    "best": 1.089863971,
    "outcome": "proven",
    "value": 1.0898639510884083,
-   "time": 0.014
+   "time": 0.012
   },
   {
    "solver": "eiyaopt, 1 thread",
@@ -753,7 +753,7 @@
    "best": 17.0,
    "outcome": "proven",
    "value": 17,
-   "time": 0.009
+   "time": 0.008
   },
   {
    "solver": "eiyaopt, 1 thread",
@@ -761,7 +761,7 @@
    "best": -230.117284,
    "outcome": "proven",
    "value": -230.1172839506211,
-   "time": 0.003
+   "time": 0.004
   },
   {
    "solver": "eiyaopt, 1 thread",
@@ -769,7 +769,7 @@
    "best": 1.0,
    "outcome": "proven",
    "value": 1,
-   "time": 0.002
+   "time": 0.014
   },
   {
    "solver": "eiyaopt, 1 thread",
@@ -777,7 +777,7 @@
    "best": -46.59916883,
    "outcome": "proven",
    "value": -46.599168063403724,
-   "time": 0.966
+   "time": 0.896
   },
   {
    "solver": "eiyaopt, 1 thread",
@@ -785,7 +785,7 @@
    "best": -132.661629,
    "outcome": "proven",
    "value": -132.66162883042634,
-   "time": 0.17
+   "time": 0.142
   },
   {
    "solver": "eiyaopt, 1 thread",
@@ -793,7 +793,7 @@
    "best": 0.398797498,
    "outcome": "proven",
    "value": 0.3987975,
-   "time": 0.133
+   "time": 0.144
   },
   {
    "solver": "eiyaopt, 1 thread",
@@ -801,7 +801,7 @@
    "best": 1.966314471,
    "outcome": "proven",
    "value": 1.966314461361415,
-   "time": 2.409
+   "time": 2.147
   },
   {
    "solver": "eiyaopt, 1 thread",
@@ -809,7 +809,7 @@
    "best": -1.0,
    "outcome": "proven",
    "value": -1.0,
-   "time": 0.019
+   "time": 0.016
   },
   {
    "solver": "eiyaopt, 1 thread",
@@ -817,7 +817,7 @@
    "best": 281.0,
    "outcome": "proven",
    "value": 281.0,
-   "time": 0.014
+   "time": 0.001
   },
   {
    "solver": "eiyaopt, 1 thread",
@@ -833,7 +833,7 @@
    "best": 0.0,
    "outcome": "proven",
    "value": -4.998584118452373e-09,
-   "time": 0.056
+   "time": 0.057
   },
   {
    "solver": "eiyaopt, 1 thread",
@@ -841,7 +841,7 @@
    "best": -877.6457399,
    "outcome": "proven",
    "value": -877.6457401166901,
-   "time": 0.407
+   "time": 0.424
   },
   {
    "solver": "eiyaopt, 1 thread",
@@ -849,15 +849,15 @@
    "best": 6.274634337,
    "outcome": "proven",
    "value": 6.274634331539328,
-   "time": 0.355
+   "time": 0.303
   },
   {
    "solver": "eiyaopt, 1 thread",
    "name": "ex6_1_1",
    "best": -0.0201983117,
    "outcome": "best",
-   "value": -0.020198333304026983,
-   "time": 10.068
+   "value": -0.020198331079602595,
+   "time": 10.048
   },
   {
    "solver": "eiyaopt, 1 thread",
@@ -865,7 +865,7 @@
    "best": 0.0,
    "outcome": "proven",
    "value": -4.998582880944014e-09,
-   "time": 0.017
+   "time": 0.022
   },
   {
    "solver": "eiyaopt, 1 thread",
@@ -881,7 +881,7 @@
    "best": 13.97830588,
    "outcome": "proven",
    "value": 13.978307125676617,
-   "time": 0.44
+   "time": 0.362
   },
   {
    "solver": "eiyaopt, 1 thread",
@@ -889,7 +889,7 @@
    "best": 5.116178901,
    "outcome": "proven",
    "value": 5.1161789953178305,
-   "time": 0.146
+   "time": 0.122
   },
   {
    "solver": "eiyaopt, 1 thread",
@@ -897,7 +897,7 @@
    "best": 0.9999999995,
    "outcome": "proven",
    "value": 1,
-   "time": 0.028
+   "time": 0.019
   },
   {
    "solver": "eiyaopt, 1 thread",
@@ -905,7 +905,7 @@
    "best": 4.579582402,
    "outcome": "proven",
    "value": 4.5795824086266155,
-   "time": 0.007
+   "time": 0.005
   },
   {
    "solver": "eiyaopt, 1 thread",
@@ -913,7 +913,7 @@
    "best": 7.344545418,
    "outcome": "proven",
    "value": 7.344545394763839,
-   "time": 0.016
+   "time": 0.011
   },
   {
    "solver": "eiyaopt, 1 thread",
@@ -921,7 +921,7 @@
    "best": 8.3,
    "outcome": "proven",
    "value": 8.3,
-   "time": 8.109
+   "time": 7.494
   },
   {
    "solver": "eiyaopt, 1 thread",
@@ -929,7 +929,7 @@
    "best": 39.16214186,
    "outcome": "proven",
    "value": 39.162142,
-   "time": 0.428
+   "time": 0.427
   },
   {
    "solver": "eiyaopt, 1 thread",
@@ -937,7 +937,7 @@
    "best": 49318.01796,
    "outcome": "proven",
    "value": 49318.01795343866,
-   "time": 0.014
+   "time": 0.02
   },
   {
    "solver": "eiyaopt, 1 thread",
@@ -945,7 +945,7 @@
    "best": -11.28125,
    "outcome": "proven",
    "value": -11.28125,
-   "time": 0.002
+   "time": 0.004
   },
   {
    "solver": "eiyaopt, 1 thread",
@@ -961,7 +961,7 @@
    "best": -1.476596624e-14,
    "outcome": "proven",
    "value": 0,
-   "time": 0.009
+   "time": 0.016
   },
   {
    "solver": "eiyaopt, 1 thread",
@@ -969,7 +969,7 @@
    "best": -2.672407762e-06,
    "outcome": "proven",
    "value": -2.6700050909014145e-06,
-   "time": 0.057
+   "time": 0.04
   },
   {
    "solver": "eiyaopt, 1 thread",
@@ -977,7 +977,7 @@
    "best": 0.398797498,
    "outcome": "proven",
    "value": 0.3987975,
-   "time": 0.158
+   "time": 0.13
   },
   {
    "solver": "eiyaopt, 1 thread",
@@ -985,7 +985,7 @@
    "best": -2.487468639,
    "outcome": "proven",
    "value": -2.4874686893599582,
-   "time": 0.098
+   "time": 0.099
   },
   {
    "solver": "eiyaopt, 1 thread",
@@ -993,7 +993,7 @@
    "best": 7.787894596,
    "outcome": "proven",
    "value": 7.787896013156683,
-   "time": 0.118
+   "time": 0.098
   },
   {
    "solver": "eiyaopt, 1 thread",
@@ -1001,7 +1001,7 @@
    "best": -416.0,
    "outcome": "proven",
    "value": -416,
-   "time": 6.222
+   "time": 5.791
   },
   {
    "solver": "eiyaopt, 1 thread",
@@ -1009,7 +1009,7 @@
    "best": 0.990074741,
    "outcome": "proven",
    "value": 0.9900747503756082,
-   "time": 0.248
+   "time": 0.257
   },
   {
    "solver": "eiyaopt, 1 thread",
@@ -1017,7 +1017,7 @@
    "best": -310.0,
    "outcome": "proven",
    "value": -310,
-   "time": 0.009
+   "time": 0.006
   },
   {
    "solver": "eiyaopt, 1 thread",
@@ -1025,7 +1025,7 @@
    "best": -86768.55,
    "outcome": "proven",
    "value": -86768.55,
-   "time": 0.013
+   "time": 0.019
   },
   {
    "solver": "eiyaopt, 1 thread",
@@ -1033,7 +1033,7 @@
    "best": 0.7071067812,
    "outcome": "best",
    "value": 0.7071067761879618,
-   "time": 10.027
+   "time": 10.036
   },
   {
    "solver": "eiyaopt, 1 thread",
@@ -1041,7 +1041,7 @@
    "best": -0.03406618412,
    "outcome": "proven",
    "value": -0.034066183392380905,
-   "time": 0.457
+   "time": 0.454
   },
   {
    "solver": "eiyaopt, 1 thread",
@@ -1049,7 +1049,7 @@
    "best": 12.0,
    "outcome": "proven",
    "value": 12,
-   "time": 0.023
+   "time": 0.03
   },
   {
    "solver": "eiyaopt, 1 thread",
@@ -1065,7 +1065,7 @@
    "best": 0.1996018366,
    "outcome": "proven",
    "value": 0.19960183660215255,
-   "time": 0.505
+   "time": 0.464
   },
   {
    "solver": "eiyaopt, 1 thread",
@@ -1073,7 +1073,7 @@
    "best": 1.473777778,
    "outcome": "proven",
    "value": 1.4737777777777812,
-   "time": 0.037
+   "time": 0.026
   },
   {
    "solver": "eiyaopt, 1 thread",
@@ -1081,7 +1081,7 @@
    "best": -35.9868423,
    "outcome": "proven",
    "value": -35.98683180604488,
-   "time": 0.245
+   "time": 0.22
   },
   {
    "solver": "eiyaopt, 1 thread",
@@ -1089,7 +1089,7 @@
    "best": 1.000004658,
    "outcome": "best",
    "value": 1.0000046552434603,
-   "time": 10.144
+   "time": 10.16
   },
   {
    "solver": "eiyaopt, 1 thread",
@@ -1097,7 +1097,7 @@
    "best": 5.3,
    "outcome": "proven",
    "value": 5.3,
-   "time": 0.076
+   "time": 0.072
   },
   {
    "solver": "eiyaopt, 1 thread",
@@ -1113,7 +1113,7 @@
    "best": 96.0,
    "outcome": "found",
    "value": 93,
-   "time": 10.019
+   "time": 10.034
   },
   {
    "solver": "eiyaopt, 1 thread",
@@ -1121,7 +1121,7 @@
    "best": 0.398797498,
    "outcome": "proven",
    "value": 0.3987975,
-   "time": 0.166
+   "time": 0.131
   },
   {
    "solver": "eiyaopt, 1 thread",
@@ -1129,7 +1129,7 @@
    "best": -384.0,
    "outcome": "best",
    "value": -384,
-   "time": 10.015
+   "time": 10.013
   },
   {
    "solver": "eiyaopt, 1 thread",
@@ -1137,7 +1137,7 @@
    "best": -0.0,
    "outcome": "best",
    "value": -7.110446394707469e-09,
-   "time": 10.02
+   "time": 10.009
   },
   {
    "solver": "eiyaopt, 1 thread",
@@ -1145,7 +1145,7 @@
    "best": 8.6,
    "outcome": "proven",
    "value": 8.6,
-   "time": 0.48
+   "time": 0.374
   },
   {
    "solver": "eiyaopt, 1 thread",
@@ -1153,7 +1153,7 @@
    "best": 1.7703125,
    "outcome": "proven",
    "value": 1.7703125000000002,
-   "time": 0.003
+   "time": 0.002
   },
   {
    "solver": "eiyaopt, 1 thread",
@@ -1161,7 +1161,7 @@
    "best": -20.0,
    "outcome": "proven",
    "value": -20,
-   "time": 1.69
+   "time": 1.427
   },
   {
    "solver": "eiyaopt, 1 thread",
@@ -1169,7 +1169,7 @@
    "best": 80.94929546,
    "outcome": "proven",
    "value": 80.9492948709885,
-   "time": 0.344
+   "time": 0.305
   },
   {
    "solver": "eiyaopt, 1 thread",
@@ -1177,7 +1177,7 @@
    "best": 133.9613305,
    "outcome": "found",
    "value": 135.115307808,
-   "time": 10.024
+   "time": 10.027
   },
   {
    "solver": "eiyaopt, 1 thread",
@@ -1185,7 +1185,7 @@
    "best": 9.797143454,
    "outcome": "proven",
    "value": 9.7971435,
-   "time": 0.318
+   "time": 0.2
   },
   {
    "solver": "eiyaopt, 1 thread",
@@ -1208,8 +1208,8 @@
    "name": "wastewater05m1",
    "best": 229.7008394,
    "outcome": "found",
-   "value": 3950.559690581311,
-   "time": 10.019
+   "value": 566.3614704425153,
+   "time": 10.011
   },
   {
    "solver": "eiyaopt, 1 thread",
@@ -1217,7 +1217,7 @@
    "best": 1.375856317,
    "outcome": "proven",
    "value": 1.3758563023858723,
-   "time": 0.02
+   "time": 0.014
   },
   {
    "solver": "eiyaopt, 1 thread",
@@ -1225,7 +1225,7 @@
    "best": 1227.226075,
    "outcome": "best",
    "value": 1227.2260139033197,
-   "time": 10.224
+   "time": 10.2
   },
   {
    "solver": "eiyaopt, 1 thread",
@@ -1233,7 +1233,7 @@
    "best": 7197.727149,
    "outcome": "proven",
    "value": 7197.727148524305,
-   "time": 0.007
+   "time": 0.006
   },
   {
    "solver": "eiyaopt, 1 thread",
@@ -1241,7 +1241,7 @@
    "best": -213.0,
    "outcome": "proven",
    "value": -213.0,
-   "time": 0.002
+   "time": 0.014
   },
   {
    "solver": "eiyaopt, 1 thread",
@@ -1249,7 +1249,7 @@
    "best": 0.0,
    "outcome": "proven",
    "value": 0.0,
-   "time": 0.004
+   "time": 0.003
   },
   {
    "solver": "eiyaopt, 1 thread",
@@ -1257,7 +1257,7 @@
    "best": -32.62966972,
    "outcome": "proven",
    "value": -32.62966967531818,
-   "time": 1.999
+   "time": 1.789
   },
   {
    "solver": "eiyaopt, 1 thread",
@@ -1265,7 +1265,7 @@
    "best": -3730.410134,
    "outcome": "proven",
    "value": -3730.4101349392577,
-   "time": 0.195
+   "time": 0.119
   },
   {
    "solver": "eiyaopt, 1 thread",
@@ -1273,7 +1273,7 @@
    "best": -99.93663292,
    "outcome": "proven",
    "value": -99.93663315820093,
-   "time": 0.948
+   "time": 0.908
   },
   {
    "solver": "eiyaopt, 1 thread",

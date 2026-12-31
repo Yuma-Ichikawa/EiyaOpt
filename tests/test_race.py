@@ -117,7 +117,7 @@ def test_bound_propagation_never_cuts_solutions():
             if fits(x)
         ]
         new_lo, new_hi = list(lo), list(hi)
-        feasible = cpsat._tighten(rows, new_lo, new_hi, math.inf)
+        feasible = cpsat.tighten(rows, new_lo, new_hi, math.inf)
         if not feasible:
             assert not points
         for x in points:

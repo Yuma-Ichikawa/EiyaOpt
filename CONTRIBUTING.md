@@ -23,7 +23,7 @@ After changing `native/*.cpp`, install again. The kernels use only the stable AB
 - `optimal` needs a proof: matching bounds or an exhausted search. Otherwise return `feasible`.
 - A new special engine needs a recognizer that rejects near misses and a test against exhaustive
   search. Never select a method by names, file names or known optima.
-- CP-SAT may only receive models that translate to integers without rounding (`engines/solvers/cpsat.py`).
+- CP-SAT may only receive models that translate to integers without rounding (`engines/solvers/cpsat/`).
 - Tune on the `development` list of `benchmarks/instances.json`. The `holdout` list is for reports.
 - QUBO heuristics and quasi-quantum annealing live in QQA4CO. Use the `qqa` package from PyPI and
   improve it there. Do not copy its algorithms into this repository.
