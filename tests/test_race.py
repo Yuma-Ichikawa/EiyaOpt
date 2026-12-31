@@ -170,9 +170,7 @@ def test_products():
         m.add(a + b + c + z >= rng.randint(-1, 2))
         (m.maximize if rng.random() < 0.5 else m.minimize)(goal)
         assert m.solve().objective == brute(m.problem())
-    with pytest.raises(ValueError, match="finite bounds"):
-        parsed = parse("max: a * z\nbin a\nc: z <= 4")
-        solve(parsed)
+    assert solve(parse("max: a * z\nbin a\nc: z <= 4")).objective == 4  # no limit for z itself
 
 
 def test_convex_quadratic():
@@ -180,11 +178,14 @@ def test_convex_quadratic():
     assert r.objective == pytest.approx(-9 / 7, abs=1e-5)
     r = solve(parse("max: 4 x - x^2 - y^2 + 7\nc: x + y >= 3"))
     assert r.objective == pytest.approx(10.5, abs=1e-5) and r["x"] == pytest.approx(2.5, abs=1e-4)
-    for text in ("max: x^2\nx <= 1", "min: x*y\nx <= 1\ny <= 1"):
+    for text, best in (("max: x^2\nx <= 1", 1), ("min: x*y - x\nx <= 1\ny <= 1", -1)):
+        assert solve(parse(text)).objective == pytest.approx(best)
         with pytest.raises(ValueError, match="convex"):
-            solve(parse(text))
+            solve(parse(text), engine="highs")
+    mixed = parse("min: x^2 + n\nc: x + n >= 1\nint n")
+    assert solve(mixed).objective == pytest.approx(1)
     with pytest.raises(ValueError, match="integer variables"):
-        solve(parse("min: x^2 + n\nc: x + n >= 1\nint n"))
+        solve(mixed, engine="highs")
 
 
 def hard():

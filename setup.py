@@ -39,7 +39,7 @@ def extension(name, source, arguments):
     return Extension(
         f"eiyaopt.{name}",
         sources=[f"native/{source}"],
-        depends=sorted(glob("native/core/*.hpp")) if name == "_core" else [],
+        depends=sorted(glob("native/*.hpp") + glob("native/core/*.hpp")),
         language="c++",
         extra_compile_args=arguments,
         define_macros=macros,
@@ -54,6 +54,7 @@ setup(
         extension("_search", "search.cpp", search),
         extension("_graph", "graph.cpp", flags),
         extension("_core", "core.cpp", flags),
+        extension("_spatial", "spatial.cpp", flags),
     ],
     options={"bdist_wheel": {"py_limited_api": "cp311"}} if stable else {},
 )

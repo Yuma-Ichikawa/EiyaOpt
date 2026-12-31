@@ -2,7 +2,7 @@
 import { button, h, iconButton, segmented, toast } from "./dom.js";
 import { call } from "./api.js";
 import { format, parseNumber, t } from "./i18n.js";
-import { change, isSmall, state } from "./store.js";
+import { change, isCurved, isSmall, state } from "./store.js";
 
 const clone = m => structuredClone(m);
 const unique = (base, used) => {
@@ -16,9 +16,10 @@ const rekey = (terms, from, to) =>
 export function editor({ refresh, changed }) {
   const m = state.current;
   const small = isSmall(m);
-  const view = state.view === "table" && !small ? "large" : state.view;
-  const switcher = segmented(t("viewAs"), [["table", t("table")], ["text", t("formula")], ["json", t("json")]],
-    state.view, value => { state.view = value; state.source = null; state.sourceError = ""; refresh(); });
+  const curved = isCurved(m);
+  const view = state.view !== "table" ? state.view : curved ? "text" : small ? "table" : "large";
+  const switcher = segmented(t("viewAs"), [!curved && ["table", t("table")], ["text", t("formula")], ["json", t("json")]].filter(Boolean),
+    curved ? view : state.view, value => { state.view = value; state.source = null; state.sourceError = ""; refresh(); });
   const body = view === "table" ? table(m, { refresh, changed })
     : view === "large" ? h("p", { class: "secondary" }, t("largeModel", format(m.variables.length), format(m.constraints.length)))
       : source(view, { refresh, changed });

@@ -25,14 +25,15 @@ from .solver import recognize, solve
 
 
 def analyze(p: Problem) -> dict:
-    kinds = [v.kind for v in p.variables]
+    kinds = [v.kind for v in p.decisions]
     mip = any(k != "continuous" for k in kinds)
+    kind = "NLP" if p.definitions else "QP" if p.quadratic else "LP"
     return {
         "variables": len(kinds),
         "integers": sum(k != "continuous" for k in kinds),
         "constraints": len(p.constraints),
         "nonzeros": sum(len(r.terms) for r in p.constraints),
-        "class": ("MIQP" if mip else "QP") if p.quadratic else "MILP" if mip else "LP",
+        "class": ("MI" if mip else "") + kind,
         "structure": recognize(p),
     }
 

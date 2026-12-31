@@ -1,8 +1,7 @@
 // Python interface of the branch and cut solver in native/core. The search runs in its own
 // threads. Python starts it, asks for news from time to time, and can stop it.
 
-#define PY_SSIZE_T_CLEAN
-#include <Python.h>
+#include "python.hpp"
 
 #include <cstring>
 #include <memory>
@@ -12,24 +11,6 @@
 
 namespace {
 using eiya::Search;
-
-struct View {
-    Py_buffer buffer{};
-    bool held = false;
-    ~View() { if (held) PyBuffer_Release(&buffer); }
-    template <class T>
-    bool copy(PyObject* object, Py_ssize_t count, std::vector<T>& out) {
-        if (PyObject_GetBuffer(object, &buffer, PyBUF_CONTIG_RO) != 0) return false;
-        held = true;
-        if (buffer.len != count * static_cast<Py_ssize_t>(sizeof(T))) {
-            PyErr_SetString(PyExc_ValueError, "buffer has the wrong length");
-            return false;
-        }
-        const T* data = static_cast<const T*>(buffer.buf);
-        out.assign(data, data + count);
-        return true;
-    }
-};
 
 void destroy(PyObject* capsule) {
     auto* search = static_cast<Search*>(PyCapsule_GetPointer(capsule, "eiyaopt.search"));

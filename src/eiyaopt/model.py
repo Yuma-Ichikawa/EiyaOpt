@@ -3,150 +3,25 @@
 from __future__ import annotations
 
 from collections.abc import Iterable
-from dataclasses import dataclass
 from itertools import pairwise
 from math import inf, isfinite
-from numbers import Real
 
+from .expressions import Definitions, Expr, Relation, Var, _scalar, quicksum
 from .schema import Constraint, Kind, Problem, Product, Variable
 from .solver import solve
 
 
-def _scalar(value) -> float:
-    if isinstance(value, bool) or not isinstance(value, Real) or not isfinite(value):
-        raise TypeError("Expressions accept finite real numbers only")
-    return float(value)
-
-
-@dataclass(frozen=True)
-class Relation:
-    expr: Expr
-    op: str
-
-    def __bool__(self):
-        raise TypeError(
-            "Comparisons cannot be chained. Add the two limits as separate constraints"
-        )
-
-
-class Expr:
-    def __init__(self, owner, terms, constant=0.0, quad=None):
-        self.owner = owner
-        self.terms = terms
-        self.constant = constant
-        self.quad = quad or {}
-
-    def __bool__(self):
-        raise TypeError("An expression has no truth value")
-
-    def __add__(self, other):
-        return quicksum((self, other))
-
-    __radd__ = __add__
-
-    def __neg__(self):
-        return self * -1
-
-    def __pos__(self):
-        return self
-
-    def __sub__(self, other):
-        return self + (-other if isinstance(other, Expr) else -_scalar(other))
-
-    def __rsub__(self, other):
-        return -self + other
-
-    def __mul__(self, other):
-        if isinstance(other, Expr):
-            return _product(self, other)
-        c = _scalar(other)
-        return Expr(
-            self.owner,
-            {k: c * v for k, v in self.terms.items()},
-            self.constant * c,
-            {k: c * v for k, v in self.quad.items()},
-        )
-
-    __rmul__ = __mul__
-
-    def __pow__(self, power):
-        if power != 2:
-            raise TypeError("The only supported power is 2")
-        return _product(self, self)
-
-    def __truediv__(self, scalar):
-        return self * (1 / _scalar(scalar))
-
-    def __le__(self, other):
-        return Relation(self - other, "<=")
-
-    def __ge__(self, other):
-        return Relation(self - other, ">=")
-
-    def __eq__(self, other):
-        return Relation(self - other, "==")
-
-    def __ne__(self, other):
-        raise TypeError("!= is not a linear constraint")
-
-    __hash__ = None
-
-
-class Var(Expr):
-    def __init__(self, owner, name):
-        super().__init__(owner, {name: 1.0})
-        self.name = name
-
-
-def _product(a: Expr, b: Expr) -> Expr:
-    for value, other in ((a, b), (b, a)):
-        if not value.terms and not value.quad:
-            return other * value.constant
-    if a.quad or b.quad:
-        raise TypeError("Terms of degree three or more are not supported")
-    if a.owner is not None and b.owner is not None and a.owner is not b.owner:
-        raise ValueError("Variables of different models cannot be combined")
-    quad = {}
-    for i, c in a.terms.items():
-        for j, d in b.terms.items():
-            key = (i, j) if i <= j else (j, i)
-            quad[key] = quad.get(key, 0.0) + c * d
-    linear = quicksum([Expr(a.owner, a.terms) * b.constant, Expr(b.owner, b.terms) * a.constant])
-    return Expr(a.owner or b.owner, linear.terms, a.constant * b.constant, quad)
-
-
-def quicksum(terms: Iterable[Expr | Real]) -> Expr:
-    owner = None
-    coefficients, quad = {}, {}
-    constant = 0.0
-    for t in terms:
-        if not isinstance(t, Expr):
-            constant += _scalar(t)
-            continue
-        if owner is not None and t.owner is not None and owner is not t.owner:
-            raise ValueError("Variables of different models cannot be combined")
-        if t.owner is not None:
-            owner = t.owner
-        for k, c in t.terms.items():
-            coefficients[k] = coefficients.get(k, 0.0) + c
-        for k, c in t.quad.items():
-            quad[k] = quad.get(k, 0.0) + c
-        constant += t.constant
-    return Expr(
-        owner,
-        {k: c for k, c in coefficients.items() if c},
-        constant,
-        {k: c for k, c in quad.items() if c},
-    )
-
-
-class Model:
+class Model(Definitions):
     def __init__(self, name: str = "EiyaOpt"):
+        super().__init__()
         self.name = name
         self._vars: dict[str, Variable] = {}
         self._rows: dict[str, Constraint] = {}
         self._objective = None
         self._sense = None
+
+    def taken(self, name: str) -> bool:
+        return name in self._vars
 
     def var(
         self,
@@ -190,9 +65,7 @@ class Model:
     def add(self, rel: Relation, name: str | None = None):
         if not isinstance(rel, Relation):
             raise TypeError("Write a constraint like x + y <= 3")
-        expr = self._own(rel.expr)
-        if expr.quad:
-            raise ValueError("Products of variables are allowed in the objective only")
+        expr = self.lower(self._own(rel.expr))
         if name is None:
             name = self._fresh("c", self._rows)
         if name in self._rows:
@@ -205,11 +78,11 @@ class Model:
     def bounds(self, expr) -> tuple[float, float]:
         """Smallest interval implied by the variable bounds. Ends may be infinite."""
         expr = self._own(quicksum([expr]))
-        if expr.quad:
+        if not expr.is_linear:
             raise ValueError("The range of a product of variables is unknown")
         lo = hi = expr.constant
         for k, c in expr.terms.items():
-            v = self._vars[k]
+            v = self._vars.get(k) or Variable(name=k, lb=None)  # a function may be unbounded
             a = -inf if v.lb is None else v.lb
             b = inf if v.ub is None else v.ub
             lo += c * (a if c > 0 else b)
@@ -287,13 +160,15 @@ class Model:
     def problem(self) -> Problem:
         if self._objective is None:
             raise ValueError("Set an objective with maximize or minimize")
+        goal = self.finish(self._objective)
         return Problem(
             name=self.name,
             sense=self._sense,
-            variables=list(self._vars.values()),
-            objective=self._objective.terms,
-            offset=self._objective.constant,
-            quadratic=[Product(a=a, b=b, c=c) for (a, b), c in self._objective.quad.items()],
+            variables=[*self._vars.values(), *self.variables()],
+            definitions=list(self.made.values()),
+            objective=goal.terms,
+            offset=goal.constant,
+            quadratic=[Product(a=a, b=b, c=c) for (a, b), c in goal.quad.items()],
             constraints=list(self._rows.values()),
         )
 

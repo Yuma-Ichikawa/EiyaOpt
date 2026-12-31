@@ -70,8 +70,7 @@ def test_vars_and_powers():
     assert x[1, 0].name == "x[1,0]"
     m.maximize(sum(x.values()) - (x[0, 0] + x[0, 1]) ** 2)
     assert m.solve().objective == 2
-    with pytest.raises(TypeError):
-        x[0, 0] ** 3
+    assert m.maximize(3 * x[0, 0] ** 3 - x[0, 1]).solve().objective == 3
 
 
 def test_pulp_plugin():

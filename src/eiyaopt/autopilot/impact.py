@@ -13,7 +13,7 @@ import numpy as np
 
 from ..matrix import Matrix
 from ..schema import Problem
-from ..verify import verify
+from ..verify import evaluate, verify
 
 _MAX_NONZEROS = 200_000
 
@@ -106,7 +106,7 @@ class _Hand:
 
 def by_hand(p: Problem) -> dict[str, float] | None:
     """The plan of a person who decides one thing after the other. None if that leads nowhere."""
-    if p.quadratic or sum(len(r.terms) for r in p.constraints) > _MAX_NONZEROS:
+    if p.quadratic or p.definitions or sum(len(r.terms) for r in p.constraints) > _MAX_NONZEROS:
         return None
     hand = _Hand(p)
     hand.require()
@@ -118,24 +118,19 @@ def by_hand(p: Problem) -> dict[str, float] | None:
     return values if verify(p, values).valid else None
 
 
-def _score(p: Problem, values: dict[str, float]) -> float:
-    linear = math.fsum(c * values[k] for k, c in p.objective.items())
-    return p.offset + linear + math.fsum(q.c * values[q.a] * values[q.b] for q in p.quadratic)
-
-
 def compare(p: Problem, values: dict[str, float], today: dict[str, float] | None = None) -> dict:
     """The best plan next to today's plan, or next to one made by hand."""
-    best = _score(p, values)
+    best = float(evaluate(p, values))
     broken: list[str] = []
     if today:
-        before = {v.name: float(today.get(v.name, max(0.0, v.lb or 0.0))) for v in p.variables}
+        before = {v.name: float(today.get(v.name, max(0.0, v.lb or 0.0))) for v in p.decisions}
         kind = "today"
         broken = verify(p, before).violations[:5]
     else:
         before, kind = by_hand(p), "by_hand"
     if before is None:
         return {"kind": None, "best": best, "sense": p.sense}
-    old = _score(p, before)
+    old = float(evaluate(p, before))
     gain = best - old if p.sense == "max" else old - best
     usage = []
     for r in p.constraints:

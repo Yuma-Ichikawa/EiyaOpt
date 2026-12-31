@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 
 from . import text
+from .engines.rewrite import functions
 from .schema import Problem
 from .text import number
 
@@ -26,7 +27,18 @@ def _safe(names, prefix):
     return out
 
 
+def _plain(p: Problem) -> Problem:
+    """The model without functions, for formats that have none."""
+    q = functions.linearize(p) if p.definitions else p
+    if q is None:
+        raise ValueError(
+            "The LP and MPS formats cannot hold nonlinear functions. Choose text, JSON or Python"
+        )
+    return q
+
+
 def to_lp(p: Problem) -> str:
+    p = _plain(p)
     var = _safe([v.name for v in p.variables], "x")
     row = _safe([r.name for r in p.constraints], "c")
 
@@ -77,6 +89,7 @@ def to_lp(p: Problem) -> str:
 
 
 def to_mps(p: Problem) -> str:
+    p = _plain(p)
     if p.quadratic:
         raise ValueError(
             "The MPS format does not support quadratic objectives. Choose the LP format"
@@ -122,6 +135,9 @@ def to_mps(p: Problem) -> str:
     return "\n".join([*out, "ENDATA", ""])
 
 
+_PYTHON = {"abs": "absolute", "max": "maximum", "power": "sqrt"}
+
+
 def to_python(p: Problem) -> str:
     ident = {v.name: f"x[{v.name!r}]" for v in p.variables}
 
@@ -137,8 +153,22 @@ def to_python(p: Problem) -> str:
             out += ("" if abs(c) == 1 and body else size) + body
         return out or "0"
 
-    lines = ["from eiyaopt import Model", "", f"m = Model({p.name!r})", "x = {}"]
-    for v in p.variables:
+    def function(d):
+        inside, by = expr(d.terms, (), d.constant), expr(d.by, (), d.by_constant)
+        if d.function == "product":
+            return f"({inside}) * ({by})"
+        if d.function == "max":
+            return f"maximum({inside}, {by})"
+        if d.function == "power" and d.exponent != 0.5:
+            return f"({inside}) ** {number(d.exponent)}"
+        return f"{_PYTHON.get(d.function, d.function)}({inside})"
+
+    used = {_PYTHON.get(d.function, d.function) for d in p.definitions} - {"product"}
+    if not any(d.function == "power" and d.exponent == 0.5 for d in p.definitions):
+        used.discard("sqrt")
+    imports = ", ".join(["Model", *sorted(used)])
+    lines = [f"from eiyaopt import {imports}", "", f"m = Model({p.name!r})", "x = {}"]
+    for v in p.decisions:
         options = [repr(v.name)]
         if v.kind != "continuous":
             options.append(repr(v.kind))
@@ -147,6 +177,7 @@ def to_python(p: Problem) -> str:
         if v.ub is not None and (v.kind, v.ub) != ("binary", 1):
             options.append(f"ub={number(v.ub)}")
         lines.append(f"{ident[v.name]} = m.var({', '.join(options)})")
+    lines += [f"{ident[d.variable]} = {function(d)}" for d in p.definitions]
     lines.append("")
     for r in p.constraints:
         if any(r.terms.values()):

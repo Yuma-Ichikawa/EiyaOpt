@@ -31,7 +31,8 @@ def linearize(p: Problem):
             continue
         lo, hi = y.lb, y.ub
         if lo is None or hi is None:
-            raise ValueError(f"{y.name}: a product with a binary variable needs finite bounds")
+            rest.append(Product(a=a, b=b, c=c))
+            continue
         z = f"{x.name}·{y.name}"
         while z in taken:
             z += "·"
@@ -66,6 +67,7 @@ def linearize(p: Problem):
             objective={k: c for k, c in terms.items() if c},
             quadratic=rest,
             offset=p.offset,
+            definitions=p.definitions,
         ),
         True,
     )

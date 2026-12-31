@@ -38,8 +38,8 @@ def write(p: Problem, r: Result | None = None, lang: str = "en") -> bytes:
     from openpyxl.utils import get_column_letter
     from openpyxl.worksheet.datavalidation import DataValidation
 
-    if p.quadratic:
-        raise ValueError("Models with squares or products cannot be written to Excel")
+    if p.quadratic or p.definitions:
+        raise ValueError("Models with products or functions cannot be written to Excel")
     if len(p.variables) > 16_000 or len(p.variables) * len(p.constraints) > _MAX_CELLS:
         raise ValueError("This model is too large for Excel. Choose the LP format")
     w = _HEADS["ja" if lang == "ja" else "en"]

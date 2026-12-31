@@ -99,7 +99,6 @@ def test_recipe_uses_every_row(factory):
         ("x = integer('a')\nif x >= 1:\n    pass", "Line 2: A decision is not known yet"),
         ("x = number('a')\nlimit('b', 0 <= x <= 3)", "two limits"),
         ("x = number('a')\nlimit('b', x < 3)", "Use <= or >="),
-        ("x = number('a')\nmaximize(1 / x)", "not linear"),
         ("x = integer('a', max=2)\nlimit('b', 3 <= 2)", "can never hold"),
         ("def f():\n    pass", "FunctionDef is not available"),
         ("maximize(3)", "no decision"),

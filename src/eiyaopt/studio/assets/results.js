@@ -2,7 +2,7 @@ import { button, chip, h, icon, iconButton, segmented, sheet, toast } from "./do
 import { call } from "./api.js";
 import { hasRegion, progressChart, regionChart } from "./charts.js";
 import { format, said, t } from "./i18n.js";
-import { change, isSmall, persist, state } from "./store.js";
+import { change, isCurved, isSmall, persist, state } from "./store.js";
 import { countTo, gauge, seal } from "./brand.js";
 import * as stage from "./stage.js";
 
@@ -177,12 +177,12 @@ function answer(r, m) {
     h("div", { class: "scroller" }, h("table", null,
       h("thead", null, h("tr", null, h("th", { scope: "col" }, t("name")), h("th", { scope: "col", class: "number" }, t("value")),
         h("th", { scope: "col" }, h("span", { class: "visually-hidden" }, t("graph"))),
-        h("th", { scope: "col", class: "number" }, t("contribution")))),
+        !isCurved(m) && h("th", { scope: "col", class: "number" }, t("contribution")))),
       h("tbody", null, shown.slice(0, 300).map(([k, x]) => h("tr", null,
         h("th", { scope: "row" }, k),
         h("td", { class: "number strong" }, kinds.get(k) === "binary" && x === 1 ? h("span", { title: "1" }, "✓ 1") : format(x)),
         h("td", null, meter(Math.abs(x) / largest)),
-        h("td", { class: "number secondary" }, format((m.objective[k] || 0) * x)))))) ),
+        !isCurved(m) && h("td", { class: "number secondary" }, format((m.objective[k] || 0) * x)))))) ),
     shown.length > 300 && h("p", { class: "footnote secondary" }, t("andMore", shown.length - 300)),
     zeros > 0 && zeros < entries.length && h("label", { class: "row footnote" }, h("input", {
       type: "checkbox", checked: Boolean(state.showZero),

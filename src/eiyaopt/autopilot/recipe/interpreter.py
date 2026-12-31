@@ -12,7 +12,7 @@ import re
 from dataclasses import dataclass
 from time import perf_counter
 
-from ...model import Expr, Relation, Var
+from ...expressions import Expr, Relation, Var
 from ..material import Row
 from .kitchen import MAX_LENGTH, Kitchen, RecipeError, _Above, _Off
 from .lint import closed
@@ -367,12 +367,10 @@ class Cook:
                 )
             self.spend(len(a) + len(b))
             return self.check(_BINARY[op](a, b))
-        if op is ast.Pow and (isinstance(b, Expr) or abs(b) > 64):
+        if op is ast.Pow and (isinstance(b, Expr) or abs(b) > 16):
             raise RecipeError("This power is not available")
         if op in (ast.Mod, ast.FloorDiv) and isinstance(a, Expr):
             raise RecipeError("Decisions cannot be rounded")
-        if isinstance(b, Expr) and op is ast.Div:
-            raise RecipeError("Dividing by a decision is not linear")
         return self.check(_BINARY[op](a, b))
 
     @staticmethod
@@ -480,7 +478,7 @@ class Cook:
 
     def on_Attribute(self, node, scope):
         if isinstance(node.value, ast.Name) and node.value.id == "math":
-            if node.attr in {"ceil", "floor", "sqrt"}:
+            if node.attr in {"ceil", "floor", "sqrt", "exp", "log"}:
                 return self.kitchen.functions[node.attr]
             if node.attr in {"inf", "pi"}:
                 return self.kitchen.values[node.attr]

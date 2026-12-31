@@ -6,7 +6,9 @@ import math
 from dataclasses import dataclass
 from itertools import product
 
-from ...model import Expr, Model, Relation, Var, quicksum
+from ... import functions
+from ...expressions import Expr, Relation, Var, quicksum
+from ...model import Model
 from ..material import Table
 
 MAX_LENGTH = 2_000_000
@@ -56,7 +58,8 @@ class Kitchen:
             "range": self.count, "list": list, "set": set, "dict": dict, "tuple": tuple,
             "sorted": sorted, "reversed": lambda x: list(reversed(x)), "enumerate": enumerate,
             "zip": zip, "any": any, "all": all, "ceil": math.ceil, "floor": math.floor,
-            "sqrt": math.sqrt, "product": self.pairs, "next": self.first,
+            "sqrt": functions.sqrt, "exp": functions.exp, "log": functions.log,
+            "product": self.pairs, "next": self.first,
         }  # fmt: skip
 
     # Decisions
@@ -119,7 +122,7 @@ class Kitchen:
     def tie(self, y, amount):
         if isinstance(amount, _Above):
             amount = amount.amount
-        if amount.quad or any(c < 0 for c in amount.terms.values()):
+        if not amount.is_linear or any(c < 0 for c in amount.terms.values()):
             raise ValueError("used(...) needs a plain sum of amounts")
         self.links.append((self.line, y, amount, self._label(f"{y.name} if used")))
 
@@ -231,7 +234,7 @@ class Kitchen:
             raise ValueError(f"The limit {name!r} contains no decision and can never hold")
         if not isinstance(relation, Relation):
             raise TypeError(f"The limit {name!r} needs a comparison such as a <= b")
-        if not relation.expr.terms and not relation.expr.quad:
+        if relation.expr.is_number:
             x = relation.expr.constant
             held = {"<=": x <= 1e-9, ">=": x >= -1e-9, "==": abs(x) <= 1e-9}[relation.op]
             if held:  # both sides cancel out, so the rule says nothing
@@ -239,7 +242,7 @@ class Kitchen:
             return self.limit(name, held)
         label = self._label(name)
         self.model.add(relation, label)
-        low, high = self.model.bounds(relation.expr)
+        low, high = self.model.bounds(self.model.lower(relation.expr))
         room = 1e-9 * (1 + abs(relation.expr.constant))
         loose = {"<=": high <= room, ">=": low >= -room, "==": low == high}[relation.op]
         self.effect.setdefault(self.line, []).append((label, loose))
@@ -278,7 +281,7 @@ class Kitchen:
     def _aim(x, wanted, opposite):
         """The largest negative cost is the lowest cost. People expect to read the latter."""
         x = quicksum([x])
-        values = [*x.terms.values(), *x.quad.values()]
+        values = [*x.terms.values(), *x.quad.values(), *x.squares.values()]
         if values and x.constant <= 0 and all(c < 0 for c in values):
             opposite(-x)
         else:

@@ -76,7 +76,9 @@ Other rules, written as limits, with `x[...]` integer and `yes[...]` a choice:
    ask. If a usual reading is obvious, use it and list it under assumptions.
 3. Include every rule in the material, also those that seem obvious: supply, demand, each person
    in one place at a time, each task done once.
-4. Do not divide or multiply decisions with each other.
+4. Do not multiply or divide decisions with each other unless the material asks for it, such as a
+   price that depends on the amount sold. `x * y`, `x / y`, `x ** 2`, `sqrt`, `exp` and `log` of
+   decisions work, but a plain sum is solved much faster.
 5. "Costs a fixed amount if it is used" is `used(...)`. "If ... then" is `when(...)`.
 6. In a table with one column per place, loop over `columns(table)[1:]` and read `row[c]`.
 7. A rule about a kind, a day or a person concerns every row that matches. Loop over all of them

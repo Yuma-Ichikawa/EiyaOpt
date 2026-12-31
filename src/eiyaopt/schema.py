@@ -34,6 +34,7 @@ Engine = Literal[
     "eiya",
     "highs",
     "cpsat",
+    "spatial",
     "knapsack",
     "assignment",
     "interval",
@@ -92,6 +93,29 @@ class Product(Strict):
     c: Coefficient
 
 
+class Definition(Strict):
+    """A variable that equals a function: variable = function(terms + constant).
+
+    A product and a max have a second argument in `by`. A power needs an `exponent`.
+    """
+
+    variable: Name
+    function: Literal["product", "max", "power", "exp", "log", "sin", "cos", "tanh", "abs"]
+    terms: dict[Name, Coefficient]
+    constant: Number = 0.0
+    by: dict[Name, Coefficient] = Field(default_factory=dict)
+    by_constant: Number = 0.0
+    exponent: Annotated[float, Field(allow_inf_nan=False, ge=-64, le=64)] | None = None
+
+    @model_validator(mode="after")
+    def arguments(self) -> Self:
+        if (self.function == "power") != (self.exponent is not None):
+            raise ValueError(f"{self.variable}: only a power has an exponent, and it needs one")
+        if self.function not in ("product", "max") and (self.by or self.by_constant):
+            raise ValueError(f"{self.variable}: {self.function} has only one argument")
+        return self
+
+
 class Problem(Strict):
     name: Name = "EiyaOpt"
     sense: Literal["max", "min"]
@@ -100,6 +124,7 @@ class Problem(Strict):
     objective: dict[Name, Coefficient] = Field(default_factory=dict)
     quadratic: list[Product] = Field(default_factory=list)
     offset: Number = 0.0
+    definitions: list[Definition] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def check_symbols(self) -> Self:
@@ -121,7 +146,29 @@ class Problem(Strict):
             for k in (q.a, q.b):
                 if k not in variables:
                     raise ValueError(f"A quadratic term uses the undefined variable {k}")
+        self._check_definitions(variables)
         return self
+
+    @property
+    def decisions(self) -> list[Variable]:
+        """The variables that a person decides, without those that stand for functions."""
+        defined = {d.variable for d in self.definitions}
+        return [v for v in self.variables if v.name not in defined]
+
+    def _check_definitions(self, variables: set[str]):
+        kinds = {v.name: v.kind for v in self.variables}
+        later = {d.variable for d in self.definitions}
+        if len(later) != len(self.definitions):
+            raise ValueError("A variable has two definitions")
+        for d in self.definitions:
+            if kinds.get(d.variable) != "continuous":
+                raise ValueError(f"The definition of {d.variable} needs a continuous variable")
+            for k in (*d.terms, *d.by):
+                if k not in variables:
+                    raise ValueError(f"The definition of {d.variable} uses the undefined {k}")
+                if k in later:
+                    raise ValueError(f"{d.variable} is defined before {k}, which it needs")
+            later.discard(d.variable)
 
 
 class Options(Strict):

@@ -94,6 +94,10 @@ def configure(s, p: Problem, o: Options, lp, **extra):
         )
 
 
+class Unsupported(ValueError):
+    """HiGHS cannot solve this quadratic model. The search over boxes can."""
+
+
 def pass_hessian(s, p: Problem):
     """Attach a convex quadratic objective. Reject anything that is not provably convex."""
     import highspy as h
@@ -107,14 +111,14 @@ def pass_hessian(s, p: Problem):
         entries[i, j] = entries.get((i, j), 0.0) + q.c * (2 if i == j else 1)
     used = sorted({i for key in entries for i in key})
     if len(used) > 2000:
-        raise ValueError("Quadratic terms may contain at most 2,000 continuous variables")
+        raise Unsupported("Quadratic terms may contain at most 2,000 continuous variables")
     at = {i: n for n, i in enumerate(used)}
     dense = np.zeros((len(used), len(used)))
     for (i, j), c in entries.items():
         dense[at[i], at[j]] = dense[at[j], at[i]] = c
     spectrum = np.linalg.eigvalsh(dense)
     if spectrum[0] < -1e-9 * max(1.0, abs(spectrum[-1])):
-        raise ValueError(
+        raise Unsupported(
             "The quadratic objective is not convex. Minimize a convex function or maximize a concave one"
         )
     hessian = h.HighsHessian()
@@ -262,7 +266,7 @@ def run(
     configure(s, p, o, lp, threads=max(1, o.threads))
     if p.quadratic:
         if mip:
-            raise ValueError(
+            raise Unsupported(
                 "Products of continuous variables are not supported in models with integer variables"
             )
         pass_hessian(s, p)

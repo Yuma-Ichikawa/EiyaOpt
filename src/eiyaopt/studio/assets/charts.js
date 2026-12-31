@@ -125,7 +125,7 @@ function numbers(head, rows) {
       h("tbody", null, rows.map(row => h("tr", null, row.map(x => h("td", { class: "number" }, x))))))));
 }
 
-export const hasRegion = m => m.variables.length === 2 && !m.quadratic?.length
+export const hasRegion = m => m.variables.length === 2 && !m.quadratic?.length && !m.definitions?.length
   && m.variables.every(v => v.kind === "continuous") && m.constraints.length <= 12;
 
 export function regionChart(m, result) {

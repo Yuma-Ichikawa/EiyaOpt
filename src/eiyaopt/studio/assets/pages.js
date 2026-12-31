@@ -2,7 +2,7 @@ import { button, h, icon, iconButton, segmented, sheet, toast } from "./dom.js";
 import { call, copy, isDesktop } from "./api.js";
 import { lineChart } from "./charts.js";
 import { format, parseNumber, t } from "./i18n.js";
-import { persist, state } from "./store.js";
+import { decisionsOf, persist, state } from "./store.js";
 import { statusChip } from "./results.js";
 import { leap, seal } from "./brand.js";
 import { chooseAI, composer, examples, repeats } from "./autopilot.js";
@@ -171,7 +171,7 @@ function sweep() {
   if (!m || !m.constraints.length) return h("p", { class: "secondary" }, t("noSweep"));
   const targets = [
     ...m.constraints.slice(0, 200).map(c => ({ kind: "rhs", name: c.name, value: c.rhs, label: t("limitOf", c.name) })),
-    ...m.variables.slice(0, 200).filter(v => m.objective[v.name]).map(v => ({ kind: "objective", name: v.name, value: m.objective[v.name], label: t("effectOf", v.name) })),
+    ...decisionsOf(m).slice(0, 200).filter(v => m.objective[v.name]).map(v => ({ kind: "objective", name: v.name, value: m.objective[v.name], label: t("effectOf", v.name) })),
   ];
   const from = h("input", { inputmode: "decimal", class: "number", id: "sweep-from" });
   const to = h("input", { inputmode: "decimal", class: "number", id: "sweep-to" });

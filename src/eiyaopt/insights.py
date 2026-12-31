@@ -6,9 +6,10 @@ from __future__ import annotations
 import math
 from typing import Any
 
+from .definitions import complete
 from .schema import Constraint, Problem, Result, Variable
 from .solver import solve
-from .verify import dot
+from .verify import dot, evaluate
 
 
 def number(x) -> str:
@@ -22,6 +23,7 @@ def number(x) -> str:
 def rows(p: Problem, values) -> list[dict[str, Any]]:
     """Left-hand side, limit and remaining room of every constraint."""
     out = []
+    values = complete(p, values)
     for r in p.constraints:
         lhs = dot(r.terms, values)
         gap = r.rhs - lhs if r.op == "<=" else lhs - r.rhs if r.op == ">=" else abs(lhs - r.rhs)
@@ -100,8 +102,9 @@ def explain(p: Problem, r: Result, lang: str = "en") -> dict[str, Any]:
         sign = 1 if p.sense == "max" else -1
         loose = [
             v.name
-            for v in p.variables
-            if (sign * p.objective.get(v.name, 0) > 0 and v.ub is None)
+            for v in p.decisions
+            if (p.definitions and (v.lb is None or v.ub is None))
+            or (sign * p.objective.get(v.name, 0) > 0 and v.ub is None)
             or (sign * p.objective.get(v.name, 0) < 0 and v.lb is None)
         ][:4]
         if loose:
@@ -203,6 +206,7 @@ def relax(p: Problem, *, time_limit: float = 10, threads: int = 0) -> dict[str, 
         variables=variables,
         constraints=constraints,
         objective=objective,
+        definitions=p.definitions,
     )
     r = solve(elastic, time_limit=time_limit, threads=threads)
     if not r.values:
@@ -286,7 +290,7 @@ def alternatives(
         ]
         out.append(
             {
-                "objective": dot(p.objective, values, p.offset),
+                "objective": evaluate(p, values),
                 "values": values,
                 "changes": sorted(changes, key=lambda c: -abs(c["to"] - c["from"])),
             }

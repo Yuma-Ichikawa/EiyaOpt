@@ -6,7 +6,7 @@ import { compare, connect, home, settings, withAI } from "./pages.js";
 import { results } from "./results.js";
 import * as stage from "./stage.js";
 import { ACCEPT, attach, planPage } from "./autopilot.js";
-import { blank, canRedo, canUndo, change, initialLanguage, isSmall, persist, state, travel } from "./store.js";
+import { blank, canRedo, canUndo, change, initialLanguage, isCurved, isSmall, persist, state, travel } from "./store.js";
 
 const app = document.getElementById("app");
 const NAV = ["home", "plan", "model", "compare", "settings"];
@@ -234,7 +234,7 @@ async function copyLink() {
   return toast(t("copied"));
 }
 const exportItems = () => [
-  !state.current.quadratic?.length && [t("exportExcel"), () => exportDocument("xlsx"), "model"],
+  !state.current.quadratic?.length && !isCurved(state.current) && [t("exportExcel"), () => exportDocument("xlsx"), "model"],
   ...(state.result && !state.stale && Object.keys(state.result.values).length ? [
     [t("exportReport"), () => exportDocument("html"), "chart"], [t("copyTable"), copyTable, "copy"]] : []),
   [t("exportText"), () => exportAs("text", "eiya"), "model"],

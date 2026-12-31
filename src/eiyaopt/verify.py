@@ -6,6 +6,7 @@ import math
 from collections.abc import Mapping
 from numbers import Real
 
+from .definitions import complete
 from .schema import Problem, Strict
 
 
@@ -27,6 +28,7 @@ def dot(terms, values, offset=0):
 
 def evaluate(model: Problem, values):
     """Objective in user units, exact when every coefficient and value is integral."""
+    values = complete(model, values)
     total = dot(model.objective, values, model.offset)
     if not model.quadratic:
         return total
@@ -43,8 +45,8 @@ def verify(
         raise ValueError("tolerance must be finite and nonnegative")
     if (
         not isinstance(values, Mapping)
-        or len(values) != len(model.variables)
-        or any(v.name not in values for v in model.variables)
+        or not len(model.decisions) <= len(values) <= len(model.variables)
+        or any(v.name not in values for v in model.decisions)
     ):
         return Check(
             valid=False,
@@ -62,6 +64,8 @@ def verify(
             errors.append(f"{label} ({residual:.6g})")
 
     try:
+        # Values of functions are calculated here, whatever the caller says about them.
+        values = complete(model, values)
         for v in model.variables:
             x = values[v.name]
             if isinstance(x, bool) or not isinstance(x, Real) or not math.isfinite(x):

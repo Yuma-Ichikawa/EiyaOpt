@@ -7,6 +7,9 @@
     0 <= chair <= 40
     int chair, desk
 
+Nonlinear functions work in the objective and in constraints: exp, log, sqrt, sin, cos, tan,
+tanh, abs, max, min, products, quotients and powers, as in ``min: (x - y)^2 + 3 exp(-x) / y``.
+
 Variables exist once they are mentioned and start at zero. A lone variable compared with a
 number is a bound unless the line has a label. Unusual names go in backticks.
 """
@@ -15,7 +18,8 @@ from __future__ import annotations
 
 import re
 
-from .model import Expr, quicksum
+from . import functions
+from .expressions import Definitions, Expr, quicksum
 from .schema import Constraint, Problem, Product, Variable
 
 _NAME = r"[^\W\d][\w・·]*(?:\[[^\]\n]*\])?"
@@ -40,13 +44,19 @@ _KINDS = {
     "bin": "binary", "binary": "binary", "bool": "binary", "二値": "binary",
     "free": "free", "自由": "free",
 }  # fmt: skip
+_FUNCTIONS = {
+    "exp": functions.exp, "log": functions.log, "ln": functions.log, "sqrt": functions.sqrt,
+    "sin": functions.sin, "cos": functions.cos, "tan": functions.tan, "tanh": functions.tanh,
+    "abs": functions.absolute, "max": functions.maximum, "min": functions.minimum,
+}  # fmt: skip
 _TITLES = {"name", "title", "名前", "モデル"}
 _COMPARE = {"<=": "<=", "<": "<=", ">=": ">=", ">": ">=", "=": "==", "==": "=="}
 _FLIP = {"<=": ">=", ">=": "<=", "==": "=="}
 
 
 class _Line:
-    def __init__(self, source: str):
+    def __init__(self, source: str, owner: Definitions):
+        self.owner = owner
         self.tokens, at = [], 0
         while at < len(source):
             if not source[at:].strip():
@@ -58,6 +68,7 @@ class _Line:
             self.tokens.append(("name" if kind == "quoted" else kind, match[kind], kind))
             at = match.end()
         self.at = 0
+        self.names: list[str] = []  # variables in the order in which they appear
 
     def peek(self, offset=0):
         i = self.at + offset
@@ -79,6 +90,11 @@ class _Line:
             return table.get(self.peek()[1].lower())
         return None
 
+    def calls_and_compares(self) -> bool:
+        """max(x, y) <= 3 is a constraint, while max (x + y) is an objective."""
+        call = self.peek(1) == ("op", "(")
+        return call and any(t[1] in ("<=", ">=", "<", ">") for t in self.tokens if t[0] == "op")
+
     def expression(self) -> Expr:
         parts = [self.term()]
         while sign := self.accept("+", "-"):
@@ -92,9 +108,12 @@ class _Line:
                 value = value * self.factor()
             elif self.accept("/"):
                 divisor = self.factor()
-                if divisor.terms or divisor.quad or not divisor.constant:
-                    raise ValueError("you can only divide by a number other than 0")
-                value = value / divisor.constant
+                if not divisor.is_number:
+                    value = value / divisor
+                elif divisor.constant:
+                    value = value / divisor.constant
+                else:
+                    raise ValueError("you cannot divide by 0")
             elif self.peek()[0] in ("name", "number") or self.peek() == ("op", "("):
                 value = value * self.factor()  # 45 x means 45 * x
             else:
@@ -105,25 +124,49 @@ class _Line:
             return -self.factor()
         if self.accept("+"):
             return self.factor()
+        base = self.atom()
+        if self.accept("^", "**"):
+            sign = -1 if self.accept("-") else 1
+            power = self.atom() * sign
+            base = base ** (power.constant if power.is_number else power)
+        return base
+
+    def atom(self) -> Expr:
+        call = self.word(_FUNCTIONS) if self.peek(1) == ("op", "(") else None
         kind, value = self.next()
         if kind == "number":
-            base = Expr(None, {}, float(value))
-        elif kind == "name":
-            base = Expr(None, {value: 1.0})
-        elif (kind, value) == ("op", "("):
-            base = self.expression()
-            if not self.accept(")"):
-                raise ValueError("a parenthesis is not closed")
-        else:
-            raise ValueError(
-                "the expression is incomplete" if kind is None else f"unexpected “{value}”"
-            )
-        if self.accept("^", "**"):
-            power = self.next()
-            if power != ("number", "2"):
-                raise ValueError("the only supported power is 2")
-            base = base * base
-        return base
+            return Expr(self.owner, {}, float(value))
+        if call:
+            return self.call(value, call)
+        if kind == "name":
+            self.names.append(value)
+            return Expr(self.owner, {value: 1.0})
+        if (kind, value) == ("op", "("):
+            return self.closed(self.expression())
+        raise ValueError(
+            "the expression is incomplete" if kind is None else f"unexpected “{value}”"
+        )
+
+    def closed(self, value):
+        if not self.accept(")"):
+            raise ValueError("a parenthesis is not closed")
+        return value
+
+    def call(self, name: str, function) -> Expr:
+        self.next()  # the parenthesis
+        arguments = [self.expression()]
+        while self.accept(","):
+            arguments.append(self.expression())
+        self.closed(None)
+        several = name.lower() in ("max", "min")
+        if len(arguments) > 1 and not several:
+            raise ValueError(f"{name} takes one argument")
+        plain = [x.constant if x.is_number else x for x in arguments]
+        try:
+            value = function(*plain) if len(plain) > 1 or not several else plain[0]
+        except (ValueError, OverflowError):
+            raise ValueError(f"{name} is not defined for this number") from None
+        return value if isinstance(value, Expr) else Expr(self.owner, {}, value)
 
 
 def _statements(text: str):
@@ -164,13 +207,11 @@ def parse(text: str, name: str | None = None) -> Problem:
     order: dict[str, dict] = {}
     rows, goal, sense = [], None, None
     used_rows = set()
+    made = Definitions()
 
     def touch(*names):
         for k in names:
             order.setdefault(k, {"kind": "continuous", "lb": 0.0, "ub": None})
-
-    def mention(expr):
-        touch(*expr.terms, *(k for pair in expr.quad for k in pair))
 
     def bound(k, op, value):
         touch(k)
@@ -187,8 +228,8 @@ def parse(text: str, name: str | None = None) -> Problem:
             if head and head[1].lower() in _TITLES and not re.search(r"[<>=]", head[2]):
                 title = head[2].strip()
                 continue
-            line = _Line(source)
-            direction = line.word(_GOALS)
+            line = _Line(source, made)
+            direction = None if line.calls_and_compares() else line.word(_GOALS)
             if direction and line.peek(1)[1] not in ("+", "-", "*", "<=", ">=", "=", "<", ">"):
                 line.next()
                 line.accept(":")
@@ -199,7 +240,7 @@ def parse(text: str, name: str | None = None) -> Problem:
                     goal = line.expression()
                 if line.peek()[0]:
                     raise ValueError(f"unexpected “{line.peek()[1]}”")
-                mention(goal)
+                touch(*line.names)
                 continue
             kind = line.word(_KINDS)
             if kind and not any(t[1] in _COMPARE for t in line.tokens if t[0] == "op"):
@@ -222,24 +263,23 @@ def parse(text: str, name: str | None = None) -> Problem:
                 line.next()
             elif ":" in source:
                 head, _, rest = source.partition(":")
-                label, line = head.strip().strip("`"), _Line(rest)
+                label, line = head.strip().strip("`"), _Line(rest, made)
             sides, ops = [line.expression()], []
             while op := line.accept(*_COMPARE):
                 ops.append(_COMPARE[op])
                 sides.append(line.expression())
             if line.peek()[0]:
                 raise ValueError(f"unexpected “{line.peek()[1]}”")
+            touch(*line.names)
             if not ops:
                 raise ValueError("a constraint needs <=, >= or =")
             for i, op in enumerate(ops):
                 left, right = sides[i], sides[i + 1]
-                if left.quad or right.quad:
-                    raise ValueError("products of variables are allowed in the objective only")
+                left, right = made.lower(left), made.lower(right)
                 if not left.terms and right.terms:
                     left, right, op = right, left, _FLIP[op]
                 lone = len(left.terms) == 1 and not right.terms and not left.constant
-                mention(left)
-                mention(right)
+                lone = lone and next(iter(left.terms)) in order
                 if label is None and lone and next(iter(left.terms.values())) == 1:
                     bound(next(iter(left.terms)), op, right.constant)
                     continue
@@ -267,6 +307,8 @@ def parse(text: str, name: str | None = None) -> Problem:
         if v["kind"] == "binary":
             v["lb"], v["ub"] = max(0.0, v["lb"] or 0.0), 1.0 if v["ub"] is None else v["ub"]
         variables.append(Variable(name=k, **v))
+    goal = made.finish(goal)
+    variables += made.variables()
     return Problem(
         name=title or "EiyaOpt",
         sense=sense,
@@ -275,6 +317,7 @@ def parse(text: str, name: str | None = None) -> Problem:
         quadratic=[Product(a=a, b=b, c=c) for (a, b), c in goal.quad.items()],
         offset=goal.constant,
         constraints=rows,
+        definitions=list(made.made.values()),
     )
 
 
@@ -283,38 +326,100 @@ def number(x: float) -> str:
 
 
 def _quote(k: str) -> str:
-    plain = re.fullmatch(_NAME, k) and k.lower() not in {*_GOALS, *_KINDS, *_TITLES}
+    plain = re.fullmatch(_NAME, k) and k.lower() not in {*_GOALS, *_KINDS, *_TITLES, *_FUNCTIONS}
     return k if plain and k == k.translate(_SYMBOLS) else f"`{k}`"
 
 
-def _sum(terms, products=(), offset=0.0) -> str:
-    out = []
-    parts = [(c, _quote(k)) for k, c in terms.items() if c]
-    parts += [
-        (q.c, f"{_quote(q.a)}^2" if q.a == q.b else f"{_quote(q.a)} * {_quote(q.b)}")
-        for q in products
-    ]
-    if offset or not parts:
-        parts.append((offset, ""))
-    for c, body in parts:
-        sign = "-" if c < 0 else "+"
-        size = "" if abs(c) == 1 and body else number(abs(c))
-        piece = f"{size} {body}".strip()
-        out.append((f"{sign} " if out else "-" if c < 0 else "") + piece)
-    return " ".join(out)
+class _Writer:
+    """Writes sums, with functions in place of the variables that stand for them."""
+
+    def __init__(self, definitions):
+        self.written: dict[str, str] = {}
+        self.below: dict[str, str] = {}  # what a quotient divides by
+        self.least: dict[str, str] = {}  # min(x, y) for -max(-x, -y)
+        for d in definitions:
+            self.written[d.variable] = self.function(d)
+            if d.function == "power" and d.exponent == -1:
+                self.below[d.variable] = self.inside(d.terms, d.constant)
+            if d.function == "max":
+                sides = ((d.terms, d.constant), (d.by, d.by_constant))
+                if all(x <= 0 for terms, c in sides for x in (*terms.values(), c)):
+                    flipped = (self.sum({k: -x for k, x in t.items()}, (), -c) for t, c in sides)
+                    self.least[d.variable] = f"min({', '.join(flipped)})"
+
+    def name(self, k: str) -> str:
+        return self.written.get(k) or _quote(k)
+
+    def inside(self, terms, constant) -> str:
+        """An argument, in parentheses unless it is a single variable or a function."""
+        if len(terms) == 1 and not constant and 1 in terms.values():
+            return self.factor(next(iter(terms)))
+        return f"({self.sum(terms, (), constant)})"
+
+    def function(self, d) -> str:
+        if d.function == "product":
+            return f"{self.inside(d.terms, d.constant)} * {self.inside(d.by, d.by_constant)}"
+        if d.function == "power" and d.exponent == -1:
+            return f"1 / {self.inside(d.terms, d.constant)}"
+        if d.function == "power" and d.exponent != 0.5:
+            return f"{self.inside(d.terms, d.constant)}^{number(d.exponent)}"
+        if d.function == "max":
+            return (
+                f"max({self.sum(d.terms, (), d.constant)}, {self.sum(d.by, (), d.by_constant)})"
+            )
+        name = "sqrt" if d.function == "power" else d.function
+        return f"{name}({self.sum(d.terms, (), d.constant)})"
+
+    def factor(self, k: str) -> str:
+        """A name, or a function that stays together when it is multiplied."""
+        text = self.name(k)
+        return (
+            text
+            if k not in self.written or text.endswith(")") and " " not in text
+            else f"({text})"
+        )
+
+    def product(self, q) -> str:
+        if q.a == q.b:
+            return f"{self.factor(q.a)}^2"
+        for over, under in ((q.a, q.b), (q.b, q.a)):
+            if under in self.below:
+                return f"{self.factor(over)} / {self.below[under]}"
+        return f"{self.factor(q.a)} * {self.factor(q.b)}"
+
+    def sum(self, terms, products=(), offset=0.0) -> str:
+        out = []
+        parts = []
+        for k, c in terms.items():
+            if c < 0 and k in self.least:
+                parts.append((-c, self.least[k]))
+            elif c:
+                parts.append((c, self.name(k) if abs(c) == 1 else self.factor(k)))
+        parts += [(q.c, self.product(q)) for q in products]
+        if offset or not parts:
+            parts.append((offset, ""))
+        for c, body in parts:
+            sign = "-" if c < 0 else "+"
+            size = "" if abs(c) == 1 and body else number(abs(c))
+            piece = f"{size} {body}".strip()
+            out.append((f"{sign} " if out else "-" if c < 0 else "") + piece)
+        return " ".join(out)
 
 
 def dump(p: Problem) -> str:
     """Write a problem in the text format. parse(dump(p)) describes the same model."""
-    lines = [f"# {p.name}", f"{p.sense}: {_sum(p.objective, p.quadratic, p.offset)}", ""]
+    write, defined = _Writer(p.definitions), {d.variable for d in p.definitions}
+    lines = [f"# {p.name}", f"{p.sense}: {write.sum(p.objective, p.quadratic, p.offset)}", ""]
     for r in p.constraints:
         op = "=" if r.op == "==" else r.op
-        lines.append(f"{_quote(r.name)}: {_sum(r.terms)} {op} {number(r.rhs)}")
+        lines.append(f"{_quote(r.name)}: {write.sum(r.terms)} {op} {number(r.rhs)}")
     lines.append("")
     objective = {*p.objective, *(k for q in p.quadratic for k in (q.a, q.b))}
     mentioned = objective.union(*(r.terms for r in p.constraints))
     for v in p.variables:
         k = _quote(v.name)
+        if v.name in defined:
+            continue
         if v.kind == "binary" and (v.lb, v.ub) == (0, 1):
             continue
         if v.lb is None and v.ub is None:

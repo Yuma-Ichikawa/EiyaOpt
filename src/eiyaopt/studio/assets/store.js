@@ -78,6 +78,12 @@ export function travel(back) {
   remember();
   return true;
 }
+// Models with functions are edited as formulas.
+export const isCurved = m => Boolean(m?.definitions?.length);
+export const decisionsOf = m => {
+  const defined = new Set((m.definitions || []).map(d => d.variable));
+  return m.variables.filter(v => !defined.has(v.name));
+};
 export const isSmall = m => m.variables.length * (m.constraints.length + 4) <= 2500;
 // English unless the person has chosen Japanese.
 export const initialLanguage = () => state.settings.lang || "en";
