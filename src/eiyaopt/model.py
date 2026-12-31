@@ -6,8 +6,11 @@ from collections.abc import Iterable
 from itertools import pairwise
 from math import inf, isfinite
 
+import numpy as np
+
+from .arrays import Array, Relations
 from .expressions import Definitions, Expr, Relation, Var, _scalar, quicksum
-from .schema import Constraint, Kind, Problem, Product, Variable
+from .schema import Constraint, Goal, Kind, Problem, Product, Variable
 from .solver import solve
 
 
@@ -19,6 +22,7 @@ class Model(Definitions):
         self._rows: dict[str, Constraint] = {}
         self._objective = None
         self._sense = None
+        self._goals: list[Goal] = []
 
     def taken(self, name: str) -> bool:
         return name in self._vars
@@ -59,6 +63,18 @@ class Model(Definitions):
             out[key] = self.var(f"{prefix}[{label}]", kind, lb=lb, ub=ub)
         return out
 
+    def array(self, shape, kind: Kind = "continuous", *, lb=0, ub=None, name="x") -> Array:
+        """Decisions in the shape of a NumPy array. Limits may be arrays of the same shape."""
+        shape = (shape,) if isinstance(shape, int) else tuple(shape)
+        low, high = (np.broadcast_to(np.asarray(b, dtype=object), shape) for b in (lb, ub))
+        out = np.empty(shape, dtype=object)
+        for i in np.ndindex(shape):
+            ends = [None if b is None else float(b) for b in (low[i], high[i])]
+            ends = [None if b is None or not isfinite(b) else b for b in ends]
+            label = f"{name}[{','.join(map(str, i))}]"
+            out[i] = self.var(label, kind, lb=ends[0], ub=ends[1])
+        return Array(out)
+
     @staticmethod
     def _fresh(prefix, used):
         i = len(used) + 1
@@ -71,7 +87,13 @@ class Model(Definitions):
             raise ValueError("This expression belongs to another model")
         return expr
 
-    def add(self, rel: Relation, name: str | None = None):
+    def add(self, rel: Relation | Relations, name: str | None = None):
+        """Add a limit such as x + y <= 3, or an array of them such as A @ x <= b."""
+        if isinstance(rel, Relations):
+            name = name or self._fresh("c", self._rows)
+            for position, one in rel:
+                self.add(one, f"{name}[{position}]" if position else name)
+            return self
         if not isinstance(rel, Relation):
             raise TypeError("Write a constraint like x + y <= 3")
         expr = self.lower(self._own(rel.expr))
@@ -166,6 +188,30 @@ class Model(Definitions):
         self._sense = "max"
         return self
 
+    def _then(self, sense: str, expr, name: str | None, within: float):
+        if self._objective is None:
+            raise ValueError("Set the first goal with maximize or minimize")
+        value = self.lower(self._own(quicksum([expr])))
+        name = name or f"goal {len(self._goals) + 2}"
+        self._goals.append(
+            Goal(
+                name=name, sense=sense, objective=value.terms, offset=value.constant,
+                within=within,
+            )
+        )  # fmt: skip
+        return self
+
+    def then_minimize(self, expr, name: str | None = None, *, within: float = 0):
+        """A further goal, for the plans that keep the goal before it at its best value.
+
+        within=0.05 lets it take up to five percent of the goal before it.
+        """
+        return self._then("min", expr, name, within)
+
+    def then_maximize(self, expr, name: str | None = None, *, within: float = 0):
+        """A further goal to maximize. See then_minimize."""
+        return self._then("max", expr, name, within)
+
     def problem(self) -> Problem:
         if self._objective is None:
             raise ValueError("Set an objective with maximize or minimize")
@@ -179,6 +225,7 @@ class Model(Definitions):
             offset=goal.constant,
             quadratic=[Product(a=a, b=b, c=c) for (a, b), c in goal.quad.items()],
             constraints=list(self._rows.values()),
+            goals=self._goals,
         )
 
     def solve(self, **options):

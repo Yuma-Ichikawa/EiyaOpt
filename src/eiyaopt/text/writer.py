@@ -96,13 +96,20 @@ class _Writer:
 def dump(p: Problem) -> str:
     """Write a problem in the text format. parse(dump(p)) describes the same model."""
     write, defined = _Writer(p.definitions), {d.variable for d in p.definitions}
-    lines = [f"# {p.name}", f"{p.sense}: {write.sum(p.objective, p.quadratic, p.offset)}", ""]
+    lines = [f"# {p.name}", f"{p.sense}: {write.sum(p.objective, p.quadratic, p.offset)}"]
+    for goal in p.goals:
+        share = f" within {number(100 * goal.within)}%" if goal.within else ""
+        value = write.sum(goal.objective, (), goal.offset)
+        lines.append(f"then {goal.sense}{share}: {_quote(goal.name)} = {value}")
+    lines.append("")
     for r in p.constraints:
         op = "=" if r.op == "==" else r.op
         lines.append(f"{_quote(r.name)}: {write.sum(r.terms)} {op} {number(r.rhs)}")
     lines.append("")
     objective = {*p.objective, *(k for q in p.quadratic for k in (q.a, q.b))}
-    mentioned = objective.union(*(r.terms for r in p.constraints))
+    mentioned = objective.union(
+        *(r.terms for r in p.constraints), *(goal.objective for goal in p.goals)
+    )
     for v in p.variables:
         k = _quote(v.name)
         if v.name in defined:

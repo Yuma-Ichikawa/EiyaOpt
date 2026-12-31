@@ -6,10 +6,21 @@ from .citations import cite
 from .engines.structures.interval import check_prices
 from .export import export
 from .functions import absolute, cos, exp, log, maximum, minimum, sin, sqrt, tan, tanh
-from .insights import alternatives, compare, explain, relax, sweep
+from .insights import (
+    alternatives,
+    compare,
+    explain,
+    protect,
+    relax,
+    replan,
+    stress,
+    sweep,
+    tradeoff,
+    why_not,
+)
 from .io import from_pulp, read_problem
 from .model import Model, quicksum
-from .schema import Constraint, Definition, Options, Problem, Product, Result, Variable
+from .schema import Constraint, Definition, Goal, Options, Problem, Product, Result, Variable
 from .solver import solve
 from .text import dump, parse
 from .verify import verify
@@ -17,6 +28,7 @@ from .verify import verify
 __all__ = [
     "Constraint",
     "Definition",
+    "Goal",
     "Model",
     "Options",
     "Problem",
@@ -41,14 +53,19 @@ __all__ = [
     "minimize",
     "minimum",
     "parse",
+    "protect",
     "quicksum",
     "read_problem",
     "relax",
+    "replan",
     "sin",
     "solve",
     "sqrt",
+    "stress",
     "sweep",
     "tan",
     "tanh",
+    "tradeoff",
     "verify",
+    "why_not",
 ]

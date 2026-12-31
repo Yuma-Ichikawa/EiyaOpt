@@ -24,6 +24,8 @@ GOALS = {
     "max": "max", "maximize": "max", "maximise": "max", "最大化": "max",
     "min": "min", "minimize": "min", "minimise": "min", "最小化": "min",
 }  # fmt: skip
+THEN = {"then", "次に"}
+WITHIN = {"within", "許容"}
 KINDS = {
     "int": "integer", "integer": "integer", "general": "integer", "整数": "integer",
     "bin": "binary", "binary": "binary", "bool": "binary", "二値": "binary",

@@ -22,6 +22,9 @@ int chair, desk
 - Variables start at 0 with no upper limit. `x <= 40` without a label sets a bound.
 - `int a, b` whole numbers, `bin a, b` yes/no choices, `free a` allows negative values.
 - Names may use any language, digits, `_` and `[1,2]`. Put other names in backticks.
+- More than one goal: after the first line, `then min: overtime = 3 a + 2 b`. It decides among
+  the plans that are best for the goals before it. `then min within 5%: ...` lets it take up to
+  five percent of the goal before it.
 - `#` starts a comment. The first comment becomes the title.
 
 ## Modelling rules that prevent wrong answers
@@ -40,6 +43,9 @@ int chair, desk
 - `unbounded`: a limit is missing. Ask for it.
 - `explanation` holds ready-to-use sentences. `constraints[].binding` marks the bottlenecks.
 - If the best plan has a drawback the model does not know, call `suggest_alternatives`.
+- Two goals that pull in different directions: `balance_goals`. Numbers that are estimates:
+  `price_of_safety`. A plan is already in use and something changed: `replan`. "Why not X?":
+  `why_not`.
 - `shadow_prices` (LP only) say how much the objective moves per unit of a limit.
 
 ## Ways to call it

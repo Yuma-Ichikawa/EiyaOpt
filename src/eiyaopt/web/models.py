@@ -21,14 +21,19 @@ from .requests import (
     ExportRequest,
     LandscapeRequest,
     ModelRequest,
+    ReplanRequest,
+    SafetyRequest,
     SolveRequest,
     SweepRequest,
+    TradeoffRequest,
+    WhyRequest,
 )
 
 
 def mount(app: FastAPI, gate: Gate, workers: Workers):
     _solving(app, gate, workers)
     _helping(app, gate, workers)
+    _asking(app, gate, workers)
 
 
 def _solving(app: FastAPI, gate: Gate, workers: Workers):
@@ -131,3 +136,31 @@ def _helping(app: FastAPI, gate: Gate, workers: Workers):
             return await workers.call(
                 {"op": "sweep", **job.model_dump()}, timeout=job.steps * job.time_limit + 30
             )
+
+
+def _asking(app: FastAPI, gate: Gate, workers: Workers):
+    """Questions that come up once there is a plan."""
+
+    async def ask(op: str, job, seconds: float):
+        with failures():
+            return await workers.call({"op": op, **job.model_dump()}, timeout=seconds + 30)
+
+    @app.post("/api/tradeoff", openapi_extra=documented(TradeoffRequest))
+    async def tradeoff(job=Depends(gate.accept(TradeoffRequest))):
+        """Plans between the best first goal and the best second goal."""
+        return await ask("tradeoff", job, job.time_limit)
+
+    @app.post("/api/replan", openapi_extra=documented(ReplanRequest))
+    async def replan(job=Depends(gate.accept(ReplanRequest))):
+        """A plan for changed numbers that stays close to the old one."""
+        return await ask("replan", job, job.time_limit)
+
+    @app.post("/api/safety", openapi_extra=documented(SafetyRequest))
+    async def safety(job=Depends(gate.accept(SafetyRequest))):
+        """How often a plan survives wrong numbers, and what more certainty costs."""
+        return await ask("safety", job, job.time_limit)
+
+    @app.post("/api/why", openapi_extra=documented(WhyRequest))
+    async def why(job=Depends(gate.accept(WhyRequest))):
+        """What it costs, or what it breaks, if one decision takes another value."""
+        return await ask("why", job, job.time_limit)

@@ -116,6 +116,18 @@ class Definition(Strict):
         return self
 
 
+class Goal(Strict):
+    """A further goal. It decides among the plans that are good enough for the goals before it."""
+
+    name: Name = "second goal"
+    sense: Literal["max", "min"]
+    objective: dict[Name, Coefficient]
+    offset: Number = 0.0
+    within: float = Field(
+        default=0.0, ge=0, le=1, description="Share of the goal before it that may be given up"
+    )
+
+
 class Problem(Strict):
     name: Name = "EiyaOpt"
     sense: Literal["max", "min"]
@@ -125,6 +137,7 @@ class Problem(Strict):
     quadratic: list[Product] = Field(default_factory=list)
     offset: Number = 0.0
     definitions: list[Definition] = Field(default_factory=list)
+    goals: list[Goal] = Field(default_factory=list, max_length=20)
 
     @model_validator(mode="after")
     def check_symbols(self) -> Self:
@@ -146,6 +159,12 @@ class Problem(Strict):
             for k in (q.a, q.b):
                 if k not in variables:
                     raise ValueError(f"A quadratic term uses the undefined variable {k}")
+        for goal in self.goals:
+            for k in goal.objective:
+                if k not in variables:
+                    raise ValueError(f"The goal {goal.name} uses the undefined variable {k}")
+        if len({goal.name for goal in self.goals}) != len(self.goals):
+            raise ValueError("Two goals have the same name")
         self._check_definitions(variables)
         return self
 
@@ -205,7 +224,14 @@ class Result(Strict):
     details: dict[str, Any] = Field(default_factory=dict)
 
     def __getitem__(self, key: Any):
-        return self.values[key if isinstance(key, str) else key.name]
+        """The value of a decision, by name. Expressions, arrays and dictionaries work too."""
+        if isinstance(key, str):
+            return self.values[key]
+        if hasattr(key, "name"):
+            return self.values[key.name]
+        from .arrays import value
+
+        return value(key, self.values)
 
     def to_frame(self):
         """Variables and values as a pandas data frame."""

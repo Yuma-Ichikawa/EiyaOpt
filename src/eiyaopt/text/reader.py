@@ -5,8 +5,14 @@ from __future__ import annotations
 import re
 
 from ..expressions import Definitions, Expr
-from ..schema import Constraint, Problem, Product, Variable
-from .line import COMPARE, FLIP, GOALS, KINDS, SYMBOLS, TITLES, Line
+from ..schema import Constraint, Goal, Problem, Product, Variable
+from .line import COMPARE, FLIP, GOALS, KINDS, SYMBOLS, THEN, TITLES, WITHIN, Line
+
+_THEN = re.compile(
+    rf"\s*(?:{'|'.join(THEN)})\s+(\S+?)\s*(?::|\s)"
+    rf"\s*(?:(?:{'|'.join(WITHIN)})\s+(\d+(?:\.\d+)?)\s*%\s*:)?\s*(.*)$",
+    re.IGNORECASE,
+)
 
 
 def _statements(text: str):
@@ -49,6 +55,7 @@ class _Reader:
         self.rows: list[Constraint] = []
         self.names: set[str] = set()  # of rows
         self.goal: Expr | None = None
+        self.further: list[tuple[str | None, str, Expr, float]] = []
         self.sense = "min"
         self.title: str | None = None
 
@@ -67,6 +74,9 @@ class _Reader:
         head = re.match(r"\s*([^\s:]+)\s*:\s*(\S.*)$", source)
         if head and head[1].lower() in TITLES and not re.search(r"[<>=]", head[2]):
             self.title = head[2].strip()
+            return
+        if (then := _THEN.match(source)) and then[1].lower() in GOALS:
+            self.another(GOALS[then[1].lower()], then[2], then[3])
             return
         line = Line(source, self.made)
         direction = None if line.calls_and_compares() else line.word(GOALS)
@@ -87,6 +97,19 @@ class _Reader:
             self.goal = line.expression()
         line.end()
         self.touch(*line.names)
+
+    def another(self, direction: str, share: str | None, rest: str):
+        """then min within 5%: overtime = 3 x + 2 y"""
+        if self.goal is None:
+            raise ValueError("a further goal comes after the first one")
+        line, label = Line(rest, self.made), None
+        if line.peek()[0] == "name" and line.peek(1) == ("op", "="):
+            label = line.next()[1]
+            line.next()
+        value = line.expression()
+        line.end()
+        self.touch(*line.names)
+        self.further.append((label, direction, value, float(share or 0) / 100))
 
     def declaration(self, line: Line):
         """int a, b or bin a, b or free a, b"""
@@ -150,6 +173,15 @@ class _Reader:
             if v["kind"] == "binary":
                 v["lb"], v["ub"] = max(0.0, v["lb"] or 0.0), 1.0 if v["ub"] is None else v["ub"]
             variables.append(Variable(name=k, **v))
+        goals = []
+        for i, (label, direction, value, share) in enumerate(self.further):
+            plain = self.made.lower(value)
+            goals.append(
+                Goal(
+                    name=label or f"goal {i + 2}", sense=direction, objective=plain.terms,
+                    offset=plain.constant, within=share,
+                )
+            )  # fmt: skip
         goal = self.made.finish(self.goal)
         return Problem(
             name=self.title or title or "EiyaOpt",
@@ -160,6 +192,7 @@ class _Reader:
             offset=goal.constant,
             constraints=self.rows,
             definitions=list(self.made.made.values()),
+            goals=goals,
         )
 
 

@@ -237,6 +237,93 @@ def _helping(server: MCPServer, desk: _Desk):
         ]
 
 
+def _asking(server: MCPServer, desk: _Desk):
+    """Questions that come up once there is a plan."""
+
+    async def solved(problem: dict, seconds: float) -> dict:
+        job = {"model": problem, "time_limit": seconds}
+        r = await desk.ask({"op": "solve", "job": job}, timeout=seconds + 30)
+        if not r["values"]:
+            raise ToolError(f"There is no plan to ask about: {r['status']}")
+        return {k: v for k, v in r.items() if k not in ("explanation", "constraints")}
+
+    @server.tool(title="Balance two goals", annotations=_READ)
+    async def balance_goals(
+        model: Text,
+        second: Annotated[
+            str | None,
+            Field(
+                description="Name of a further goal of the model (a line 'then min: overtime ="
+                " ...'), or of a limit whose use should shrink. Empty: the first further goal."
+            ),
+        ] = None,
+        points: Annotated[int, Field(ge=2, le=25)] = 7,
+        time_limit: Annotated[float, Field(gt=0, le=300, description="Seconds in total")] = 20,
+    ) -> dict[str, Any]:
+        """Show what one goal costs the other: plans from the best first goal to the best second
+        goal. `balance` is the index of the bend of the curve, a good suggestion. Let the user
+        choose the point."""
+        problem = (await desk.read(model))["model"]
+        limit = desk.budget(time_limit)
+        request = {"op": "tradeoff", "model": problem, "goal": second, "points": points}
+        out = await desk.ask(request | {"time_limit": limit}, timeout=limit + 30)
+        for q in out["points"]:
+            q["values"] = {k: v for k, v in q["values"].items() if abs(v) > 1e-9}
+        return out
+
+    @server.tool(title="Plan again with few changes", annotations=_READ)
+    async def replan(
+        model: Text,
+        old: Annotated[dict[str, float], Field(description="Decisions of the plan in use")],
+        within: Annotated[
+            float, Field(ge=0, le=1, description="Share of the best value to give up")
+        ] = 0.02,
+        language: Lang = "en",
+    ) -> dict[str, Any]:
+        """The model has changed, but people already know a plan. Find a plan for the new model
+        that keeps as many of the old decisions as possible."""
+        problem = (await desk.read(model))["model"]
+        decisions = {v["name"] for v in problem["variables"]}
+        known = dict.fromkeys(decisions, 0.0) | {k: v for k, v in old.items() if k in decisions}
+        request = {"op": "replan", "model": problem, "old": known, "within": within}
+        r = await desk.ask(
+            request | {"lang": language, "time_limit": desk.budget(20)}, timeout=60
+        )
+        keys = ("status", "objective", "values", "explanation")
+        return {k: r[k] for k in keys} | {k: r["details"].get(k) for k in ("changes", "best")}
+
+    @server.tool(title="Check a plan against wrong numbers", annotations=_READ)
+    async def price_of_safety(
+        model: Text,
+        spread: Annotated[
+            float, Field(gt=0, le=1, description="0.1: numbers may be 10% off")
+        ] = 0.1,
+    ) -> dict[str, Any]:
+        """Show how often plans survive if the numbers of the model are a little wrong, and how
+        much of the goal more certainty costs. Use it when demands or durations are estimates."""
+        problem = (await desk.read(model))["model"]
+        request = {"op": "safety", "model": problem, "spread": spread}
+        return await desk.ask(request | {"time_limit": desk.budget(20)}, timeout=60)
+
+    @server.tool(title="Explain why something is not in the plan", annotations=_READ)
+    async def why_not(
+        model: Text,
+        decision: Annotated[str, Field(description="Name of the decision")],
+        value: Annotated[
+            float | None, Field(description="The value the user has in mind")
+        ] = None,
+        language: Lang = "en",
+    ) -> dict[str, Any]:
+        """Force one decision to another value and report what it costs, what else changes, or
+        which limits make it impossible. Use it for questions such as 'why not Anna on Monday?'"""
+        problem = (await desk.read(model))["model"]
+        limit = desk.budget(10)
+        request = {"op": "why", "model": problem, "result": await solved(problem, limit)}
+        request |= {"name": decision, "value": value, "lang": language, "time_limit": limit}
+        out = await desk.ask(request, timeout=limit + 30)
+        return {k: v for k, v in out.items() if k != "values"}
+
+
 def _queueing(server: MCPServer, desk: _Desk):
     """Queued jobs write to this computer, so only a personal deployment offers them."""
 
@@ -324,6 +411,7 @@ def create_server(workers: Workers | None = None, max_seconds: float = 86400) ->
         log_level="WARNING",
     )
     _helping(server, desk)
+    _asking(server, desk)
     if max_seconds > 60:
         _queueing(server, desk)
     _guiding(server)

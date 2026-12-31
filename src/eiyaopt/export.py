@@ -29,6 +29,10 @@ def _safe(names, prefix):
 
 def _plain(p: Problem) -> Problem:
     """The model without functions, for formats that have none."""
+    if p.goals:
+        raise ValueError(
+            "The LP and MPS formats hold a single goal here. Choose text, JSON or Python"
+        )
     q = functions.linearize(p) if p.definitions else p
     if q is None:
         raise ValueError(
@@ -183,7 +187,14 @@ def to_python(p: Problem) -> str:
         if any(r.terms.values()):
             lines.append(f"m.add({expr(r.terms)} {r.op} {number(r.rhs)}, {r.name!r})")
     goal = expr(p.objective, p.quadratic, p.offset)
-    lines += [f"m.{'maximize' if p.sense == 'max' else 'minimize'}({goal})", ""]
+    lines.append(f"m.{'maximize' if p.sense == 'max' else 'minimize'}({goal})")
+    for g in p.goals:
+        more = f", within={number(g.within)}" if g.within else ""
+        value = expr(g.objective, (), g.offset)
+        lines.append(
+            f"m.then_{'maximize' if g.sense == 'max' else 'minimize'}({value}, {g.name!r}{more})"
+        )
+    lines.append("")
     lines += [
         "result = m.solve()",
         "print(result.status, result.objective)",

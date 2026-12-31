@@ -132,7 +132,7 @@ def test_colab(monkeypatch, tmp_path):
 
 
 def test_gres():
-    from eiyaopt.cli import _gres
+    from eiyaopt.cli.slurm import _gres
 
     assert [_gres(s) for s in (None, "gpu", "gpu:1", "gpu:a100", "gpu:L4:1")] == [
         None, "T4", "T4", "A100", "L4",

@@ -17,6 +17,10 @@ TOOLS = {
     "suggest_relaxation": "Find which limits to relax when no plan exists",
     "compare_scenarios": "Answer what-if questions",
     "suggest_alternatives": "Find different plans of similar value",
+    "balance_goals": "Show what one goal costs the other",
+    "replan": "Plan again with as few changes as possible",
+    "price_of_safety": "Show what it costs to be safe against wrong numbers",
+    "why_not": "Explain why something is not in the plan",
     "convert_model": "Convert between text, JSON, LP, MPS and Python",
     "list_examples": "Show small working models",
     "submit_job": "Queue a long solve",
@@ -40,6 +44,7 @@ def main(folder: Path = ROOT / "dist") -> Path:
         "long_description": "Plans production, budgets, staffing, transport, blending and more. "
         "Solving happens on this computer.",
         "author": {"name": "Yuma Ichikawa", "url": "https://github.com/Yuma-Ichikawa"},
+        "license": "BSD-3-Clause-Clear",
         "repository": {"type": "git", "url": "https://github.com/Yuma-Ichikawa/EiyaOpt"},
         "icon": "icon.png",
         "server": {

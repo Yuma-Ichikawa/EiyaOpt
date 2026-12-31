@@ -61,69 +61,124 @@ def read(content: str, form: str, name: str | None) -> Problem:
     return problem.model_copy(update={"name": name}) if name else problem
 
 
+def _model(request: dict) -> Problem:
+    return Problem.model_validate(request["model"])
+
+
+def _some(request: dict, *keys: str) -> dict:
+    """The options of a request that were given."""
+    return {k: request[k] for k in keys if request.get(k) is not None}
+
+
+def _convert(request: dict):
+    p = read(request["content"], request["from"], request.get("name"))
+    out = {"model": p.model_dump(), "summary": analyze(p)}
+    if request.get("to"):
+        out["content"] = export(p, request["to"])
+    return out
+
+
+def _document(request: dict):
+    p = _model(request)
+    r = Result.model_validate(request["result"]) if request.get("result") else None
+    lang = request.get("lang", "en")
+    if request["to"] == "xlsx":
+        return {"content": base64.b64encode(workbook.write(p, r, lang)).decode()}
+    if r is None:
+        raise ValueError("Solve the model first")
+    return {"content": report.html(p, r, lang)}
+
+
+def _alternatives(request: dict):
+    r = Result.model_validate(request["result"])
+    return insights.alternatives(
+        _model(request), r, **_some(request, "count", "within", "time_limit")
+    )
+
+
+def _recipe(request: dict):
+    tables = [Table(**t) for t in request["tables"]]
+    built = recipe.build(request["code"], tables, request.get("title") or "Plan")
+    return {
+        "model": built.problem.model_dump(),
+        "summary": analyze(built.problem),
+        "groups": built.groups,
+        "today": built.today,
+        "hollow": built.hollow,
+    }
+
+
+def _sweep(request: dict):
+    keys = ("kind", "name", "start", "stop", "steps", "time_limit")
+    return insights.sweep(_model(request), **_some(request, *keys))
+
+
+def _tradeoff(request: dict):
+    return insights.tradeoff(
+        _model(request), request.get("goal"), **_some(request, "points", "time_limit")
+    )
+
+
+def _replan(request: dict):
+    p, old = _model(request), request["old"]
+    if request.get("curve"):
+        return insights.closeness(p, old, **_some(request, "points", "time_limit"))
+    r = insights.replan(p, old, **_some(request, "within", "time_limit"))
+    return _explained(p, r, request.get("lang", "en"))
+
+
+def _safety(request: dict):
+    p, spread = _model(request), request.get("spread", 0.05)
+    out = {"levels": insights.price_of_safety(p, spread=spread, **_some(request, "time_limit"))}
+    if request.get("values"):
+        out["now"] = insights.stress(p, request["values"], spread=spread)
+    return out
+
+
+def _why(request: dict):
+    r = Result.model_validate(request["result"])
+    keys = ("value", "time_limit", "lang")
+    return insights.why_not(_model(request), r, request["name"], **_some(request, *keys))
+
+
+# Every question about a model that a process answers without reporting progress.
+_ANSWERS = {
+    "convert": _convert,
+    "export": lambda q: {"content": export(_model(q), q["to"])},
+    "document": _document,
+    "alternatives": _alternatives,
+    "analyze": lambda q: analyze(_model(q)),
+    "relax": lambda q: insights.relax(_model(q), time_limit=q.get("time_limit", 10)),
+    "recipe": _recipe,
+    "impact": lambda q: impact.compare(_model(q), q["values"], q.get("today")),
+    "landscape": lambda q: landscape.survey(_model(q), q["values"], q.get("axes")),
+    "sweep": _sweep,
+    "compare": lambda q: insights.compare(_model(q), q["scenarios"], time_limit=q["time_limit"]),
+    "tradeoff": _tradeoff,
+    "replan": _replan,
+    "safety": _safety,
+    "why": _why,
+}
+
+
+def _explained(p: Problem, r: Result, lang: str) -> dict:
+    out = r.model_dump()
+    out["explanation"] = insights.explain(p, r, lang)
+    out["constraints"] = insights.rows(p, r.values) if r.values else []
+    return out
+
+
 def handle(request: dict, emit, cancel, view=None) -> object:
     op = request["op"]
-    if op == "convert":
-        p = read(request["content"], request["from"], request.get("name"))
-        out = {"model": p.model_dump(), "summary": analyze(p)}
-        if request.get("to"):
-            out["content"] = export(p, request["to"])
-        return out
-    if op == "export":
-        return {"content": export(Problem.model_validate(request["model"]), request["to"])}
-    if op == "document":
-        p = Problem.model_validate(request["model"])
-        r = Result.model_validate(request["result"]) if request.get("result") else None
-        lang = request.get("lang", "en")
-        if request["to"] == "xlsx":
-            return {"content": base64.b64encode(workbook.write(p, r, lang)).decode()}
-        if r is None:
-            raise ValueError("Solve the model first")
-        return {"content": report.html(p, r, lang)}
-    if op == "alternatives":
-        p = Problem.model_validate(request["model"])
-        r = Result.model_validate(request["result"])
-        keys = ("count", "within", "time_limit")
-        return insights.alternatives(p, r, **{k: request[k] for k in keys if k in request})
-    if op == "analyze":
-        return analyze(Problem.model_validate(request["model"]))
-    if op == "relax":
-        p = Problem.model_validate(request["model"])
-        return insights.relax(p, time_limit=request.get("time_limit", 10))
-    if op == "recipe":
-        tables = [Table(**t) for t in request["tables"]]
-        built = recipe.build(request["code"], tables, request.get("title") or "Plan")
-        return {
-            "model": built.problem.model_dump(),
-            "summary": analyze(built.problem),
-            "groups": built.groups,
-            "today": built.today,
-            "hollow": built.hollow,
-        }
-    if op == "impact":
-        p = Problem.model_validate(request["model"])
-        return impact.compare(p, request["values"], request.get("today"))
-    if op == "landscape":
-        p = Problem.model_validate(request["model"])
-        return landscape.survey(p, request["values"], request.get("axes"))
-    if op == "sweep":
-        p = Problem.model_validate(request["model"])
-        keys = ("kind", "name", "start", "stop", "steps", "time_limit")
-        return insights.sweep(p, **{k: request[k] for k in keys if k in request})
-    if op == "compare":
-        p = Problem.model_validate(request["model"])
-        return insights.compare(p, request["scenarios"], time_limit=request["time_limit"])
-    if op == "solve":
-        job = Request.model_validate(request["job"])
-        options = job.model_dump(exclude={"model"})
-        watch = view if request.get("watch") else None
-        r = solve(job.model, **options, cancel=cancel, on_progress=emit, on_view=watch)
-        lang = request.get("lang", "en")
-        out = r.model_dump()
-        out["explanation"] = insights.explain(job.model, r, lang)
-        out["constraints"] = insights.rows(job.model, r.values) if r.values else []
-        return out
-    raise ValueError("Unknown operation")
+    if op in _ANSWERS:
+        return _ANSWERS[op](request)
+    if op != "solve":
+        raise ValueError("Unknown operation")
+    job = Request.model_validate(request["job"])
+    options = job.model_dump(exclude={"model"})
+    watch = view if request.get("watch") else None
+    r = solve(job.model, **options, cancel=cancel, on_progress=emit, on_view=watch)
+    return _explained(job.model, r, request.get("lang", "en"))
 
 
 def describe(exc: Exception) -> str:
