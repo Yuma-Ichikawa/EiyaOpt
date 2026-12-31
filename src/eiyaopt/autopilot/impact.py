@@ -50,6 +50,8 @@ class _Hand:
         for i, a in zip(*self.column(j), strict=True):
             if step <= 1e-9:
                 return 0.0
+            if depth and a < 0 and math.isinf(m.upper[i]):
+                continue  # "if open, then at least one" is met by what follows
             slack = m.upper[i] - self.activity[i] if a > 0 else self.activity[i] - m.lower[i]
             if abs(a) * step <= slack + 1e-9:
                 continue

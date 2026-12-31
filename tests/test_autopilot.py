@@ -173,6 +173,22 @@ def test_impact_against_a_plan_made_by_hand(factory):
     assert today["kind"] == "today" and today["before"] == 2700 and today["broken"]
 
 
+def test_a_person_can_open_a_site():
+    sites = documents.Table("sites", ["site", "size", "fixed"], [["A", 50, 90], ["B", 60, 20]])
+    code = """
+x = {s["site"]: integer("send", s["site"], max=s["size"]) for s in sites}
+y = {s["site"]: choice("open", s["site"]) for s in sites}
+limit("need", total(x[k] for k in x) == 70)
+for s in sites:
+    when(y[s["site"]], x[s["site"]] > 0)
+    when(not y[s["site"]], x[s["site"]] == 0)
+minimize(total(s["fixed"] * y[s["site"]] for s in sites) + 2 * x["A"] + 3 * x["B"])
+"""
+    p = recipe.build(code, [sites]).problem
+    out = impact.compare(p, solve(p).values)
+    assert out["kind"] == "by_hand" and out["before"] == 110 + 100 + 60 and out["gain"] >= 0
+
+
 def test_plans_by_hand_are_valid_and_never_better():
     import random
 
@@ -474,6 +490,23 @@ def test_rules_that_stay_unmarked_are_shown(factory):
     read = reading(lines=[line(1, meaning="Wood is limited"), line(1, meaning="Few desks")])
     out, events, _ = _run(read, *[FACTORY_RECIPE] * 3, files=factory)
     assert out["missed"] == ["Few desks"] and events.count("repair") == 2
+
+
+def test_numbers_in_the_recipe_are_not_missed(factory):
+    goal = "Make 3 products worth 41 or more."
+    capped = FACTORY_RECIPE + '\nlimit("worth", total(make.values()) * 3 >= 41)'
+    nothing = {"lines": []}
+    out, _, _ = _run(reading(lines=[line(1, "goal")]), nothing, capped, files=factory, goal=goal)
+    assert not out["missed"]
+
+
+def test_changed_units_are_questioned(factory):
+    goal = "利益を最大にする。調理時間は 20 時間まで。"
+    read = reading(lines=[line(1, "goal"), line(2, meaning="調理時間は 20 分以内")])
+    fixed = {"lines": [line(2, meaning="調理時間は 20 時間（1,200 分）以内")]}
+    out, _, requests = _run(read, fixed, files=factory, goal=goal)
+    assert "it says 20 hours, your rule says 20 minutes" in requests[1]["messages"][-1]["content"]
+    assert out["rules"] == ["調理時間は 20 時間（1,200 分）以内"] and not out["missed"]
 
 
 def test_every_rule_is_carried(factory):

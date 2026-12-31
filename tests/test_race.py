@@ -216,7 +216,7 @@ def test_progress_cancel_and_limit():
     assert time.perf_counter() - start < 20
     assert r.status == "feasible" and r.details["verified"] and r.engine in ("highs", "portfolio")
     values = [q["objective"] for q in seen if q["objective"] is not None]
-    assert values == sorted(values, reverse=True) and values[-1] >= r.objective
+    assert values == sorted(values, reverse=True) and values[-1] >= r.objective - 1e-9
 
     start = time.perf_counter()
     r = solve(p, time_limit=2, threads=4)

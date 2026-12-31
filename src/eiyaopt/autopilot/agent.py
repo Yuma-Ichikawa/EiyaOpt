@@ -177,6 +177,9 @@ class Autopilot:
             result, impact = self.calculate(task, built)
         unit = words.unit if words else task.unit
         if words:
+            # A number that went straight into the recipe was not missed.
+            there = amounts(recipe) | {0.0, 1.0}
+            missed = [x for x in missed if not amounts(x) or amounts(x) - there]
             missed += [words.rules[i - 1] for i in unmarked(recipe, words)]
         review = None
         # Small models confuse themselves when they judge their own work.
@@ -255,7 +258,9 @@ class Autopilot:
                 f"Something is still missing:\n{lines}\nGive only the missing entries.",
                 Addition, "read", again=True,
             )  # fmt: skip
-            words.lines.extend(more.lines)
+            wrong = {i for i, why in gaps.items() if why.startswith("it says")}
+            fixed = {x.sentence for x in more.lines} & wrong
+            words.lines = [x for x in words.lines if x.sentence not in fixed] + more.lines
         for x in words.lines:
             # Small models like to turn the plan in use now into a rule for the new one.
             if (
@@ -499,6 +504,40 @@ def amounts(text: str) -> set[float]:
     return {float(x.replace(",", "")) for x in re.findall(r"\d[\d,]*(?:\.\d+)?", text)}
 
 
+_UNITS = {
+    "hours": r"時間|hours?|hrs?|h", "minutes": r"分|minutes?|mins?", "days": r"日間|日|days?",
+    "weeks": r"週間|週|weeks?", "kg": r"kg|キログラム|キロ", "g": r"g|グラム|grams?",
+    "tonnes": r"トン|tonnes?|tons?|t", "percent": r"%|％|パーセント|percent",
+    "ten thousand yen": r"万円", "yen": r"円|yen",
+}  # fmt: skip
+_MEASURE = re.compile(
+    r"(\d[\d,]*(?:\.\d+)?)\s*(?:"
+    + "|".join(f"(?P<u{i}>{u})" for i, u in enumerate(_UNITS.values()))
+    + r")(?![A-Za-z])",
+    re.IGNORECASE,
+)
+
+
+def measures(text: str) -> dict[float, set[str]]:
+    """Units that stand behind the numbers of a text."""
+    names, out = list(_UNITS), {}
+    for m in _MEASURE.finditer(text):
+        unit = next(names[int(k[1:])] for k, v in m.groupdict().items() if v)
+        out.setdefault(float(m[1].replace(",", "")), set()).add(unit)
+    return out
+
+
+def changed_unit(sentence: str, rules: str) -> str:
+    """A number whose unit is another one in the rules: 20 hours became 20 minutes."""
+    said = measures(rules)
+    for x, units in measures(sentence).items():
+        if x in said and not units & said[x]:
+            return (
+                f"it says {x:g} {' or '.join(units)}, your rule says {x:g} {' or '.join(said[x])}"
+            )
+    return ""
+
+
 def open_points(asked: list[str], words: Reading) -> dict[int, str]:
     """Sentences that were skipped, and numbers in them that no rule mentions."""
     said = amounts(" ".join([*words.rules, words.understanding, *words.assumptions]))
@@ -506,8 +545,11 @@ def open_points(asked: list[str], words: Reading) -> dict[int, str]:
     for i, sentence in enumerate(asked, 1):
         kinds = {x.kind for x in words.lines if x.sentence == i}
         lost = amounts(sentence) - said - {0.0, 1.0}
+        own = " ".join(x.meaning for x in words.lines if x.sentence == i)
         if not kinds:
             gaps[i] = "not mentioned"
+        elif other := changed_unit(sentence, own):
+            gaps[i] = other
         elif lost and kinds & {"rule", "goal"}:
             gaps[i] = "no rule mentions " + " and ".join(f"{x:g}" for x in sorted(lost))
     return gaps

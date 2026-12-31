@@ -925,7 +925,8 @@ def unfounded(code: str, sources: str, tables: list[Table]) -> list[str]:
             v = float(x.replace(",", "").rstrip("."))
         except ValueError:
             continue
-        known |= {v, v / 100}
+        # Units are often converted: kg to g, hours to minutes, 万円 to 円.
+        known |= {v, v / 100, v / 1000, v / 60, v * 60, v * 100, v * 1000, v * 10_000}
     for t in tables:
         for r in t.rows:
             known |= {x for x in r if isinstance(x, (int, float))}
