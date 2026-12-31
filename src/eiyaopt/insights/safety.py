@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping
+from functools import lru_cache
+from itertools import accumulate
 from typing import Any
 
 import numpy as np
@@ -98,6 +100,7 @@ def _errors(rng, sizes: np.ndarray, trials: int) -> np.ndarray:
     return total
 
 
+@lru_cache(maxsize=4096)
 def _reserve(count: int, sure: float) -> float:
     """How many numbers may be fully off at once before a limit breaks with less certainty.
 
@@ -109,16 +112,14 @@ def _reserve(count: int, sure: float) -> float:
         return 0.0
     if count > 1000:  # the simpler bound of their Theorem 2 is close enough
         return min(float(count), math.sqrt(-2 * count * math.log(1 - sure)))
-    from scipy.special import comb, gammaln
+    # The chance of k heads among `count` coins, and of more than k.
+    chance = [math.comb(count, k) / 2**count for k in range(count + 1)]
+    tail = [*list(accumulate(reversed(chance)))[-2::-1], 0.0]
 
     def failing(budget: float) -> float:
         middle = (budget + count) / 2
         whole = math.floor(middle)
-        at = np.arange(whole + 1, count + 1)
-        logs = gammaln(count + 1) - gammaln(at + 1) - gammaln(count - at + 1)
-        tail = float(np.exp(logs - count * math.log(2)).sum())
-        here = float(comb(count, whole)) / 2.0**count if whole <= count else 0.0
-        return (1 - (middle - whole)) * here + tail
+        return (1 - (middle - whole)) * chance[whole] + tail[whole]
 
     if failing(count) > 1 - sure:
         return float(count)

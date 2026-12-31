@@ -331,6 +331,7 @@ Measured once on an Apple M2. All results, the conditions and the scripts are in
 
 | I want to | Read |
 | --- | --- |
+| write models in Python | [Using EiyaOpt from Python](https://github.com/Yuma-Ichikawa/EiyaOpt/blob/main/docs/python.md) |
 | turn documents into a plan | [From documents to a proven plan](https://github.com/Yuma-Ichikawa/EiyaOpt/blob/main/docs/autopilot.md) |
 | use it from an AI assistant | [AI assistants](https://github.com/Yuma-Ichikawa/EiyaOpt/blob/main/docs/ai.md) |
 | connect Excel, Python libraries, VS Code or HTTP | [Working with other apps](https://github.com/Yuma-Ichikawa/EiyaOpt/blob/main/docs/integrations.md) |

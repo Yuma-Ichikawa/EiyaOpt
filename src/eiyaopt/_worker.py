@@ -10,7 +10,6 @@ import base64
 import json
 import os
 import queue
-import sys
 import tempfile
 import threading
 from pathlib import Path
@@ -222,9 +221,14 @@ def describe(exc: Exception) -> str:
 
 
 def main() -> int:
-    # Native libraries may print. Keep the protocol on a private copy of the pipe.
+    # Native libraries may print. Keep the protocol on private copies of the pipes. This also
+    # matters for the input: on Windows, loading a library waits for a read of standard input.
     pipe = os.fdopen(os.dup(1), "w", encoding="utf8", newline="\n")
     os.dup2(2, 1)
+    source = os.fdopen(os.dup(0), "rb")
+    nothing = os.open(os.devnull, os.O_RDONLY)
+    os.dup2(nothing, 0)
+    os.close(nothing)
     lock = threading.Lock()
     requests: queue.Queue = queue.Queue()
     cancel = threading.Event()
@@ -236,7 +240,7 @@ def main() -> int:
             pipe.flush()
 
     def listen():
-        for raw in sys.stdin.buffer:
+        for raw in source:
             try:
                 message = json.loads(raw)
                 op = message["op"]

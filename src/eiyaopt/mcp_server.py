@@ -21,7 +21,7 @@ from pydantic import BaseModel, Field
 
 from . import __version__, jobs
 from .insights import number
-from .schema import Problem
+from .schema import Problem, Result
 from .templates import catalog
 from .workers import Busy, WorkerFailed, Workers
 
@@ -187,7 +187,7 @@ def _helping(server: MCPServer, desk: _Desk):
         r = await desk.ask({"op": "solve", "job": job}, timeout=60)
         if not r["values"]:
             raise ToolError(f"There is no plan to vary: {r['status']}")
-        r = {k: v for k, v in r.items() if k not in ("explanation", "constraints")}
+        r = {k: r[k] for k in Result.model_fields}
         request = {"op": "alternatives", "model": problem, "result": r}
         return await desk.ask(request | {"within": within, "count": count}, timeout=90)
 
@@ -245,7 +245,7 @@ def _asking(server: MCPServer, desk: _Desk):
         r = await desk.ask({"op": "solve", "job": job}, timeout=seconds + 30)
         if not r["values"]:
             raise ToolError(f"There is no plan to ask about: {r['status']}")
-        return {k: v for k, v in r.items() if k not in ("explanation", "constraints")}
+        return {k: r[k] for k in Result.model_fields}
 
     @server.tool(title="Balance two goals", annotations=_READ)
     async def balance_goals(

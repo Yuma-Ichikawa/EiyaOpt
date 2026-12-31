@@ -80,6 +80,8 @@ Motion explains a change: a number runs to its new value, a sheet rises from whe
 - **Fields** accept `1,000` and full-width digits. A mistake is shown at the field, and what was typed is kept.
 - **Switches** apply at once. Checkboxes are for choices inside a form.
 - **Progress** appears only after half a second. Long runs draw the best value against the limit, and “Stop here” is always available.
+- **Lists** lead to a question. Each row has an icon, a title, one line that says what you learn, and a chevron. The answer opens in a sheet.
+- **Curves of plans** have a slider. Every position is a complete plan with its price and its changes, and one button takes it over.
 - **Empty states** name one next step.
 - **Charts** have one axis, a legend from two series on, and the same numbers as a table.
 
@@ -96,7 +98,7 @@ python scripts/studio_smoke.py   # real use in a browser at four widths, with th
 
 ## Plan page
 
-The page answers in the order in which people ask: what do I gain, what do I do, what limits me, how was it read. One number is large. Before is gray, after is blue, and both carry their value. A plan over two keys, such as people and days, is a grid, and a plan over one key is a list of bars.
+The page answers in the order in which people ask: what do I gain, what do I do, what limits me, how was it read. One number is large. Before is gray, after is blue, and both carry their value. A plan over two keys, such as people and days, is a grid, and a plan over one key is a list of bars. The result of a model shows the same grid when the names of its decisions hold two keys, as in `shift[Anna,Mon]`.
 
 ## 3D stage
 
