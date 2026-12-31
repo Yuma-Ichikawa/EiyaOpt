@@ -7,6 +7,7 @@ from .engines.structures.interval import check_prices
 from .export import export
 from .functions import absolute, cos, exp, log, maximum, minimum, sin, sqrt, tan, tanh
 from .insights import (
+    advise,
     alternatives,
     compare,
     explain,
@@ -37,6 +38,7 @@ __all__ = [
     "Variable",
     "__version__",
     "absolute",
+    "advise",
     "alternatives",
     "check_prices",
     "cite",
@@ -69,3 +71,10 @@ __all__ = [
     "verify",
     "why_not",
 ]
+
+
+def load_ipython_extension(shell):
+    """Called by %load_ext eiyaopt in a notebook."""
+    from .notebook import register
+
+    register(shell)

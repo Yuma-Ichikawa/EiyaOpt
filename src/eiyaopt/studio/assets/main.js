@@ -4,6 +4,7 @@ import { editor } from "./editor.js";
 import { setLanguage, t } from "./i18n.js";
 import { compare, connect, home, settings, withAI } from "./pages.js";
 import { results } from "./results.js";
+import { grids, sheetOf } from "./grid.js";
 import * as stage from "./stage.js";
 import { ACCEPT, attach, planPage } from "./autopilot.js";
 import { blank, canRedo, canUndo, change, initialLanguage, isCurved, isSmall, persist, state, travel } from "./store.js";
@@ -17,7 +18,7 @@ let resultSlot;
 
 const hooks = {
   refresh: render, refreshResult, go, load, open: openFile, solve: () => solve(), stop, exportMenu,
-  create: () => load(blank()), exportDocument, changed: scheduleSolve, applySettings,
+  create: () => load(blank()), exportDocument, changed: scheduleSolve, applySettings, adopt, notify, canNotify,
 };
 
 function applySettings() {
@@ -168,6 +169,7 @@ async function solve(quiet = false) {
     run.long = performance.now() - run.started > 900;
     state.result = { ...r, model };
     state.watched = run.long && stage.filmed();
+    if (run.long) announce(state.result);
     state.stale = state.current !== model && JSON.stringify(state.current) !== JSON.stringify(model);
     if (run.stopped) toast(t("stopped"));
     // On narrow screens the result sits below the model that was just edited.
@@ -180,6 +182,29 @@ async function solve(quiet = false) {
     clearInterval(beat);
     if (controller === mine) { controller = null; state.run = null; refreshResult(); }
   }
+}
+
+// A plan from one of the questions takes the place of the result. It is checked like any other.
+async function adopt(values) {
+  const { model, bound } = state.result;
+  try {
+    const r = await api.call("/api/check", { model, values, bound, lang: document.documentElement.lang });
+    state.result = { ...r, model };
+    state.watched = false;
+    refreshResult();
+  } catch (error) { toast(error.message); }
+}
+
+// A long search may outlast the patience to watch it.
+function canNotify() { return "Notification" in window && Notification.permission === "default"; }
+async function notify() {
+  if (await Notification.requestPermission() === "granted") toast(t("willNotify"));
+  refreshResult();
+}
+function announce(r) {
+  if (!document.hidden || !("Notification" in window) || Notification.permission !== "granted") return;
+  const note = new Notification(r.model.name, { body: r.explanation.headline, tag: "eiyaopt" });
+  note.onclick = () => { window.focus(); note.close(); };
 }
 
 async function stop() {
@@ -204,19 +229,24 @@ async function exportAs(form, extension) {
 }
 async function exportDocument(target) {
   try {
-    const { explanation, constraints, model, ...result } = state.result || {};
+    const { explanation, constraints, model, advice, calendar, ...result } = state.result || {};
     const current = state.result && !state.stale;
     const { content } = await api.call("/api/document", {
       model: state.current, result: current ? result : null, target, lang: document.documentElement.lang,
     });
     if (target === "html") await api.save(`${safeName()}.html`, content, "text/html");
+    else if (target === "ics") await api.save(`${safeName()}.ics`, content, "text/calendar");
     else await api.save(`${safeName()}.xlsx`, content, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", true);
   } catch (error) { toast(error.message); }
 }
 async function copyTable() {
   // Tabs and line breaks become cells in Excel, Google Sheets and Numbers.
   const clean = x => String(x).replace(/[\t\n]/g, " ");
-  await api.copy([[t("name"), t("value")], ...Object.entries(state.result.values)].map(r => r.map(clean).join("\t")).join("\n"));
+  const { found, rest } = grids(Object.keys(state.result.values), state.result.values);
+  const list = names => [[t("name"), t("value")], ...names.map(k => [k, state.result.values[k]])];
+  const rows = state.asList || !found.length ? list(Object.keys(state.result.values))
+    : [...found.flatMap(g => [...sheetOf(g.cells), []]), ...(rest.length ? list(rest) : [])];
+  await api.copy(rows.map(r => r.map(clean).join("\t")).join("\n").trimEnd());
   toast(t("copied"));
 }
 function exportCsv() {
@@ -236,7 +266,8 @@ async function copyLink() {
 const exportItems = () => [
   !state.current.quadratic?.length && !isCurved(state.current) && [t("exportExcel"), () => exportDocument("xlsx"), "model"],
   ...(state.result && !state.stale && Object.keys(state.result.values).length ? [
-    [t("exportReport"), () => exportDocument("html"), "chart"], [t("copyTable"), copyTable, "copy"]] : []),
+    [t("exportReport"), () => exportDocument("html"), "chart"], [t("copyTable"), copyTable, "copy"],
+    ...(state.result.calendar ? [[t("exportCalendar"), () => exportDocument("ics"), "calendar"]] : [])] : []),
   [t("exportText"), () => exportAs("text", "eiya"), "model"],
   [t("exportJson"), () => exportAs("json", "json"), "model"],
   [t("exportLp"), () => exportAs("lp", "lp"), "model"],

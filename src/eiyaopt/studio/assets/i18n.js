@@ -86,6 +86,14 @@ const JA = {
   aiUse: "使う", aiModel: "モデル", aiLocal: "このコンピュータ", aiLocalText: "無料で、資料は外に出ません。", aiLocalNone: "このコンピュータでは使えません。", aiDownload: "{0}（{1} をダウンロード）", downloading: "ダウンロード中",
   aiClaudeText: "最も高性能です。資料は Anthropic に送られます。", aiKey: "API キー", aiKeyKept: "保存済み", aiKeyOptional: "キー（必要な場合）",
   aiServer: "ほかのサーバー", aiServerText: "OpenAI 形式のチャットに対応したサーバーを使えます。", aiFound: "起動中: {0}", aiManaged: "このサーバーでは {0} を使います。", aiNone: "このサーバーの管理者は AI を設定していません。", aiPasteInstead: "代わりにチャットアプリへ貼り付ける",
+  advice: "モデルの確認", exportCalendar: "カレンダー (.ics)",
+  askMore: "さらに調べる", takePlan: "この計画にする", nothingChanges: "変わるところはありません。", no: "なし", asList: "一覧で見る", asGrid: "表で見る",
+  tradeoffTitle: "2 つの目標のつり合い", tradeoffShort: "一方を良くすると、もう一方はどれだけ悪くなるか", tradeoffText: "線の上の点は、どれも片方だけをこれ以上良くできない計画です。", secondGoal: "比べる相手", noTradeoff: "この 2 つは両立します。どちらも最良にできます。", balanced: "つり合いのよい点です。",
+  safetyTitle: "数字がずれても大丈夫か", safetyShort: "見積もりが外れたときの強さと、備えの値段", safetyText: "需要や時間は見積もりです。数字がばらばらにずれた 2,000 通りで試します。", spread: "ずれの大きさ", survives: "いまの計画は {0} の場合で成り立ちます。", weakest: "いちばん弱いのは「{0}」で、{1} の場合に破れます。", sureness: "条件ごとの確かさ（%）", allHold: "すべて守れる割合", noSafety: "このずれに耐える計画はありません。",
+  othersShort: "値はほぼ同じで、中身が違う計画", whyTitle: "「{0}」を変えたら？", whyWish: "いまは {0} です。いくつにしたいですか？", whyAsk: "調べる", alsoChanges: "ほかの変更:", whyHint: "名前を押すと、変えたときの影響が分かります。",
+  usePlan: "使用中にする", pinnedNote: "使用中の計画にしました。条件が変わったら、変更の少ない計画を探せます。", inUse: "使用中の計画と同じです。", differs: "使用中の計画と {0} か所違います", stayClose: "変更を減らす", closeTitle: "変更の少ない計画", closeText: "変更を減らすと、値がどれだけ下がるかを示します。", changesCount: "変更の数",
+  notifyMe: "終わったら知らせる", willNotify: "終わったら通知します。",
+  then: "次に", mayGiveUp: "先の目標から譲る", addSecondGoal: "2 つ目の目標を追加", addGoal: "目標を追加", goalName: "目標", effectOn: "「{0}」への効果",
 };
 const EN = {
   home: "Home", model: "Model", compare: "Compare", connect: "Connect AI", settings: "Settings",
@@ -173,6 +181,14 @@ const EN = {
   aiUse: "Use", aiModel: "Model", aiLocal: "On this computer", aiLocalText: "Private and free. Nothing leaves this computer.", aiLocalNone: "Not available for this computer.", aiDownload: "{0} (download {1})", downloading: "Downloading",
   aiClaudeText: "The strongest choice. Your material is sent to Anthropic.", aiKey: "API key", aiKeyKept: "Saved", aiKeyOptional: "Key, if needed",
   aiServer: "Another server", aiServerText: "Any server with the OpenAI chat protocol.", aiFound: "Running now: {0}", aiManaged: "This server uses {0}.", aiNone: "The operator of this server has not set up an AI.", aiPasteInstead: "Copy and paste with a chat app instead",
+  advice: "Check your model", exportCalendar: "Calendar (.ics)",
+  askMore: "Go further", takePlan: "Take this plan", nothingChanges: "Nothing changes.", no: "No", asList: "Show as a list", asGrid: "Show as a grid",
+  tradeoffTitle: "Balance two goals", tradeoffShort: "What one goal costs the other", tradeoffText: "Each point is a plan that cannot improve in one goal without losing in the other.", secondGoal: "Second goal", noTradeoff: "These two agree. One plan is best for both.", balanced: "A good balance.",
+  safetyTitle: "Play it safe", safetyShort: "What if the numbers are a little wrong", safetyText: "Demands and durations are estimates. This tries 2,000 versions in which each number is off by chance.", spread: "How far off", survives: "Your plan works in {0} of them.", weakest: "The weakest point is “{0}”, which breaks in {1}.", sureness: "Certainty of each limit (%)", allHold: "All limits hold in", noSafety: "No plan withstands this.",
+  othersShort: "Similar value, different content", whyTitle: "Why not something else for “{0}”?", whyWish: "It is {0} now. What do you have in mind?", whyAsk: "Find out", alsoChanges: "Also changes:", whyHint: "Press a name to see what a change would cost.",
+  usePlan: "Use this plan", pinnedNote: "This is now the plan in use. If something changes, EiyaOpt can stay close to it.", inUse: "Same as the plan in use.", differs: "{0} decisions differ from the plan in use", stayClose: "Change less", closeTitle: "Few changes", closeText: "See what the value loses if fewer decisions change.", changesCount: "Changes",
+  notifyMe: "Notify me", willNotify: "You will get a notification.",
+  then: "Then", mayGiveUp: "may take from the goal before", addSecondGoal: "Add a second goal", addGoal: "Add a goal", goalName: "goal", effectOn: "Effect on “{0}”",
 };
 const TABLES = { ja: JA, en: EN };
 let lang = "en";

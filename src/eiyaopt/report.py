@@ -107,7 +107,8 @@ def fragment(p: Problem, r: Result, lang: str = "en", *, limit: int = 1000, mode
     return f'<div class="eiyaopt">{"".join(parts)}</div>'
 
 
-def html(p: Problem, r: Result, lang: str = "en") -> str:
+def page(p: Problem, r: Result, lang: str = "en", *, model: bool = True) -> str:
+    """A complete document that loads nothing from the network."""
     tokens = (Path(__file__).parent / "studio" / "assets" / "tokens.css").read_text(
         encoding="utf8"
     )
@@ -118,5 +119,8 @@ def html(p: Problem, r: Result, lang: str = "en") -> str:
         "style-src 'unsafe-inline'\">"
         f"<title>{escape(p.name)}</title><style>{tokens}"
         "body{margin:0;background:var(--surface)}"
-        f"{_STYLE}</style></head><body>{fragment(p, r, lang)}</body></html>"
+        f"{_STYLE}</style></head><body>{fragment(p, r, lang, model=model)}</body></html>"
     )
+
+
+html = page

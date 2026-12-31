@@ -15,16 +15,17 @@ import tempfile
 import threading
 from pathlib import Path
 
-from . import insights, landscape, report, text, workbook
+from . import calendars, insights, landscape, report, text, workbook
 from .autopilot import impact, recipe
 from .autopilot.material import Table
 from .export import export
 from .io import read_problem
 from .schema import Problem, Request, Result, loads
 from .solver import recognize, solve
+from .verify import verify
 
 
-def analyze(p: Problem) -> dict:
+def analyze(p: Problem, lang: str = "en") -> dict:
     kinds = [v.kind for v in p.decisions]
     mip = any(k != "continuous" for k in kinds)
     kind = "NLP" if p.definitions else "QP" if p.quadratic else "LP"
@@ -35,6 +36,7 @@ def analyze(p: Problem) -> dict:
         "nonzeros": sum(len(r.terms) for r in p.constraints),
         "class": ("MI" if mip else "") + kind,
         "structure": recognize(p),
+        "advice": insights.advise(p, lang),
     }
 
 
@@ -82,6 +84,10 @@ def _document(request: dict):
     p = _model(request)
     r = Result.model_validate(request["result"]) if request.get("result") else None
     lang = request.get("lang", "en")
+    if request["to"] == "ics":
+        if r is None or not r.values:
+            raise ValueError("Solve the model first")
+        return {"content": calendars.ics(p, r.values)}
     if request["to"] == "xlsx":
         return {"content": base64.b64encode(workbook.write(p, r, lang)).decode()}
     if r is None:
@@ -141,13 +147,37 @@ def _why(request: dict):
     return insights.why_not(_model(request), r, request["name"], **_some(request, *keys))
 
 
+def _check(request: dict):
+    """A plan from elsewhere, judged like one of the solver."""
+    p, values = _model(request), request["values"]
+    plan = {v.name: values[v.name] for v in p.decisions if v.name in values}
+    check = verify(p, plan)
+    if not check.valid:
+        raise ValueError(f"This plan breaks a limit: {check.violations[0]}")
+    bound, gap = request.get("bound"), None
+    if bound is not None:
+        gap = abs(check.objective - bound) / max(1e-10, abs(check.objective))
+    proven = gap is not None and gap <= 1e-9 and not p.goals
+    r = Result(
+        status="optimal" if proven else "feasible",
+        engine="given",
+        objective=check.objective,
+        values=plan,
+        bound=bound,
+        gap=gap,
+        details={"verified": True, "max_violation": check.max_violation},
+    )
+    return _explained(p, r, request.get("lang", "en"))
+
+
 # Every question about a model that a process answers without reporting progress.
 _ANSWERS = {
     "convert": _convert,
     "export": lambda q: {"content": export(_model(q), q["to"])},
     "document": _document,
     "alternatives": _alternatives,
-    "analyze": lambda q: analyze(_model(q)),
+    "check": _check,
+    "analyze": lambda q: analyze(_model(q), q.get("lang", "en")),
     "relax": lambda q: insights.relax(_model(q), time_limit=q.get("time_limit", 10)),
     "recipe": _recipe,
     "impact": lambda q: impact.compare(_model(q), q["values"], q.get("today")),
@@ -165,6 +195,8 @@ def _explained(p: Problem, r: Result, lang: str) -> dict:
     out = r.model_dump()
     out["explanation"] = insights.explain(p, r, lang)
     out["constraints"] = insights.rows(p, r.values) if r.values else []
+    out["advice"] = insights.advise(p, lang)
+    out["calendar"] = bool(r.values and calendars.events(p, r.values, calendars.next_monday()))
     return out
 
 

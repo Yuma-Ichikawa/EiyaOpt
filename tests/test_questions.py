@@ -3,12 +3,14 @@
 import itertools
 import json
 import random
+from datetime import date
 
 import pytest
 
 from eiyaopt import (
     Goal,
     Model,
+    advise,
     dump,
     export,
     parse,
@@ -21,6 +23,7 @@ from eiyaopt import (
     verify,
     why_not,
 )
+from eiyaopt.calendars import ics
 from eiyaopt.cli import main
 from eiyaopt.insights import closeness, differences, modify, price_of_safety
 from eiyaopt.verify import evaluate
@@ -247,3 +250,52 @@ def test_command_line(tmp_path, capsys):
     page = tmp_path / "plan.html"
     assert main(["watch", str(model), "--once", "-o", str(page)]) == 0
     assert "Workshop" in page.read_text(encoding="utf8")
+
+
+def test_advice():
+    p = parse(
+        "max: 3 a + 2 b + c\nidle: a <= 10\nunits: 1000000000 a + 0.5 b <= 4\nnever: a >= 20\n"
+        "c <= 3\na <= 9\nint d"
+    )
+    found = {(q["kind"], q["name"]) for q in advise(p, most=20)}
+    assert found == {
+        ("impossible", "never"), ("idle", "idle"), ("units", "units"), ("unused", "d"),
+    }  # fmt: skip
+    assert advise(p)[0]["kind"] == "impossible"
+    assert [q["name"] for q in advise(parse("max: x + y\na: x - y <= 5\nb: y >= 1"))] == ["y"]
+    for text in (PLAN, "min: 3 x + 2 y\na: x + y >= 4", "min: x\na: x + y = 3\ny <= 2"):
+        assert advise(parse(text)) == []
+    assert "単位" in next(q["text"] for q in advise(p, "ja", most=20) if q["kind"] == "units")
+
+
+def test_calendar(tmp_path):
+    p = parse(
+        "max: s[Anna,Mon] + 2 s[Ben,1/6]\na: s[Anna,Mon] + s[Ben,1/6] <= 3\nint s[Ben,1/6]"
+        "\nbin s[Anna,Mon]"
+    )
+    r = solve(p)
+    text = ics(p, r.values, date(2027, 1, 4))
+    assert "DTSTART;VALUE=DATE:20270106" in text and "SUMMARY:Ben × 3" in text
+    long = ics(p.model_copy(update={"name": "計画" * 60}), r.values, date(2027, 1, 4))
+    assert all(len(line.encode()) <= 75 for line in long.split("\r\n"))
+    with pytest.raises(ValueError, match="days"):
+        ics(parse(PLAN), {"chair": 1, "desk": 1})
+    model = tmp_path / "week.eiya"
+    week = "max: 青木_月 + 青木_火\na: 青木_月 + 青木_火 <= 1\nbin 青木_月, 青木_火"
+    model.write_text(week, encoding="utf8")
+    assert main(["solve", str(model), "-o", str(tmp_path / "week.ics")]) == 0
+    assert "SUMMARY:青木" in (tmp_path / "week.ics").read_text(encoding="utf8")
+
+
+def test_notebook():
+    pytest.importorskip("IPython")
+    from IPython.testing.globalipapp import start_ipython
+    from IPython.utils.capture import capture_output
+
+    shell = start_ipython()
+    shell.display_formatter.active_types = ["text/plain", "text/html"]
+    shell.run_line_magic("load_ext", "eiyaopt")
+    with capture_output() as shown:
+        shell.run_cell_magic("eiya", "plan --time-limit 5", PLAN)
+    assert shell.user_ns["plan"].status == "optimal"
+    assert "srcdoc" in shown.outputs[0].data["text/html"]

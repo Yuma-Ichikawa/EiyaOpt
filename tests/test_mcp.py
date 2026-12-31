@@ -52,6 +52,15 @@ def test_tools(env):
             assert data["values"] == {"chair": 22, "desk": 11}
             assert "1,760" in data["explanation"]["headline"] and r.content[0].text
 
+            r = await call("balance_goals", model=MODEL, second="wood", points=4)
+            assert r.structured_content["points"][0]["value"] == 1760
+            r = await call("why_not", model=MODEL, decision="desk", value=25)
+            assert r.structured_content["possible"] is False
+            r = await call("price_of_safety", model=MODEL, spread=0.05)
+            assert r.structured_content["levels"][0]["value"] == 1760
+            r = await call("replan", model=MODEL, old={"chair": 20, "desk": 11}, within=0.06)
+            assert r.structured_content["changes"] == []
+
             r = await call("solve_optimization", model="max: x\nc: x + <= 3")
             assert r.is_error and "Line 2" in r.content[0].text  # enough to repair the model
 

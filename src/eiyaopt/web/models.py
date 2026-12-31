@@ -16,6 +16,7 @@ from ..workers import Busy, WorkerFailed, Workers
 from .gate import Gate, documented, failures
 from .requests import (
     AlternativesRequest,
+    CheckRequest,
     ConvertRequest,
     DocumentRequest,
     ExportRequest,
@@ -96,7 +97,7 @@ def _helping(app: FastAPI, gate: Gate, workers: Workers):
     @app.post("/api/analyze", openapi_extra=documented(ModelRequest))
     async def analyze(job=Depends(gate.accept(ModelRequest))):
         with failures():
-            request = {"op": "analyze", "model": job.model.model_dump()}
+            request = {"op": "analyze", "model": job.model.model_dump(), "lang": job.lang}
             return await workers.call(request, timeout=30)
 
     @app.post("/api/relax", openapi_extra=documented(ModelRequest))
@@ -108,7 +109,7 @@ def _helping(app: FastAPI, gate: Gate, workers: Workers):
 
     @app.post("/api/document", openapi_extra=documented(DocumentRequest))
     async def document(job=Depends(gate.accept(DocumentRequest))):
-        """An Excel workbook (base64) or a self-contained HTML report."""
+        """An Excel workbook (base64), a self-contained HTML report or an iCalendar file."""
         request = {"op": "document", "to": job.target, "lang": job.lang}
         request |= {"model": job.model.model_dump(), "result": None}
         if job.result:
@@ -144,6 +145,11 @@ def _asking(app: FastAPI, gate: Gate, workers: Workers):
     async def ask(op: str, job, seconds: float):
         with failures():
             return await workers.call({"op": op, **job.model_dump()}, timeout=seconds + 30)
+
+    @app.post("/api/check", openapi_extra=documented(CheckRequest))
+    async def check(job=Depends(gate.accept(CheckRequest))):
+        """Check and explain a plan that was made elsewhere."""
+        return await ask("check", job, 0)
 
     @app.post("/api/tradeoff", openapi_extra=documented(TradeoffRequest))
     async def tradeoff(job=Depends(gate.accept(TradeoffRequest))):

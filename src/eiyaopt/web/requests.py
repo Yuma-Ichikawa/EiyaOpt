@@ -29,12 +29,13 @@ class ExportRequest(Strict):
 
 class ModelRequest(Strict):
     model: Problem
+    lang: Literal["ja", "en"] = "en"
 
 
 class DocumentRequest(Strict):
     model: Problem
     result: Result | None = None
-    target: Literal["xlsx", "html"]
+    target: Literal["xlsx", "html", "ics"]
     lang: Literal["ja", "en"] = "en"
 
 
@@ -54,6 +55,13 @@ class SweepRequest(Strict):
     stop: float
     steps: int = Field(default=11, ge=2, le=51)
     time_limit: float = Field(default=5, gt=0, le=60)
+
+
+class CheckRequest(Strict):
+    model: Problem
+    values: dict[str, float]
+    bound: float | None = Field(default=None, description="Best value that is still possible")
+    lang: Literal["ja", "en"] = "en"
 
 
 class TradeoffRequest(Strict):

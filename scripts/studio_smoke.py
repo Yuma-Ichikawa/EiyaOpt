@@ -128,7 +128,7 @@ def explore(browser):
     page.keyboard.press("ControlOrMeta+z")
     expect(value(page)).to_have_text("4,610", timeout=15000)
 
-    page.get_by_role("button", name="Find other plans").click()
+    page.locator(".list button", has_text="Find other plans").click()
     expect(page.locator("dialog .notice").first).to_be_visible(timeout=20000)
     audit(page, "alternatives")
     page.keyboard.press("Escape")
@@ -144,6 +144,81 @@ def explore(browser):
     report = page.context.new_page()
     report.goto((folder / "report.html").as_uri())
     expect(report.locator(".hero")).to_have_text("4,610")
+
+
+def questions(browser):
+    """Trade-offs, safety, reasons, a plan in use, a second goal, grids and calendars."""
+    page = open_page(browser)
+    page.locator(".tile", has_text="Production plan").click()
+    expect(value(page)).to_have_text("4,610", timeout=15000)
+
+    page.locator(".list button", has_text="Balance two goals").click()
+    expect(page.locator("dialog .plot svg")).to_be_visible(timeout=30000)
+    expect(page.locator("dialog")).to_contain_text("A good balance.")
+    audit(page, "tradeoff")
+    page.locator("dialog input[type=range]").focus()
+    page.keyboard.press("Home")
+    expect(page.locator("dialog")).to_contain_text("4,610 (0)")
+    page.locator("dialog").get_by_label("Second goal").select_option("paint")
+    expect(page.locator("dialog figcaption")).to_contain_text("paint", timeout=30000)
+    page.keyboard.press("Escape")
+
+    page.locator(".list button", has_text="Play it safe").click()
+    expect(page.locator("dialog .plot svg")).to_be_visible(timeout=30000)
+    audit(page, "safety")
+    page.locator("dialog").get_by_role("button", name="5%", exact=True).click()
+    expect(page.locator("dialog .plot svg")).to_be_visible(timeout=30000)
+    page.locator("dialog").get_by_role("button", name="Take this plan").click()
+    expect(value(page)).not_to_have_text("4,610", timeout=15000)
+    expect(page.locator(".seal")).to_have_count(0)  # a plan with reserves is not proven best
+    page.locator("#solve").click()
+    expect(value(page)).to_have_text("4,610", timeout=15000)
+
+    page.get_by_role("button", name="Use this plan").click()
+    expect(page.get_by_text("Same as the plan in use.")).to_be_visible()
+    page.get_by_role("button", name="shelf", exact=True).click()
+    page.locator("dialog").get_by_label("What do you have in mind").fill("0")
+    page.locator("dialog").get_by_role("button", name="Find out").click()
+    expect(page.locator("dialog .notice")).to_contain_text("worse by", timeout=20000)
+    audit(page, "why not")
+    page.locator("dialog").get_by_role("button", name="Take this plan").click()
+    expect(page.locator(".notice", has_text="differ from the plan in use")).to_be_visible(
+        timeout=15000
+    )
+    page.get_by_role("button", name="Change less").click()
+    expect(page.locator("dialog .plot svg")).to_be_visible(timeout=30000)
+    audit(page, "few changes")
+    page.keyboard.press("Escape")
+
+    page.get_by_role("button", name="Add a second goal").click()
+    page.locator("[data-cell='v:0:5']").fill("1")
+    page.keyboard.press("Tab")
+    expect(page.locator(".points", has_text="goal1")).to_be_visible(timeout=20000)
+    audit(page, "second goal")
+    page.get_by_role("button", name="Formula").click()
+    expect(page.locator("textarea.source")).to_have_value(re.compile("then min within 5%: goal1"))
+
+    page = open_page(browser)
+    page.locator(".tile", has_text="Assign people to tasks").click()
+    expect(page.locator(".matrix")).to_be_visible(timeout=15000)
+    audit(page, "grid")
+    page.locator(".matrix .cell").nth(1).click()
+    expect(page.locator("dialog .notice")).to_be_visible(timeout=20000)
+    page.keyboard.press("Escape")
+    page.get_by_role("button", name="Show as a list").click()
+    expect(page.locator(".matrix")).to_have_count(0)
+
+    page.evaluate(
+        "eiyaopt.openContent('a.eiya', 'max: Anna_Mon + 2 Ben_Tue + Anna_Tue\\nmon: Anna_Mon + Anna_Tue <= 1"
+        "\\ntue: Ben_Tue + Anna_Tue <= 1\\nloose: Anna_Mon <= 9\\nbin Anna_Mon, Ben_Tue, Anna_Tue')"
+    )
+    expect(page.locator(".points", has_text="holds for every plan")).to_be_visible(timeout=15000)
+    page.get_by_role("button", name="Show as a grid").click()
+    expect(page.locator(".matrix .on")).to_have_count(2)
+    with page.expect_download() as download:
+        page.get_by_role("button", name="Export and share").first.click()
+        page.get_by_role("menuitem", name="Calendar (.ics)").click()
+    assert "SUMMARY:Ben" in Path(download.value.path()).read_text(encoding="utf8")
 
 
 def repair_and_compare(browser):
@@ -336,6 +411,7 @@ def main():
             editing,
             files,
             explore,
+            questions,
             repair_and_compare,
             picture,
             ground,

@@ -1,6 +1,20 @@
 // Japanese for the messages of the Python library, which speaks English.
 // {0} stands for a name or number. Specific patterns come before general ones.
 export const MESSAGES_JA = [
+  ["A calendar needs decisions over days, such as shift[Anna,Mon] or Anna_2027-01-04", "カレンダーには、「青木_月」のように日にちや曜日を含む決めごとが必要です"],
+  ["Name a second goal, or a limit whose use should shrink", "2 つ目の目標か、使用量を減らしたい条件を選んでください"],
+  ["There is no goal and no limit with the name {0}", "「{0}」という目標や条件はありません"],
+  ["The model has no plan yet. Solve it first", "まだ計画がありません。先に計算してください"],
+  ["This plan breaks a limit: {0}", "この計画は条件を破ります: {0}"],
+  ["The plan to start from breaks a limit: {0}", "出発点の計画は条件を破ります: {0}"],
+  ["The plan to start from has no value for {0}", "出発点の計画に {0} の値がありません"],
+  ["A spread is a share between 0 and 1, such as 0.1 for ten percent", "ずれは 0 から 1 の割合で指定してください（10% なら 0.1）"],
+  ["Two goals have the same name", "同じ名前の目標が 2 つあります"],
+  ["The goal {0} uses the undefined variable {1}", "目標 {0} に未定義の変数 {1} があります"],
+  ["a further goal comes after the first one", "2 つ目以降の目標は、最初の目標の後に書いてください"],
+  ["The LP and MPS formats hold a single goal here. Choose text, JSON or Python", "LP / MPS 形式で書き出せる目標は 1 つです。テキスト、JSON、Python のいずれかを選んでください"],
+  ["The Excel layout holds a single goal. Choose text, JSON or Python", "Excel の形式に入る目標は 1 つです。テキスト、JSON、Python のいずれかを選んでください"],
+  ["No plan better than the one given was found", "渡された計画より良いものは見つかりませんでした"],
   ["Found a grouping with the fewest groups", "グループの数が最小となる分け方を求めました"],
   ["There are too few groups", "グループの数が足りません"],
   ["Found the most even split of the work", "仕事を最も均等に分ける方法を求めました"],

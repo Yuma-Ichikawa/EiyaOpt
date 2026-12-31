@@ -6,6 +6,8 @@ import { format, said, t } from "./i18n.js";
 import { change, isCurved, isSmall, persist, state } from "./store.js";
 import { countTo, gauge, seal } from "./brand.js";
 import * as stage from "./stage.js";
+import { grids, matrix } from "./grid.js";
+import { pin, pinned, questions, whyNot } from "./questions.js";
 
 const TONES = {
   optimal: ["good", "check"], feasible: ["warn", "info"], infeasible: ["bad", "warning"],
@@ -52,6 +54,7 @@ function running(hooks) {
     h("p", { class: "secondary footnote" }, last?.gap != null ? `${t("gap")} ${format(100 * last.gap, 2)}%` : t("bestSoFar")),
     picture(() => trace.length > 1 && progressChart(trace)),
     h("div", { class: "row row-wrap" }, button(t("stop"), hooks.stop, { icon: "stop" }),
+      now > 5 && hooks.canNotify() && button(t("notifyMe"), hooks.notify, { icon: "bell" }),
       h("span", { class: "footnote secondary" }, t("stopHint"))));
 }
 
@@ -78,20 +81,24 @@ function finished(r, hooks) {
     h("p", { class: "strong" }, story.headline),
     story.points.length ? h("ul", { class: "points" }, story.points.map(p =>
       h("li", null, icon("info"), h("span", null, p.text)))) : null,
+    r.advice?.length > 0 && !state.stale && h("ul", { class: "points", "aria-label": t("advice") }, r.advice.map(a =>
+      h("li", { class: a.serious ? "strong" : "" }, icon(a.serious ? "warning" : "help"), h("span", null, a.text)))),
     r.status === "infeasible" && relaxation(model, hooks),
   ];
   const has = Object.keys(r.values).length > 0;
   if (!has) return [...head, r.status === "error" ? details(r) : null].filter(Boolean);
   const tabs = [["answer", t("answer")], ["conditions", t("conditions")], ["graph", t("graph")], ["details", t("details")]];
-  const body = { answer: () => answer(r, model), conditions: () => conditions(r), graph: () => graph(r, model), details: () => details(r) };
+  const body = { answer: () => answer(r, model, hooks), conditions: () => conditions(r), graph: () => graph(r, model), details: () => details(r) };
   return [...head,
     h("div", { class: "row row-wrap" },
+      button(t("usePlan"), () => { pin(r, model); hooks.refreshResult(); }, { icon: "pin", disabled: state.stale }),
       button(t("saveScenario"), () => keep(r, model, hooks), { icon: "camera" }),
-      !model.quadratic?.length && button(t("others"), event => others(event.currentTarget, r, model, hooks), { icon: "sparkle" }),
       iconButton("share", t("exportMenu"), event => hooks.exportMenu(event.currentTarget))),
-    whatIf(r, model, hooks),
+    !state.stale && pinned(r, model, hooks),
     segmented(t("resultView"), tabs, state.tab, value => { state.tab = value; hooks.refreshResult(); }),
     body[state.tab](),
+    whatIf(r, model, hooks),
+    !state.stale && questions(r, model, hooks),
   ].filter(Boolean);
 }
 
@@ -150,28 +157,25 @@ function whatIf(r, model, hooks) {
       h("div", { class: "row spread" }, h("span", { class: "row" }, t("value"), out), use)));
 }
 
-async function others(anchor, r, model, hooks) {
-  anchor.disabled = true;
-  try {
-    const { explanation, constraints, model: _, ...result } = r;
-    const plans = await call("/api/alternatives", { model, result });
-    const show = changes => changes.slice(0, 5).map(c => `${c.name} ${format(c.from)} → ${format(c.to)}`).join(t("separator"))
-      + (changes.length > 5 ? t("separator") + t("moreChanges", changes.length - 5) : "");
-    const dialog = sheet(t("othersTitle"), h("div", { class: "stack" },
-      h("p", { class: "secondary" }, plans.length ? t("othersText") : t("noOthers")),
-      plans.map((p, i) => h("div", { class: "notice" }, h("div", { class: "stack-tight" },
-        h("div", { class: "row spread" }, h("span", { class: "strong" }, t("plan", i + 1)),
-          h("span", { class: "strong" }, t("change", format(p.objective), signed(p.objective - r.objective)))),
-        h("p", null, show(p.changes)),
-        h("div", { class: "row" }, button(t("saveScenario"), () => keep({ ...p, status: "feasible" }, model, hooks), { icon: "camera" })))))),
-    { closeLabel: t("close") });
-    dialog.focus();
-  } catch (error) { toast(error.message); }
-  anchor.disabled = false;
+function answer(r, m, hooks) {
+  const names = Object.keys(r.values);
+  const { found, rest } = grids(names, r.values);
+  const ask = name => whyNot(name, r, m, hooks);
+  if (!found.length || state.asList) {
+    return h("div", { class: "stack-tight" }, found.length > 0 && listing(true), list(names, r, m, ask));
+  }
+  return h("div", { class: "stack" }, listing(false), found.map(g => h("div", { class: "stack-tight" },
+    g.title && found.length > 1 && h("h3", null, g.title), matrix(g.cells, { ask }))),
+  rest.length > 0 && list(rest, r, m, ask));
 }
 
-function answer(r, m) {
-  const entries = Object.entries(r.values);
+const listing = asList => h("div", { class: "row" }, button(t(asList ? "asGrid" : "asList"), () => {
+  state.asList = !asList;
+  document.dispatchEvent(new CustomEvent("refresh-result"));
+}, { icon: asList ? "table" : "model", class: "plain" }));
+
+function list(names, r, m, ask) {
+  const entries = names.map(k => [k, r.values[k]]);
   const zeros = entries.filter(([, x]) => Math.abs(x) < 1e-9).length;
   const shown = entries.filter(([, x]) => state.showZero || zeros === entries.length || Math.abs(x) >= 1e-9);
   const largest = Math.max(1e-12, ...shown.map(([, x]) => Math.abs(x)));
@@ -183,15 +187,15 @@ function answer(r, m) {
         h("th", { scope: "col" }, h("span", { class: "visually-hidden" }, t("graph"))),
         straight && h("th", { scope: "col", class: "number" }, t("contribution")))),
       h("tbody", null, shown.slice(0, 300).map(([k, x]) => h("tr", null,
-        h("th", { scope: "row" }, k),
+        h("th", { scope: "row" }, h("button", { type: "button", class: "why", title: t("whyTitle", k), onclick: () => ask(k) }, k)),
         h("td", { class: "number strong" }, kinds.get(k) === "binary" && x === 1 ? h("span", { title: "1" }, "✓ 1") : format(x)),
         h("td", null, meter(Math.abs(x) / largest)),
         straight && h("td", { class: "number secondary" }, format((m.objective[k] || 0) * x)))))) ),
     shown.length > 300 && h("p", { class: "footnote secondary" }, t("andMore", shown.length - 300)),
-    zeros > 0 && zeros < entries.length && h("label", { class: "row footnote" }, h("input", {
+    h("div", { class: "row spread row-wrap footnote" }, zeros > 0 && zeros < entries.length && h("label", { class: "row" }, h("input", {
       type: "checkbox", checked: Boolean(state.showZero),
       onchange: event => { state.showZero = event.target.checked; document.dispatchEvent(new CustomEvent("refresh-result")); },
-    }), t("showZero")));
+    }), t("showZero")), h("span", { class: "secondary" }, t("whyHint"))));
 }
 
 function meter(share) {

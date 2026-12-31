@@ -107,8 +107,10 @@ function table(m, hooks) {
     n.variables.find(v => v.name === from).name = to;
     n.objective = rekey(n.objective, from, to);
     n.constraints.forEach(c => { c.terms = rekey(c.terms, from, to); });
+    (n.goals || []).forEach(g => { g.objective = rekey(g.objective, from, to); });
     (n.quadratic || []).forEach(q => { if (q.a === from) q.a = to; if (q.b === from) q.b = to; });
   }, true);
+  const goals = m.goals || [];
 
   const boundary = (i, key) => x => {
     const v = state.current.variables[i];
@@ -121,7 +123,7 @@ function table(m, hooks) {
 
   const variables = h("table", { class: "sheet-table", onpaste: event => paste(event, hooks) },
     h("caption", { class: "visually-hidden" }, t("decisions")),
-    h("thead", null, h("tr", null, [t("name"), t("kind"), t("lower"), t("upper"), t("effect")].map((x, i) =>
+    h("thead", null, h("tr", null, [t("name"), t("kind"), t("lower"), t("upper"), t("effect"), ...goals.map(g => t("effectOn", g.name))].map((x, i) =>
       h("th", { scope: "col", class: i > 1 ? "number" : "" }, x)), actions())),
     h("tbody", null, m.variables.map((v, i) => h("tr", null,
       nameCell(t("fieldOf", v.name, t("name")), v.name, names, to => rename(v.name, to), `v:${i}:0`),
@@ -138,10 +140,13 @@ function table(m, hooks) {
       numberCell(t("fieldOf", v.name, t("upper")), v.ub, boundary(i, "ub"), { empty: true, key: `v:${i}:3` }),
       numberCell(t("fieldOf", v.name, t("effect")), m.objective[v.name] || 0,
         x => act(n => setTerm(n.objective, n.variables[i].name, x)), { key: `v:${i}:4` }),
+      goals.map((g, j) => numberCell(t("coefficient", g.name, v.name), g.objective[v.name] || 0,
+        x => act(n => setTerm(n.goals[j].objective, n.variables[i].name, x)), { key: `v:${i}:${5 + j}` })),
       h("td", null, iconButton("trash", t("remove", v.name), () => act(n => {
         n.variables.splice(i, 1);
         delete n.objective[v.name];
         n.constraints.forEach(c => delete c.terms[v.name]);
+        (n.goals || []).forEach(g => delete g.objective[v.name]);
         n.quadratic = (n.quadratic || []).filter(q => q.a !== v.name && q.b !== v.name);
       }, true), { disabled: m.variables.length === 1 }))))));
 
@@ -171,13 +176,38 @@ function table(m, hooks) {
           value => act(n => { n.sense = value; }, true))),
       preview,
       m.quadratic?.length ? h("div", { class: "notice" }, h("div", null, t("quadraticNote")),
-        button(t("editFormula"), () => { state.view = "text"; refresh(); }, { class: "plain" })) : null),
+        button(t("editFormula"), () => { state.view = "text"; refresh(); }, { class: "plain" })) : null,
+      goals.map((g, i) => furtherGoal(g, i, goals, act)),
+      h("div", { class: "row" }, button(t(goals.length ? "addGoal" : "addSecondGoal"), () => act(n => {
+        n.goals = [...(n.goals || []), { name: unique(t("goalName"), new Set(goals.map(g => g.name))), sense: "min", objective: {}, offset: 0, within: 0.05 }];
+      }, true), { icon: "plus", class: "plain" }))),
     group(t("decisions"), t("decisionsHint"), variables, button(t("addVariable"), () => act(n => {
       n.variables.push({ name: unique("x", names), kind: "continuous", lb: 0, ub: null });
     }, true), { icon: "plus", class: "plain" })),
     group(t("limits"), t("limitsHint"), limits, button(t("addConstraint"), () => act(n => {
       n.constraints.push({ name: unique("c", rowNames), terms: {}, op: "<=", rhs: 0 });
     }, true), { icon: "plus", class: "plain" })));
+}
+
+// Then, among the plans that are good enough so far: another direction, name and allowance.
+function furtherGoal(g, i, goals, act) {
+  const id = `goal-${i}`;
+  const name = h("input", { value: g.name, "aria-label": t("name"), maxlength: 256, autocomplete: "off", onchange: () => {
+    const next = name.value.trim();
+    if (!next || goals.some((q, j) => j !== i && q.name === next)) return mark(name, t(next ? "duplicate" : "needName", next));
+    return act(n => { n.goals[i].name = next; }, true);
+  } });
+  const allowance = h("input", { id, class: "number", inputmode: "decimal", value: String(+(100 * g.within).toPrecision(6)), autocomplete: "off", onchange: () => {
+    const x = parseNumber(allowance.value);
+    if (!(x >= 0 && x <= 100)) return mark(allowance, t("badNumber"));
+    clear(allowance);
+    return act(n => { n.goals[i].within = x / 100; });
+  } });
+  return h("div", { class: "further" }, h("span", { class: "strong" }, t("then")),
+    h("select", { "aria-label": t("direction"), value: g.sense, onchange: event => act(n => { n.goals[i].sense = event.target.value; }) },
+      [["min", t("minimize")], ["max", t("maximize")]].map(([k, x]) => h("option", { value: k }, x))), name,
+    h("label", { for: id, class: "footnote secondary" }, t("mayGiveUp")), h("div", { class: "row" }, allowance, "%"),
+    iconButton("trash", t("remove", g.name), () => act(n => n.goals.splice(i, 1), true)));
 }
 
 const actions = () => h("th", { scope: "col" }, h("span", { class: "visually-hidden" }, t("actions")));
@@ -212,6 +242,7 @@ function paste(event, hooks) {
         if (kind === "v") {
           next.objective = rekey(next.objective, item.name, name);
           next.constraints.forEach(c => { c.terms = rekey(c.terms, item.name, name); });
+          (next.goals || []).forEach(g => { g.objective = rekey(g.objective, item.name, name); });
           (next.quadratic || []).forEach(q => { if (q.a === item.name) q.a = name; if (q.b === item.name) q.b = name; });
         }
         item.name = name;
@@ -225,7 +256,10 @@ function paste(event, hooks) {
       if (kind === "v") {
         if (target === 2) item.lb = x;
         else if (target === 3) item.ub = x;
-        else if (target === 4) { if (x) next.objective[item.name] = x; else delete next.objective[item.name]; }
+        else {
+          const terms = target === 4 ? next.objective : next.goals?.[target - 5]?.objective;
+          if (terms) { if (x) terms[item.name] = x; else delete terms[item.name]; }
+        }
       } else if (target === 2) {
         item.rhs = x || 0;
       } else if (target - 3 < next.variables.length && target > 2) {

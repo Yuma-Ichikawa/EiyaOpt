@@ -7,6 +7,7 @@ import { persist, state } from "./store.js";
 import { countTo, seal } from "./brand.js";
 import { samples } from "./samples.js";
 import { withAI } from "./pages.js";
+import { bar, plan } from "./grid.js";
 
 export const ACCEPT = ".csv,.tsv,.xlsx,.xlsm,.docx,.pdf,.txt,.md,.png,.jpg,.jpeg,.webp";
 const draft = { goal: "", files: [] };
@@ -218,7 +219,7 @@ function finished(run, hooks) {
         button(t("newPlan"), () => { state.plan = null; draft.goal = ""; draft.files = []; hooks.go("home"); }, { icon: "plus" }))),
     h("div", { class: "grid" },
       h("div", { class: "span-main stack" }, solved ? headline(out) : impossible(out),
-        solved && out.groups.map(g => group(g, r.values, new Set(run.read?.tables.flatMap(x => x.numbers)))).filter(Boolean)),
+        solved && out.groups.map(g => plan(g, r.values, new Set(run.read?.tables.flatMap(x => x.numbers)))).filter(Boolean)),
       h("div", { class: "span-side stack" }, solved && saved(out), solved && usage(out.impact), reading(out, run), followUp(run, hooks))));
 }
 
@@ -250,49 +251,11 @@ function headline(out) {
     out.actions.length > 0 && h("ul", { class: "points" }, out.actions.map(x => h("li", null, icon("check"), h("span", null, x)))));
 }
 
-function bar(label, value, share, tone, text) {
-  const fill = h("i", { class: tone });
-  fill.style.width = `${100 * Math.max(0.004, Math.min(1, share))}%`;
-  return h("div", { class: "bar" }, h("span", { class: "footnote" }, label), h("span", { class: "track", "aria-hidden": "true" }, fill), h("span", { class: "number strong" }, text));
-}
 function versus(q, unit) {
   const top = Math.max(Math.abs(q.before), Math.abs(q.best), 1e-9);
   return h("div", { class: "bars" },
     bar(t(q.kind === "today" ? "todayPlan" : "byHandPlan"), q.before, Math.abs(q.before) / top, "before", withUnit(q.before, unit)),
     bar(t("bestPlan"), q.best, Math.abs(q.best) / top, "after", withUnit(q.best, unit)));
-}
-
-// Two keys make a grid, one key a list of bars. Zeros stay out of the way.
-function group(g, values, numbers) {
-  const cells = g.names.map((name, i) => ({ keys: g.keys[i], x: values[name] ?? 0 }));
-  const used = cells.filter(c => Math.abs(c.x) > 1e-7);
-  const yes = g.kind === "binary" || used.every(c => c.x === 1);
-  const card = (...body) => h("section", { class: "card stack" }, h("h2", null, g.name), body);
-  if (!used.length) return card(h("p", { class: "secondary" }, t("nothingChosen")));
-  const largest = Math.max(...used.map(c => Math.abs(c.x)));
-  const split = c => [c.keys[0], c.keys.slice(1).join(" · ")];
-  const rows = [...new Set(cells.map(c => c.keys[0]))];
-  // Assistants loop over all columns of a table. The ones that hold numbers are no choice.
-  const busy = new Set(used.map(c => split(c)[1]));
-  const columns = [...new Set(cells.map(c => split(c)[1]))].filter(c => busy.has(c) || !numbers.has(c));
-  if (cells[0].keys.length > 1 && rows.length <= 80 && columns.length <= 40) {
-    const at = new Map(cells.map(c => [split(c).join("\n"), c.x]));
-    return card(h("div", { class: "scroller" }, h("table", { class: "matrix" },
-      h("thead", null, h("tr", null, h("td"), columns.map(c => h("th", { scope: "col" }, c)))),
-      h("tbody", null, rows.map(row => h("tr", null, h("th", { scope: "row" }, row), columns.map(column => {
-        const x = at.get(`${row}\n${column}`);
-        const on = Math.abs(x ?? 0) > 1e-7;
-        const cell = h("td", { class: on ? "on" : "", title: on ? `${row}, ${column}: ${format(x)}` : null }, on ? (yes ? icon("check") : format(x, 2)) : "",
-          on && yes && h("span", { class: "visually-hidden" }, t("yes")));
-        if (on && !yes) cell.style.setProperty("--share", (0.25 + 0.75 * Math.abs(x) / largest).toFixed(3));
-        return cell;
-      })))))));
-  }
-  if (yes) return card(h("ul", { class: "row row-wrap" }, used.slice(0, 200).map(c => h("li", { class: "chip picked" }, icon("check"), c.keys.join(" · ") || g.name))),
-    used.length < cells.length && h("p", { class: "footnote secondary" }, t("notChosen", cells.length - used.length)));
-  const shown = [...used].sort((a, b) => Math.abs(b.x) - Math.abs(a.x)).slice(0, 40);
-  return card(h("div", { class: "bars" }, shown.map(c => bar(c.keys.join(" · ") || g.name, c.x, Math.abs(c.x) / largest, "after", format(c.x, 2)))),
-    used.length > shown.length && h("p", { class: "footnote secondary" }, t("andMore", used.length - shown.length)));
 }
 
 // Hours saved follow from what the person says, not from a guess.

@@ -3,7 +3,7 @@ import { language, t } from "./i18n.js";
 const KEY = "eiyaopt-studio";
 const defaults = {
   settings: { theme: "system", lang: "", auto: true, time_limit: 30, threads: 0, engine: "auto", picture: "auto", byHand: 0, perYear: 52 },
-  recents: [], scenarios: [], recipes: [], current: null, collapsed: false,
+  recents: [], scenarios: [], recipes: [], current: null, collapsed: false, pinned: null, asList: false,
 };
 
 function load() {
@@ -24,10 +24,10 @@ const past = [];
 const future = [];
 
 export function persist() {
-  const { settings, recents, scenarios, recipes, current, collapsed } = state;
+  const { settings, recents, scenarios, recipes, current, collapsed, pinned, asList } = state;
   const small = m => m && JSON.stringify(m).length < 400_000;
   const data = {
-    settings, collapsed, recipes, scenarios: scenarios.filter(x => small(x.model)),
+    settings, collapsed, recipes, pinned, asList, scenarios: scenarios.filter(x => small(x.model)),
     recents: recents.filter(x => small(x.model)), current: small(current) ? current : null,
   };
   try {

@@ -45,7 +45,7 @@ def add_parsers(sub):
     eye.add_argument("file", type=Path)
     eye.add_argument("--time-limit", type=float, default=10)
     eye.add_argument(
-        "-o", "--output", type=Path, help="also save each plan (.json, .xlsx, .html)"
+        "-o", "--output", type=Path, help="also save each plan (.json, .xlsx, .html, .ics)"
     )
     eye.add_argument("--once", action="store_true", help="solve once and stop")
 
@@ -122,7 +122,8 @@ def _why(parser, args) -> int:
     return 0
 
 
-def _save(p, r: Result, path: Path):
+def save(p, r: Result, path: Path):
+    """Write a plan in the format that the name of the file asks for."""
     kind = path.suffix.lower()
     if kind == ".xlsx":
         from ..workbook import write
@@ -132,6 +133,10 @@ def _save(p, r: Result, path: Path):
         from ..report import html
 
         path.write_text(html(p, r), encoding="utf8")
+    elif kind == ".ics":
+        from ..calendars import ics
+
+        path.write_bytes(ics(p, r.values).encode())
     else:
         path.write_text(r.model_dump_json(indent=2) + "\n", encoding="utf8")
 
@@ -165,7 +170,7 @@ def _watch(parser, args) -> int:
                         changes(moved)
                     old = r.values
                     if args.output:
-                        _save(p, r, args.output)
+                        save(p, r, args.output)
             except (ValueError, TypeError, OSError) as exc:
                 print(paint("31", str(exc)[:800]))
             print(paint("2", f"\n  Watching {args.file.name}. Press Ctrl+C to stop."), flush=True)

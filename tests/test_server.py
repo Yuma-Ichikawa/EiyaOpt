@@ -62,7 +62,8 @@ def test_contract(shared):
 
 @pytest.mark.parametrize(
     "path", ["/api/solve", "/api/solve/stream", "/api/convert", "/api/export", "/api/analyze",
-             "/api/relax", "/api/sweep", "/api/stop/x", "/mcp"]
+             "/api/relax", "/api/sweep", "/api/stop/x", "/api/tradeoff", "/api/replan",
+             "/api/safety", "/api/why", "/api/check", "/mcp"]
 )  # fmt: skip
 def test_every_endpoint_needs_the_token(shared, path):
     headers = {"Authorization": "Bearer no"}
@@ -332,3 +333,32 @@ def test_visitors_of_a_shared_server_cannot_choose_the_ai(shared):
     assert r.status_code == 403
     assert shared.post("/api/ai/download", json={"id": "x"}).status_code == 403
     assert "servers" not in shared.get("/api/ai").json()
+
+
+def test_questions(local):
+    text = "max: 45 a + 70 b\nwood: 2 a + 5 b <= 100\nlabor: 3 a + 2 b <= 90\nint a, b"
+    model = local.post("/api/convert", json={"content": text}).json()["model"]
+
+    def ask(path, **data):
+        r = local.post(f"/api/{path}", json={"model": model} | data)
+        assert r.status_code == 200, r.text
+        return r.json()
+
+    best = ask("solve")
+    out = ask("tradeoff", goal="wood", points=5)
+    assert out["points"][0]["value"] == 1760 and out["proven"]
+    out = ask("safety", spread=0.1, values=best["values"])
+    assert out["now"]["safe"] < 0.9 and out["levels"][0]["value"] == 1760
+    out = ask("why", result=best, name="b", value=12, lang="ja")
+    assert out["possible"] and "悪くなります" in out["text"]
+    old = {"a": 20, "b": 11}
+    out = ask("replan", old=old, within=0.06)
+    assert out["details"]["changes"] == [] and out["explanation"]["headline"]
+    assert ask("replan", old=old, curve=True)["points"][-1]["changes"] == []
+    out = ask("check", values=old, bound=1760)
+    assert (out["status"], out["objective"]) == ("feasible", 1670) and out["constraints"]
+    assert ask("check", values=best["values"], bound=1760)["status"] == "optimal"
+    r = local.post("/api/check", json={"model": model, "values": {"a": 99, "b": 0}})
+    assert r.status_code == 422 or r.status_code == 400
+    r = local.post("/api/tradeoff", json={"model": model, "goal": "nothing"})
+    assert "nothing" in r.text and r.status_code in (400, 422)

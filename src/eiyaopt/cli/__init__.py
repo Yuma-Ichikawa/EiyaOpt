@@ -41,7 +41,9 @@ def _parser() -> argparse.ArgumentParser:
     run.add_argument("--gpu", default="T4", help="Colab GPU (T4, L4, G4, A100, H100)")
     run.add_argument("--json", action="store_true")
     run.add_argument("--progress", action="store_true", help="print progress to standard error")
-    run.add_argument("-o", "--output", type=Path, help="save the result as JSON")
+    run.add_argument(
+        "-o", "--output", type=Path, help="save the result (.json, .xlsx, .html, .ics)"
+    )
     plan = sub.add_parser("plan", help="let an AI turn documents into a proven plan")
     plan.add_argument("files", type=Path, nargs="*", help="Excel, CSV, Word, PDF, text or images")
     plan.add_argument("-g", "--goal", default="", help="what you want to decide, in your words")
@@ -242,7 +244,7 @@ def _solve(problem, args) -> int:
     else:
         r = solve(problem, threads=args.threads, **options)
     if args.output:
-        args.output.write_text(r.model_dump_json(indent=2) + "\n", encoding="utf8")
+        questions.save(problem, r, args.output)
     if args.json:
         print(r.model_dump_json())
     else:

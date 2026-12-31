@@ -4,9 +4,10 @@
 impossible plan possible (`relaxation`), what else is almost as good (`others`), what if a
 number changes (`scenarios`), what does one goal cost the other (`tradeoff`), how can a plan
 stay close to the old one (`replanning`), does it survive wrong numbers (`safety`), and why is
-something not part of it (`reasons`).
+something not part of it (`reasons`). `advice` looks for mistakes before anybody solves.
 """
 
+from .advice import advise
 from .others import alternatives
 from .reasons import why_not
 from .relaxation import relax
@@ -17,6 +18,7 @@ from .story import explain, number, rows
 from .tradeoff import tradeoff
 
 __all__ = [
+    "advise",
     "alternatives",
     "closeness",
     "compare",
