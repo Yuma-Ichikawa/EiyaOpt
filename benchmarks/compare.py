@@ -206,6 +206,10 @@ def summarize(runs: list[dict], solvers: list[str], limit: float) -> dict:
 
 
 def version(name):
+    if name == "eiyaopt":  # the code that runs, whatever is installed
+        import eiyaopt
+
+        return eiyaopt.__version__
     try:
         return metadata.version(name)
     except metadata.PackageNotFoundError:

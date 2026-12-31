@@ -19,16 +19,22 @@ const between = (a, b) => Object.keys(b).filter(k => Math.abs((a[k] ?? 0) - b[k]
   .map(k => ({ name: k, from: a[k] ?? 0, to: b[k] }));
 
 // A sheet that asks the solver, shows that it is busy, and then what came back.
-function ask(title, intro, load, show, hooks) {
+// With takes, a button at the foot takes over the plan that was offered last.
+function ask(title, intro, load, show, hooks, { takes = false } = {}) {
   const body = h("div", { class: "stack" });
-  const dialog = sheet(title, h("div", { class: "stack" }, intro && h("p", { class: "secondary" }, intro), body), { closeLabel: t("close") });
+  let offered = null;
+  const take = takes && button(t("takePlan"), () => { dialog.close(); hooks.adopt(offered); }, { class: "primary", disabled: true });
+  const dialog = sheet(title, h("div", { class: "stack" }, intro && h("p", { class: "secondary" }, intro), body),
+    { closeLabel: t("close"), actions: takes ? [take] : [] });
+  const offer = values => { offered = values; take.disabled = !values; };
   let ticket = 0;
   async function run(...options) {
     const mine = ++ticket;
+    if (takes) offer(null);
     body.replaceChildren(waiting());
     try {
       const answer = await load(...options);
-      if (mine === ticket) body.replaceChildren(...[show(answer, { dialog, run, hooks, options })].flat(Infinity).filter(Boolean));
+      if (mine === ticket) body.replaceChildren(...[show(answer, { dialog, run, hooks, options, offer })].flat(Infinity).filter(Boolean));
     } catch (error) {
       if (mine === ticket) body.replaceChildren(h("div", { class: "notice bad" }, h("div", null, said(error.message))));
     }
@@ -36,22 +42,23 @@ function ask(title, intro, load, show, hooks) {
   return { dialog, run };
 }
 
-// A curve with a slider. Each position is a plan; describe says what it means.
-function explorer(points, { x, y, start, describe, take, slider }) {
+// A curve with a slider that runs in the same direction. Each position is a plan, and
+// describe says what it means.
+function explorer(plans, { x, y, start, describe, offer, slider }) {
+  const points = [...plans].sort((a, b) => a.x - b.x);
   const text = h("div", { class: "stack-tight", "aria-live": "polite" });
   const chart = curveChart({ points: points.map(q => [q.x, q.y]), xLabel: x, yLabel: y, onchoose: i => { range.value = i; choose(i); } });
-  const range = h("input", { type: "range", min: 0, max: points.length - 1, step: 1, value: start, "aria-label": slider,
+  const first = Math.max(0, points.indexOf(start));
+  const range = h("input", { type: "range", min: 0, max: points.length - 1, step: 1, value: first, "aria-label": slider,
     oninput: () => choose(range.valueAsNumber) });
-  let chosen = start;
   function choose(i) {
-    chosen = i;
     chart.choose(i);
+    offer(points[i].values);
     range.setAttribute("aria-valuetext", `${x} ${format(points[i].x)}, ${y} ${format(points[i].y)}`);
-    text.replaceChildren(...[describe(points[i], i)].flat().filter(Boolean));
+    text.replaceChildren(...[describe(points[i])].flat().filter(Boolean));
   }
-  choose(start);
-  return [chart.node, range, text,
-    h("div", { class: "row" }, button(t("takePlan"), () => take(points[chosen]), { class: "primary" }))];
+  choose(first);
+  return [chart.node, range, text];
 }
 
 const fact = (label, value) => h("div", { class: "row spread" }, h("span", { class: "secondary" }, label), h("span", { class: "strong number" }, value));
@@ -60,18 +67,17 @@ export function tradeoff(r, model, hooks) {
   const goals = [...(model.goals || []).map(g => g.name), ...model.constraints.map(c => c.name)].slice(0, 60);
   const pick = h("select", { id: "second-goal", onchange: () => page.run(pick.value) }, goals.map(name => h("option", { value: name }, name)));
   const page = ask(t("tradeoffTitle"), null, goal => call("/api/tradeoff", { model, goal, points: 9 }),
-    (out, { dialog }) => {
+    (out, { offer }) => {
       const points = out.points.map(q => ({ ...q, x: q.other, y: q.value }));
       if (points.length < 2) return h("p", null, t("noTradeoff"));
       const best = points[0];
       return explorer(points, {
-        x: out.second.name, y: t("value"), start: out.balance ?? 0, slider: t("tradeoffTitle"),
-        describe: (q, i) => [fact(t("value"), `${format(q.y)} (${signed(q.y - best.y)})`), fact(out.second.name, `${format(q.x)} (${signed(q.x - best.x)})`),
-          i === out.balance && h("p", { class: "footnote" }, t("balanced")),
+        x: out.second.name, y: t("value"), start: points[out.balance ?? 0], slider: t("tradeoffTitle"), offer,
+        describe: q => [fact(t("value"), `${format(q.y)} (${signed(q.y - best.y)})`), fact(out.second.name, `${format(q.x)} (${signed(q.x - best.x)})`),
+          q === points[out.balance] && h("p", { class: "footnote" }, t("balanced")),
           h("p", { class: "footnote secondary" }, changesText(between(r.values, q.values)))],
-        take: q => { dialog.close(); hooks.adopt(q.values); },
       });
-    }, hooks);
+    }, hooks, { takes: true });
   page.dialog.querySelector(".sheet-body > .stack").prepend(
     h("p", { class: "secondary" }, t("tradeoffText")), h("div", { class: "field" }, h("label", { for: "second-goal" }, t("secondGoal")), pick));
   page.run(goals[0]);
@@ -80,21 +86,20 @@ export function tradeoff(r, model, hooks) {
 export function safety(r, model, hooks) {
   const levels = [[0.05, "5%"], [0.1, "10%"], [0.2, "20%"]];
   const page = ask(t("safetyTitle"), t("safetyText"), spread => call("/api/safety", { model, spread, values: r.values }),
-    (out, { dialog, run, options: [spread] }) => {
+    (out, { run, offer, options: [spread] }) => {
       const points = out.levels.filter(q => q.value !== null).map(q => ({ ...q, x: 100 * q.sure, y: q.value }));
       const [weak] = out.now.limits;
-      const at = Math.max(0, points.findIndex(q => q.sure >= 0.95));
+      const at = points.find(q => q.sure >= 0.95) || points[0];
       return [segmented(t("spread"), levels, spread, run),
         h("div", { class: `notice ${out.now.safe > 0.9 ? "good" : "warn"}` }, h("div", null,
           h("p", { class: "strong" }, t("survives", share(out.now.safe))),
           weak && h("p", null, t("weakest", weak.name, share(weak.fails))))),
         points.length < 2 ? h("p", null, t("noSafety")) : explorer(points, {
-          x: t("sureness"), y: t("value"), start: at, slider: t("sureness"),
+          x: t("sureness"), y: t("value"), start: at, slider: t("sureness"), offer,
           describe: q => [fact(t("value"), `${format(q.y)} (${signed(q.y - r.objective)})`), fact(t("allHold"), share(q.safe)),
             h("p", { class: "footnote secondary" }, changesText(between(r.values, q.values)))],
-          take: q => { dialog.close(); hooks.adopt(q.values); },
         })];
-    }, hooks);
+    }, hooks, { takes: true });
   page.run(0.1);
 }
 
@@ -143,17 +148,16 @@ export function pinned(r, model, hooks) {
 }
 function stayClose(old, model, hooks) {
   const known = Object.fromEntries(model.variables.map(v => [v.name, old[v.name] ?? 0]));
-  ask(t("closeTitle"), t("closeText"), () => call("/api/replan", { model, old: known, curve: true }), (out, { dialog }) => {
+  ask(t("closeTitle"), t("closeText"), () => call("/api/replan", { model, old: known, curve: true }), (out, { offer }) => {
     const points = out.points.map(q => ({ ...q, x: q.changes.length, y: q.value }));
     const best = points[0].y;
-    const near = points.findLastIndex(q => Math.abs(q.y - best) <= 0.02 * Math.abs(best));
+    const near = points.findLast(q => Math.abs(q.y - best) <= 0.02 * Math.abs(best));
     return explorer(points, {
-      x: t("changesCount"), y: t("value"), start: Math.max(0, near), slider: t("changesCount"),
+      x: t("changesCount"), y: t("value"), start: near || points[0], slider: t("changesCount"), offer,
       describe: q => [fact(t("value"), `${format(q.y)} (${signed(q.y - best)})`), fact(t("changesCount"), format(q.x)),
         h("p", { class: "footnote secondary" }, changesText(q.changes))],
-      take: q => { dialog.close(); hooks.adopt(q.values); },
     });
-  }, hooks).run();
+  }, hooks, { takes: true }).run();
 }
 
 export function questions(r, model, hooks) {

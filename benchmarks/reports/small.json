@@ -8,7 +8,7 @@
   "cores": 8
  },
  "versions": {
-  "eiyaopt": "0.2.0",
+  "eiyaopt": "0.3.0",
   "highspy": "1.16.1",
   "ortools": "9.15.6755",
   "pyscipopt": "6.4.0"
@@ -39,7 +39,7 @@
    "solver": "highs",
    "reference": 1.0,
    "status": "optimal",
-   "wall": 24.68,
+   "wall": 25.528,
    "bound": 1,
    "objective": 1,
    "engine": "highs",
@@ -50,7 +50,7 @@
    "max_violation": 0.0,
    "primal_gap": 0.0,
    "correct": true,
-   "primal_integral": 0.147772,
+   "primal_integral": 0.147012,
    "solved": true,
    "sha256": "1a1feb04f5637db9f69be53bd6224fcd9fe5b8d750870d9b2002b535d25f4353"
   },
@@ -66,7 +66,7 @@
    "max_violation": 0.0,
    "primal_gap": 0.0,
    "correct": true,
-   "primal_integral": 0.30934,
+   "primal_integral": 0.296948,
    "solved": false,
    "sha256": "1a1feb04f5637db9f69be53bd6224fcd9fe5b8d750870d9b2002b535d25f4353"
   },
@@ -75,7 +75,7 @@
    "solver": "eiyaopt",
    "reference": 40005.05398999999,
    "status": "optimal",
-   "wall": 6.108,
+   "wall": 7.391,
    "bound": 40005.05414199998,
    "objective": 40005.05414199998,
    "engine": "portfolio",
@@ -86,14 +86,14 @@
    "improvements": {
     "highs": 3,
     "neighborhood": 4,
-    "eiya": 10
+    "eiya": 9
    },
    "message": "Found the optimal solution",
    "verified": true,
    "max_violation": 2.9103830456733704e-11,
    "primal_gap": 3.799519566559882e-09,
    "correct": true,
-   "primal_integral": 0.000798,
+   "primal_integral": 0.000698,
    "solved": true,
    "sha256": "91f624659e181538020e0c627910f02ffa6b355d6df708ef324e697a69485a74"
   },
@@ -102,7 +102,7 @@
    "solver": "highs",
    "reference": 40005.05398999999,
    "status": "optimal",
-   "wall": 22.578,
+   "wall": 19.143,
    "bound": 40005.05414190188,
    "objective": 40005.05414190188,
    "engine": "highs",
@@ -113,7 +113,7 @@
    "max_violation": 9.810901246964931e-08,
    "primal_gap": 3.797067333004808e-09,
    "correct": true,
-   "primal_integral": 0.000685,
+   "primal_integral": 0.000684,
    "solved": true,
    "sha256": "91f624659e181538020e0c627910f02ffa6b355d6df708ef324e697a69485a74"
   },
@@ -122,14 +122,14 @@
    "solver": "scip",
    "reference": 40005.05398999999,
    "status": "optimal",
-   "wall": 57.056,
+   "wall": 50.564,
    "bound": 40005.054142,
    "objective": 40005.054142,
    "verified": true,
    "max_violation": 0.0,
    "primal_gap": 3.799520112187759e-09,
    "correct": true,
-   "primal_integral": 0.000818,
+   "primal_integral": 0.000739,
    "solved": true,
    "sha256": "91f624659e181538020e0c627910f02ffa6b355d6df708ef324e697a69485a74"
   },
@@ -138,24 +138,24 @@
    "solver": "eiyaopt",
    "reference": 2810.0,
    "status": "optimal",
-   "wall": 5.663,
-   "bound": 2810.0000000000005,
-   "objective": 2810.0000000000005,
+   "wall": 4.561,
+   "bound": 2810,
+   "objective": 2810,
    "engine": "portfolio",
    "credit": {
     "bound": "eiya",
     "incumbent": "eiya"
    },
    "improvements": {
-    "highs": 1,
-    "eiya": 11
+    "highs": 2,
+    "eiya": 9
    },
    "message": "Found the optimal solution",
    "verified": true,
-   "max_violation": 4.547473508864641e-13,
-   "primal_gap": 1.6183179746849253e-16,
+   "max_violation": 0.0,
+   "primal_gap": 0.0,
    "correct": true,
-   "primal_integral": 0.002782,
+   "primal_integral": 0.003269,
    "solved": true,
    "sha256": "7991b258632d4ea293e125bf067647eb3fe5705fd4e74973e812ea201163a12d"
   },
@@ -164,7 +164,7 @@
    "solver": "highs",
    "reference": 2810.0,
    "status": "optimal",
-   "wall": 10.364,
+   "wall": 9.304,
    "bound": 2810,
    "objective": 2810,
    "engine": "highs",
@@ -175,7 +175,7 @@
    "max_violation": 0.0,
    "primal_gap": 0.0,
    "correct": true,
-   "primal_integral": 0.003386,
+   "primal_integral": 0.003418,
    "solved": true,
    "sha256": "7991b258632d4ea293e125bf067647eb3fe5705fd4e74973e812ea201163a12d"
   },
@@ -184,14 +184,14 @@
    "solver": "scip",
    "reference": 2810.0,
    "status": "optimal",
-   "wall": 5.606,
+   "wall": 4.022,
    "bound": 2810.0,
    "objective": 2810,
    "verified": true,
    "max_violation": 0.0,
    "primal_gap": 0.0,
    "correct": true,
-   "primal_integral": 0.023015,
+   "primal_integral": 0.011277,
    "solved": true,
    "sha256": "7991b258632d4ea293e125bf067647eb3fe5705fd4e74973e812ea201163a12d"
   },
@@ -200,7 +200,7 @@
    "solver": "eiyaopt",
    "reference": 11.0,
    "status": "optimal",
-   "wall": 7.63,
+   "wall": 7.319,
    "bound": 11,
    "objective": 11,
    "engine": "portfolio",
@@ -210,14 +210,14 @@
    },
    "improvements": {
     "highs": 2,
-    "eiya": 15
+    "eiya": 6
    },
    "message": "Found the optimal solution",
    "verified": true,
    "max_violation": 0.0,
    "primal_gap": 0.0,
    "correct": true,
-   "primal_integral": 0.020017,
+   "primal_integral": 0.008748,
    "solved": true,
    "sha256": "6c64530538b254a8ae648f8f8f188847366ae52da560fdec0ad290c642973ba0"
   },
@@ -226,7 +226,7 @@
    "solver": "highs",
    "reference": 11.0,
    "status": "optimal",
-   "wall": 31.913,
+   "wall": 29.981,
    "bound": 10.9999999,
    "objective": 10.9999999,
    "engine": "highs",
@@ -237,7 +237,7 @@
    "max_violation": 9.99999993922529e-08,
    "primal_gap": 9.090909035659355e-09,
    "correct": true,
-   "primal_integral": 0.054997,
+   "primal_integral": 0.053985,
    "solved": true,
    "sha256": "6c64530538b254a8ae648f8f8f188847366ae52da560fdec0ad290c642973ba0"
   },
@@ -247,13 +247,13 @@
    "reference": 11.0,
    "status": "feasible",
    "wall": 60.0,
-   "bound": 7.279266780652577,
+   "bound": 7.440672788960049,
    "objective": 11,
    "verified": true,
    "max_violation": 0.0,
    "primal_gap": 0.0,
    "correct": true,
-   "primal_integral": 0.042511,
+   "primal_integral": 0.041451,
    "solved": false,
    "sha256": "6c64530538b254a8ae648f8f8f188847366ae52da560fdec0ad290c642973ba0"
   }
@@ -264,27 +264,27 @@
    "solved": 4,
    "with_solution": 4,
    "wrong": 0,
-   "shifted_mean_seconds": 3.504,
+   "shifted_mean_seconds": 3.446,
    "mean_primal_gap": 0.0,
-   "primal_integral": 0.00264
+   "primal_integral": 0.00206
   },
   "highs": {
    "instances": 4,
    "solved": 4,
    "with_solution": 4,
    "wrong": 0,
-   "shifted_mean_seconds": 20.815,
+   "shifted_mean_seconds": 19.323,
    "mean_primal_gap": 0.0,
-   "primal_integral": 0.01475
+   "primal_integral": 0.01469
   },
   "scip": {
    "instances": 4,
    "solved": 2,
    "with_solution": 4,
    "wrong": 0,
-   "shifted_mean_seconds": 33.563,
+   "shifted_mean_seconds": 30.331,
    "mean_primal_gap": 0.0,
-   "primal_integral": 0.02671
+   "primal_integral": 0.0218
   }
  }
 }

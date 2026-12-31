@@ -118,10 +118,9 @@ export function lineChart({ series, xLabel, label, marker = false }) {
       xs.map(x => [format(x, 3), ...series.map(q => at(q, x) === null ? "—" : format(at(q, x)))])));
 }
 
-// One curve through plans. A plan can be chosen with the pointer or from outside.
+// One curve through plans, sorted from left to right. A plan can be chosen with the pointer or from outside.
 export function curveChart({ points, xLabel, yLabel, onchoose }) {
   let chosen = 0, draw = () => {};
-  const order = points.map((p, i) => i).sort((a, b) => points[a][0] - points[b][0]);
   const span = k => {
     const all = points.map(p => p[k]);
     const [lo, hi] = [Math.min(...all), Math.max(...all)];
@@ -139,12 +138,13 @@ export function curveChart({ points, xLabel, yLabel, onchoose }) {
         "aria-label": `${xLabel} ${format(points[chosen][0])}, ${yLabel} ${format(points[chosen][1])}`,
         onclick: event => {
           const px = event.clientX - root.getBoundingClientRect().left;
-          onchoose(order.reduce((a, b) => (Math.abs(X(points[b][0]) - px) < Math.abs(X(points[a][0]) - px) ? b : a)));
+          const far = points.map(p => Math.abs(X(p[0]) - px));
+          onchoose(far.indexOf(Math.min(...far)));
         } },
       ticks(y0, y1).map(v => [s("line", { class: "gridline", x1: left, x2: width - right, y1: Y(v), y2: Y(v) }),
         s("text", { x: left - 8, y: Y(v) + 4, "text-anchor": "end" }, compact(v))]),
       ticks(x0, x1, Math.max(2, Math.floor(width / 100))).map(v => s("text", { x: X(v), y: height - 4, "text-anchor": "middle" }, compact(v))),
-      s("path", { class: "line series-1", d: `M${order.map(i => `${X(points[i][0])} ${Y(points[i][1])}`).join("L")}` }),
+      s("path", { class: "line series-1", d: `M${points.map(p => `${X(p[0])} ${Y(p[1])}`).join("L")}` }),
       points.map((p, i) => s("circle", { class: "dot series-1", cx: X(p[0]), cy: Y(p[1]), r: i === chosen ? 7 : 4 })),
       s("path", { class: "crosshair", d: `M${cx} ${cy + 10}V${height - bottom}` })));
     };
@@ -152,7 +152,7 @@ export function curveChart({ points, xLabel, yLabel, onchoose }) {
   });
   return {
     node: h("figure", { class: "chart" }, plot, h("figcaption", { class: "caption secondary" }, `→ ${xLabel}　↑ ${yLabel}`),
-      numbers([xLabel, yLabel], order.map(i => points[i].map(x => format(x))))),
+      numbers([xLabel, yLabel], points.map(p => p.map(x => format(x))))),
     choose(i) { chosen = i; draw(); },
   };
 }

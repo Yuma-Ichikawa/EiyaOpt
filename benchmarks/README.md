@@ -70,10 +70,10 @@ Four classics with 4 to 212 rows, 60 seconds each. They were used while building
 <!-- SMALL -->
 | | EiyaOpt | HiGHS | SCIP (1 thread) |
 | --- | ---: | ---: | ---: |
-| markshare_4_0 | **0.01 s** | 24.7 s | not in 60 s |
-| mas76 | **6.11 s** | 22.6 s | 57.1 s |
-| misc07 | 5.7 s | 10.4 s | **5.61 s** |
-| pk1 | **7.63 s** | 31.9 s | not in 60 s |
+| markshare_4_0 | **0.01 s** | 25.5 s | not in 60 s |
+| mas76 | **7.39 s** | 19.1 s | 50.6 s |
+| misc07 | 4.6 s | 9.3 s | **4.02 s** |
+| pk1 | **7.32 s** | 30.0 s | not in 60 s |
 <!-- /SMALL -->
 
 ## General integer programs
@@ -83,9 +83,9 @@ From the small and medium instances of [MIPLIB 2017](https://miplib.zib.de/) we 
 <!-- SUMMARY -->
 | | Proven | Valid solution | Mean gap to best known | Primal integral | Mean time |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| EiyaOpt | 7 of 18 | 17 of 18 | 6.0% | 0.054 | 13.5 s |
-| HiGHS | 6 of 18 | 17 of 18 | 8.4% | 0.083 | 13.0 s |
-| SCIP (1 thread) | 5 of 18 | 16 of 18 | 14.3% | 0.105 | 15.9 s |
+| EiyaOpt | 7 of 18 | 17 of 18 | 6.1% | 0.048 | 13.7 s |
+| HiGHS | 6 of 18 | 17 of 18 | 8.4% | 0.086 | 13.0 s |
+| SCIP (1 thread) | 4 of 18 | 16 of 18 | 14.3% | 0.104 | 15.9 s |
 <!-- /SUMMARY -->
 
 - **Proven**: finished the proof within the limit, and the value agrees with the published one.
@@ -97,25 +97,27 @@ From the small and medium instances of [MIPLIB 2017](https://miplib.zib.de/) we 
 <!-- DETAIL -->
 | Instance | EiyaOpt, s | gap | HiGHS, s | gap | SCIP (1 thread), s | gap |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| binkar10_1 | **8.2** | 0.00% | **7.9** | 0.00% | **17.1** | 0.00% |
-| cvs16r128-89 | > 20 | 4.12% | > 20 | 10.31% | > 20 | 30.93% |
-| eil33-2 | > 20 | 0.00% | > 20 | 6.98% | > 20 | 6.62% |
-| gen-ip054 | > 20 | 0.48% | > 20 | 0.18% | > 20 | 0.00% |
-| graphdraw-domain | > 20 | 6.83% | > 20 | 2.89% | > 20 | 5.70% |
-| ic97_potential | > 20 | 0.20% | > 20 | 0.23% | > 20 | 0.76% |
-| markshare2 | > 20 | 96.15% | > 20 | 95.24% | > 20 | 97.56% |
-| mas74 | > 20 | 0.00% | > 20 | 1.78% | > 20 | 0.00% |
-| mik-250-20-75-4 | **6.8** | 0.00% | **3.8** | 0.00% | > 20 | 0.00% |
-| n5-3 | **17.7** | 0.00% | **16.3** | 0.00% | **20.0** | 0.00% |
-| neos-1445765 | > 20 | 0.00% | > 20 | 0.00% | > 20 | 0.00% |
-| neos17 | **7.4** | 0.00% | **4.5** | 0.00% | **4.7** | 0.00% |
-| neos859080 | **0.0** | — | **0.1** | — | **1.0** | — |
+| binkar10_1 | **9.7** | 0.00% | **7.6** | 0.00% | **17.9** | 0.00% |
+| cvs16r128-89 | > 20 | 2.06% | > 20 | 10.31% | > 20 | 30.93% |
+| eil33-2 | > 20 | 5.48% | > 20 | 6.98% | > 20 | 6.62% |
+| gen-ip054 | > 20 | 0.34% | > 20 | 0.18% | > 20 | 0.00% |
+| graphdraw-domain | > 20 | 5.29% | > 20 | 2.89% | > 20 | 5.70% |
+| ic97_potential | > 20 | 0.50% | > 20 | 0.23% | > 20 | 0.76% |
 | icir97_tension | > 20 | 0.30% | > 20 | 0.30% | > 20 | — |
-| qap10 | **13.7** | 0.00% | > 20 | 29.46% | > 20 | 3.95% |
+| markshare2 | > 20 | 95.45% | > 20 | 95.24% | > 20 | 97.56% |
+| mas74 | > 20 | 0.00% | > 20 | 1.98% | > 20 | 0.00% |
+| mik-250-20-75-4 | **7.4** | 0.00% | **3.9** | 0.00% | > 20 | 0.00% |
+| n5-3 | **16.2** | 0.00% | **16.6** | 0.00% | > 20 | 0.00% |
+| neos-1445765 | > 20 | 0.00% | > 20 | 0.00% | > 20 | 0.00% |
+| neos17 | **6.7** | 0.00% | **4.6** | 0.00% | **4.8** | 0.00% |
+| neos859080 | **0.0** | — | **0.1** | — | **1.0** | — |
+| qap10 | **13.3** | 0.00% | > 20 | 29.46% | > 20 | 3.95% |
 | rococoC10-001000 | > 20 | 0.04% | > 20 | 3.27% | > 20 | 12.10% |
-| swath1 | **13.3** | 0.00% | **12.1** | 0.00% | **17.0** | 0.00% |
-| swath3 | > 20 | 0.00% | > 20 | 0.00% | > 20 | 0.01% |
+| swath1 | **16.3** | 0.00% | **12.0** | 0.00% | **16.9** | 0.00% |
+| swath3 | > 20 | 0.00% | > 20 | 0.00% | > 20 | 0.00% |
 <!-- /DETAIL -->
+
+All three ran on the same evening. The EiyaOpt rows were measured last, with the final version of this release.
 
 ### Before you draw conclusions
 
@@ -125,7 +127,7 @@ From the small and medium instances of [MIPLIB 2017](https://miplib.zib.de/) we 
 - There is no comparison with Gurobi here. Its [evaluation license](https://pypi.org/project/gurobipy/14.0.0/) restricts publishing results. If your license allows it, the same scripts include Gurobi with one more option.
 
 ```bash
-pip install eiyaopt gurobipy
+pip install . gurobipy  # in a copy of this repository
 python benchmarks/structured.py --out benchmarks/reports/structured.json
 python benchmarks/compare.py --set holdout --data ~/miplib --out benchmarks/reports/holdout.json
 python scripts/render_benchmark.py

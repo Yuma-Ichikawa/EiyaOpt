@@ -157,7 +157,7 @@ def questions(browser):
     expect(page.locator("dialog")).to_contain_text("A good balance.")
     audit(page, "tradeoff")
     page.locator("dialog input[type=range]").focus()
-    page.keyboard.press("Home")
+    page.keyboard.press("End")  # to the right on the curve: all the wood, the best value
     expect(page.locator("dialog")).to_contain_text("4,610 (0)")
     page.locator("dialog").get_by_label("Second goal").select_option("paint")
     expect(page.locator("dialog figcaption")).to_contain_text("paint", timeout=30000)

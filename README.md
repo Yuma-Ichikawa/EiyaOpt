@@ -271,10 +271,10 @@ A few dozen rows can keep a solver busy for a long time. This is what our own br
 <!-- SMALL -->
 | | EiyaOpt | HiGHS | SCIP (1 thread) |
 | --- | ---: | ---: | ---: |
-| markshare_4_0 | **0.01 s** | 24.7 s | not in 60 s |
-| mas76 | **6.11 s** | 22.6 s | 57.1 s |
-| misc07 | 5.7 s | 10.4 s | **5.61 s** |
-| pk1 | **7.63 s** | 31.9 s | not in 60 s |
+| markshare_4_0 | **0.01 s** | 25.5 s | not in 60 s |
+| mas76 | **7.39 s** | 19.1 s | 50.6 s |
+| misc07 | 4.6 s | 9.3 s | **4.02 s** |
+| pk1 | **7.32 s** | 30.0 s | not in 60 s |
 <!-- /SMALL -->
 
 We used these four while building the solver, so read them as its strong side and not as an average.
@@ -300,9 +300,9 @@ Eighteen instances of [MIPLIB 2017](https://miplib.zib.de/), set aside before an
 <!-- BENCHMARK -->
 | | Proven | Valid solution | Mean gap to best known | Primal integral | Mean time |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| EiyaOpt | 7 of 18 | 17 of 18 | 6.0% | 0.054 | 13.5 s |
-| HiGHS | 6 of 18 | 17 of 18 | 8.4% | 0.083 | 13.0 s |
-| SCIP (1 thread) | 5 of 18 | 16 of 18 | 14.3% | 0.105 | 15.9 s |
+| EiyaOpt | 7 of 18 | 17 of 18 | 6.1% | 0.048 | 13.7 s |
+| HiGHS | 6 of 18 | 17 of 18 | 8.4% | 0.086 | 13.0 s |
+| SCIP (1 thread) | 4 of 18 | 16 of 18 | 14.3% | 0.104 | 15.9 s |
 <!-- /BENCHMARK -->
 
 For everything without a known structure, our branch and cut, HiGHS, CP-SAT and a neighborhood search race on your cores and share what they find. The primal integral rewards good solutions that come early. Lower is better.
