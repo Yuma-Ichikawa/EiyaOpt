@@ -4,18 +4,22 @@ import json
 import os
 import random
 import re
+import sys
 import tempfile
 from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tests"))
+from fake_ai import Fake, reading
+
 URL = os.getenv("STUDIO_URL", "http://127.0.0.1:8000/")
 AXE = os.getenv("AXE_PATH")  # axe.min.js from the axe-core package, for accessibility rules
 problems: list[str] = []
 
 
-def open_page(browser, *, width=1366, height=900, language=None, **options):
+def open_page(browser, *, width=1366, height=900, language=None, picture=None, **options):
     context = browser.new_context(
         viewport={"width": width, "height": height},
         locale="ja-JP",  # the interface stays English until the person chooses otherwise
@@ -31,11 +35,12 @@ def open_page(browser, *, width=1366, height=900, language=None, **options):
             problems.append(message.text)
 
     page.on("console", console)
-    if language:
-        saved = json.dumps({"settings": {"lang": language}})
+    if language or picture:
+        chosen = {"lang": language, "picture": picture}
+        saved = json.dumps({"settings": {k: v for k, v in chosen.items() if v}})
         page.add_init_script(f"localStorage.setItem('eiyaopt-studio', {json.dumps(saved)})")
     page.goto(URL)
-    expect(page.locator(".span-tile .tile")).to_have_count(12, timeout=15000)
+    expect(page.locator(".span-tile .tile")).to_have_count(8, timeout=15000)
     return page
 
 
@@ -151,7 +156,7 @@ def repair_and_compare(browser):
     page.get_by_role("button", name="Apply all").click()
     expect(value(page)).to_have_text("7", timeout=15000)
     page.get_by_role("button", name="Add to compare").click()
-    page.keyboard.press("ControlOrMeta+3")
+    page.keyboard.press("ControlOrMeta+4")
     page.get_by_role("button", name="Run", exact=True).click()
     expect(page.locator(".plot svg")).to_be_visible(timeout=20000)
     page.locator(".plot svg").focus()
@@ -161,7 +166,7 @@ def repair_and_compare(browser):
 
 def picture(browser):
     """The 3D stage shows the real search, can be enlarged, replayed and exchanged for a chart."""
-    page = open_page(browser)
+    page = open_page(browser, picture="3d")
     rng = random.Random(4)
     # Market split: small, and hard for every known method.
     rows = []
@@ -221,13 +226,73 @@ def guided(browser):
 
 def assistant(browser):
     page = open_page(browser)
-    page.locator(".tile", has_text="Create with AI").click()
+    page.locator(".composer .plain").click()
+    page.get_by_role("button", name="Copy and paste with a chat app").click()
     page.locator("#ai-reply").fill("Here you go:\n```\nmax: 2 x\nlimit: x <= 4\n```\nEnjoy!")
     page.get_by_role("button", name="Create model").click()
     expect(value(page)).to_have_text("8", timeout=15000)
-    page.locator(".sidebar button", has_text="Connect AI").click()
+    page.locator(".sidebar button", has_text="Settings").click()
+    page.get_by_role("button", name="Show how").click()
     page.locator("#client").select_option("claude-code")
     expect(page.locator("pre.code")).to_contain_text("claude mcp add")
+
+
+DATA = {
+    "products.csv": "product,profit,demand\nChair,45,40\nDesk,70,15\nShelf,30,25\n",
+    "use.csv": "product,resource,hours\nChair,wood,2\nChair,labour,3\nDesk,wood,5\n"
+    "Desk,labour,2\nShelf,wood,1\nShelf,labour,1\n",
+    "stock.csv": "resource,available\nwood,100\nlabour,90\n",
+}
+
+
+def autopilot(browser):
+    """Files and a sentence in, a proven plan out, with a scripted AI."""
+    fake = Fake(reading(questions=["How much wood is there?"]), delay=0.01)
+    page = open_page(browser)
+    data = [{"name": k, "mimeType": "text/csv", "buffer": v.encode()} for k, v in DATA.items()]
+    with page.expect_file_chooser() as chooser:
+        page.get_by_role("button", name="Add files").click()
+    chooser.value.set_files(data)
+    expect(page.locator(".file")).to_have_count(3)
+    page.locator("#goal").fill("Earn the most. Wood is limited.")
+    page.locator(".composer .plain").click()
+    dialog = page.locator("dialog")
+    dialog.locator("details").evaluate("node => { node.open = true; }")
+    dialog.locator("#server-url").fill(fake.url)
+    dialog.locator("#server-model").fill("fake")
+    audit(page, "choose an AI")
+    dialog.locator("details").get_by_role("button", name="Use").click()
+    expect(dialog).to_have_count(0)
+    audit(page, "composer")
+    page.locator("#plan").click()
+    page.get_by_label("How much wood is there?").fill("100")
+    audit(page, "question")
+    page.get_by_role("button", name="Continue").click()
+    expect(value(page)).to_have_text("+27%", timeout=30000)
+    expect(page.locator(".impact .seal")).to_be_visible()
+    page.locator("#by-hand").fill("60")
+    expect(page.get_by_text("Saves 52 hours a year.")).to_be_visible()
+    audit(page, "plan")
+    page.locator("#change").fill("No desks")
+    page.get_by_role("button", name="Plan again").click()
+    expect(page.locator(".timeline")).to_be_visible()
+    expect(value(page)).to_have_text("+27%", timeout=30000)
+    assert "No desks" in fake.requests[-3]["messages"][1]["content"]
+    page.get_by_role("button", name="Open model").click()
+    expect(value(page)).to_have_text("2,055")
+    page.locator(".sidebar button", has_text="Home").click()
+    asked = len(fake.requests)
+    with page.expect_file_chooser() as chooser:
+        page.locator(".setting", has_text="Weekly production").get_by_role(
+            "button", name="Use new data"
+        ).click()
+    data[2]["buffer"] = data[2]["buffer"].replace(b"100", b"200")
+    chooser.value.set_files(data)
+    expect(page.locator(".impact")).to_be_visible(timeout=30000)
+    assert len(fake.requests) == asked  # the same recipe, without an AI
+    page.set_viewport_size({"width": 375, "height": 800})
+    audit(page, "plan 375")
+    fake.close()
 
 
 def every_page(browser):
@@ -241,7 +306,7 @@ def every_page(browser):
         page.locator(".tile", has_text=tile).click()
         expect(value(page)).to_have_text("1,010", timeout=15000)
         audit(page, f"model {width}")
-        for route in ("compare", "connect", "settings"):
+        for route in ("plan", "compare", "connect", "settings"):
             page.evaluate(f"location.hash = '{route}'")
             expect(page.locator("main h1")).to_be_visible()
             audit(page, f"{route} {width}")
@@ -259,6 +324,7 @@ def main():
             picture,
             guided,
             assistant,
+            autopilot,
             every_page,
         ):
             test(browser)

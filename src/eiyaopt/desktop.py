@@ -203,6 +203,8 @@ def _probe(host: Host, report: Path):
             if out["objective"] and out["objective"] != "—":
                 break
             time.sleep(0.1)
+        if out["objective"] != "1,760":
+            out["page"] = host.ask("document.body.innerText")[:1500]
         out["title"] = host.ask("document.title")
         out["agent"] = host.ask("navigator.userAgent")
         out["ok"] = out["objective"] == "1,760"

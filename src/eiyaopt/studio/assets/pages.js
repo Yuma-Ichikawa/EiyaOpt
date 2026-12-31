@@ -5,6 +5,7 @@ import { format, parseNumber, t } from "./i18n.js";
 import { persist, state } from "./store.js";
 import { statusChip } from "./results.js";
 import { leap, seal } from "./brand.js";
+import { chooseAI, composer, examples, repeats } from "./autopilot.js";
 
 const tile = (symbol, title, text, onclick, tint = 1) => h("button", { type: "button", class: "tile", onclick },
   h("span", { class: `symbol tint-${tint}` }, icon(symbol)), h("span", { class: "strong" }, title), h("span", { class: "footnote secondary" }, text));
@@ -17,12 +18,13 @@ export function home(hooks) {
   error => grid.replaceChildren(h("div", { class: "notice bad" }, h("div", null, error.message))));
   return h("div", { class: "page stack-loose" },
     h("section", { class: "welcome" },
-      h("div", { class: "stack" }, h("h1", null, t("heroTitle")), h("p", { class: "lead" }, t("heroText"))), leap()),
-    h("div", { class: "grid" },
-      h("div", { class: "span-tile" }, tile("help", t("startGuide"), t("startGuideText"), () => guided(hooks))),
-      h("div", { class: "span-tile" }, tile("sparkle", t("startAI"), t("startAIText"), () => withAI(hooks))),
-      h("div", { class: "span-tile" }, tile("open", t("startFile"), t("startFileText"), hooks.open)),
-      h("div", { class: "span-tile" }, tile("plus", t("startBlank"), t("startBlankText"), hooks.create))),
+      h("div", { class: "stack" }, h("h1", null, t("heroTitle")), h("p", { class: "lead" }, t("heroText")),
+        composer(hooks), examples(hooks)), leap()),
+    repeats(hooks),
+    h("section", { class: "stack" }, h("h2", null, t("startOther")), h("div", { class: "grid" },
+      h("div", { class: "span-third" }, tile("help", t("startGuide"), t("startGuideText"), () => guided(hooks))),
+      h("div", { class: "span-third" }, tile("open", t("startFile"), t("startFileText"), hooks.open)),
+      h("div", { class: "span-third" }, tile("plus", t("startBlank"), t("startBlankText"), hooks.create)))),
     h("section", { class: "stack" }, h("h2", null, t("templates")), grid));
 }
 
@@ -280,13 +282,18 @@ export function settings(hooks) {
       row("engine", t("method"), null, h("select", { id: "engine", value: s.engine, onchange: e => set("engine", e.target.value) },
         [["auto", t("methodAuto")], ["portfolio", t("methodPortfolio")], ["highs", "HiGHS"], ...(state.info?.engines.includes("cpsat") ? [["cpsat", "CP-SAT"]] : [])]
           .map(([k, x]) => h("option", { value: k }, x))))),
+    h("section", { class: "card settings" },
+      h("div", { class: "setting" }, h("div", { class: "grow" }, h("p", { class: "strong" }, t("aiSetup")), h("p", { class: "footnote secondary" }, t("aiSetupText"))),
+        button(t("choose"), () => chooseAI(hooks.refresh))),
+      h("div", { class: "setting" }, h("div", { class: "grow" }, h("p", { class: "strong" }, t("connectTitle")), h("p", { class: "footnote secondary" }, t("connectText"))),
+        button(t("showHow"), () => hooks.go("connect")))),
     h("section", { class: "card settings" }, h("div", { class: "setting" },
       h("div", { class: "grow" }, h("p", { class: "strong" }, t("clearData")), h("p", { class: "footnote secondary" }, t("clearDataText"))),
       button(t("clear"), () => {
-        const before = [state.recents, state.scenarios];
-        state.recents = []; state.scenarios = [];
+        const before = [state.recents, state.scenarios, state.recipes];
+        state.recents = []; state.scenarios = []; state.recipes = [];
         persist(); hooks.refresh();
-        toast(t("cleared"), { label: t("undo"), run: () => { [state.recents, state.scenarios] = before; persist(); hooks.refresh(); } });
+        toast(t("cleared"), { label: t("undo"), run: () => { [state.recents, state.scenarios, state.recipes] = before; persist(); hooks.refresh(); } });
       }, { class: "destructive" }))),
     h("section", { class: "card row about" }, seal(t("proven")), h("div", { class: "stack-tight" },
       h("h2", null, t("aboutTitle")), h("p", { class: "footnote" }, t("aboutText")),

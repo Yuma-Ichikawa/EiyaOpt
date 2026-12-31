@@ -56,7 +56,7 @@ function running(hooks) {
 
 // The same search as a 3D scene or as a chart, with a button to change over.
 function picture(chart) {
-  if (stage.wanted()) return stage.element();
+  if (stage.wanted()) return stage.due() && stage.element();
   const plain = chart();
   return plain && h("div", { class: "stack-tight" }, plain, h("div", { class: "row" }, button(t("as3d"), () => {
     state.settings.picture = "3d"; persist(); document.dispatchEvent(new CustomEvent("refresh-result"));

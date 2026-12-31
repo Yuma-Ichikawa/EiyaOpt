@@ -2,6 +2,10 @@
 const SVG = "http://www.w3.org/2000/svg";
 
 const PATHS = {
+  plan: "M12 4l1.8 5.2L19 11l-5.2 1.8L12 18l-1.8-5.2L5 11l5.2-1.8zM19 16v4M17 18h4",
+  lock: "M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3",
+  cloud: "M7 18a4 4 0 0 1-.5-8A5.5 5.5 0 0 1 17 9.5a4.3 4.3 0 0 1 0 8.500z",
+  table: "M4 5h16v14H4zM4 10h16M4 14.5h16M10 5v14",
   home: "M4 11 12 4l8 7M6 9.5V20h4.5v-5h3v5H18V9.5",
   model: "M4 5h16v14H4zM4 10h16M4 14.5h16M10 10v9",
   compare: "M5 20V10M12 20V4M19 20v-7",

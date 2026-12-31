@@ -224,6 +224,7 @@ input[role="switch"]:checked::before { translate: var(--icon) 0; }
 .leap .seal { position: absolute; inset: 0 auto auto 87%; }
 .moving .leap-ridge { stroke-dasharray: 700; animation: draw var(--draw) both; }
 .moving .leap-candidate { animation: appear var(--smooth) 0.9s both; }
+.moving .leap-ball { animation: appear var(--quick) 0.5s both; }
 .moving .leap-ring { animation: pulse var(--draw) 2s both; }
 .moving .leap-to { animation: appear var(--smooth) 1.9s both; }
 .moving .stamp { animation: stamp var(--spring) 2.1s both; }
@@ -523,3 +524,45 @@ pre.code {
   .content { overflow: visible; height: auto; padding: 0; }
   body { background: none; }
 }
+
+/* Autopilot: composer, steps and the finished plan */
+.composer { display: grid; gap: var(--space-3); box-shadow: var(--shadow-lift); }
+.composer textarea { border: 0; padding: 0; resize: none; background: none; field-sizing: content; min-height: calc(3 * var(--space-5)); max-height: 40dvh; }
+.composer:focus-within { outline: var(--stroke) solid var(--accent); }
+.composer textarea:focus-visible { outline: 0; }
+.composer .plain { max-width: 100%; }
+.composer .plain span { overflow: hidden; text-overflow: ellipsis; }
+.large { min-height: calc(var(--control) + var(--space-2)); font: var(--text-body); font-weight: var(--strong); padding-inline: var(--space-5); }
+.file .icon-button { width: var(--space-5); min-height: var(--space-5); margin-inline-end: calc(-1 * var(--space-1)); }
+.clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.option { padding: var(--space-4); border-radius: var(--radius-l); background: var(--surface-2); }
+progress { width: 100%; height: var(--meter); accent-color: var(--accent); }
+.timeline { display: grid; }
+.timeline li { position: relative; display: flex; gap: var(--space-3); padding-block-end: var(--space-5); }
+.timeline li:last-child { padding-block-end: 0; }
+.timeline li:not(:last-child)::before { content: ""; position: absolute; inset: var(--control) auto 0 calc(var(--control) / 2); width: var(--stroke); translate: -50% 0; background: var(--line); }
+.timeline .done:not(:last-child)::before { background: var(--accent); }
+.timeline .mark { display: grid; place-items: center; width: var(--control); height: var(--control); flex: none; border-radius: var(--radius-full); background: var(--fill); color: var(--text-2); }
+.timeline .grow { padding-block-start: var(--space-1); }
+.timeline .done .mark { background: var(--accent); color: var(--on-accent); }
+.timeline .now .mark { background: var(--accent-soft); color: var(--accent-text); }
+.timeline .failed .mark { background: var(--bad-soft); color: var(--bad); }
+.timeline .ask .mark { background: var(--warn-soft); color: var(--warn); }
+.timeline .next { color: var(--text-2); }
+.bars { display: grid; grid-template-columns: fit-content(40%) minmax(0, 1fr) auto; gap: var(--space-2) var(--space-3); align-items: center; }
+.bar { display: contents; }
+.bar > :first-child { overflow-wrap: anywhere; }
+.track { height: var(--space-3); }
+.track i { display: block; height: 100%; min-width: var(--space-1); border-start-end-radius: var(--space-1); border-end-end-radius: var(--space-1); background: var(--chart-1); transition: width var(--smooth); }
+.track .before { background: var(--control-line); }
+.impact .bars { padding-block: var(--space-2); }
+.matrix { width: auto; min-width: 100%; }
+.matrix th, .matrix td { text-align: center; font-variant-numeric: tabular-nums; min-width: var(--space-7); }
+.matrix th[scope="row"], .matrix thead td { position: sticky; inset-inline-start: 0; z-index: 1; text-align: start; background: var(--surface-2); }
+.matrix thead td { inset-block-start: 0; z-index: 3; }
+.matrix .on { font-weight: var(--strong); background: color-mix(in srgb, var(--chart-1-soft) calc(100% * var(--share, 1)), var(--surface)); }
+.matrix .on .icon { margin-inline: auto; color: var(--accent-text); }
+.picked { background: var(--accent-soft); color: var(--accent-text); }
+.span-main, .span-side { align-content: start; }
+@media (min-width: 840px) { .grid > .span-third { grid-column: span 4; } }
+@media (min-width: 1200px) { .grid > .span-main { grid-column: span 8; } .grid > .span-side { grid-column: span 4; } }

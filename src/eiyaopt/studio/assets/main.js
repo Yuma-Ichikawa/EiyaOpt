@@ -5,17 +5,19 @@ import { setLanguage, t } from "./i18n.js";
 import { compare, connect, home, settings, withAI } from "./pages.js";
 import { results } from "./results.js";
 import * as stage from "./stage.js";
+import { ACCEPT, attach, planPage } from "./autopilot.js";
 import { blank, canRedo, canUndo, change, initialLanguage, isSmall, persist, state, travel } from "./store.js";
 
 const app = document.getElementById("app");
-const ROUTES = ["home", "model", "compare", "connect", "settings"];
+const NAV = ["home", "plan", "model", "compare", "settings"];
+const ROUTES = [...NAV, "connect"];
 const mac = /Mac|iPhone|iPad/.test(navigator.platform);
 const keys = combo => combo.replace("mod+", mac ? "⌘" : "Ctrl+").replace("shift+", mac ? "⇧" : "Shift+").replace("enter", mac ? "↩" : "Enter");
 let resultSlot;
 
 const hooks = {
   refresh: render, refreshResult, go, load, open: openFile, solve: () => solve(), stop, exportMenu,
-  create: () => load(blank()), changed: scheduleSolve, applySettings,
+  create: () => load(blank()), exportDocument, changed: scheduleSolve, applySettings,
 };
 
 function applySettings() {
@@ -35,19 +37,20 @@ function go(route) {
   document.querySelector(".page")?.classList.add("entering");
 }
 
-function load(model) {
+function load(model, result = null) {
   cancelRun();
   change(structuredClone(model), { fresh: true });
   state.view = "table";
   state.tab = "answer";
+  if (result) { state.result = result; state.stale = false; }
   go("model");
-  scheduleSolve(0);
+  if (!result) scheduleSolve(0);
 }
 
 function nav() {
   const item = (route, active) => h("button", { type: "button", "aria-current": active ? "page" : null, onclick: () => go(route) },
     icon(route), h("span", null, t(route)));
-  return ROUTES.map(route => item(route, state.route === route));
+  return NAV.map(route => item(route, state.route === route || (route === "settings" && state.route === "connect")));
 }
 
 function toolbar() {
@@ -76,6 +79,7 @@ function toolbar() {
 
 function page() {
   if (state.route === "home") return home(hooks);
+  if (state.route === "plan") return planPage(hooks);
   if (state.route === "compare") return compare(hooks);
   if (state.route === "connect") return connect(hooks);
   if (state.route === "settings") return settings(hooks);
@@ -250,24 +254,35 @@ const picker = h("input", { type: "file", accept: ".eiya,.txt,.json,.lp,.mps,.xl
   onchange: () => { if (picker.files[0]) readFile(picker.files[0]); picker.value = ""; } });
 document.body.append(picker);
 function openFile() { picker.click(); }
-async function readFile(file) {
+const MODELS = /\.(eiya|lp|mps|json)$/i;
+// Model files open as models. Everything else is material for the autopilot.
+async function receive(files) {
+  if (files.length === 1 && MODELS.test(files[0].name)) return readFile(files[0]);
+  if (files.length === 1 && /\.xlsx$/i.test(files[0].name) && await readFile(files[0], true)) return undefined;
+  const good = files.filter(f => ACCEPT.split(",").some(x => f.name.toLowerCase().endsWith(x)));
+  if (!good.length) return toast(t("unknownFile"));
+  return attach(good, hooks);
+}
+async function readFile(file, quiet = false) {
   if (file.size > 40_000_000) return toast(t("fileTooLarge"));
   if (/\.xlsx$/i.test(file.name)) {
     const bytes = new Uint8Array(await file.arrayBuffer());
     let binary = "";
     for (let i = 0; i < bytes.length; i += 32768) binary += String.fromCharCode(...bytes.subarray(i, i + 32768));
-    return openContent(file.name, btoa(binary));
+    return openContent(file.name, btoa(binary), quiet);
   }
   return openContent(file.name, await file.text());
 }
-async function openContent(name, content) {
+async function openContent(name, content, quiet = false) {
   const extension = name.split(".").pop().toLowerCase();
   const source = { json: "json", lp: "lp", mps: "mps", xlsx: "xlsx" }[extension] || "text";
   try {
     const { model } = await api.call("/api/convert", { content, source });
     if (source === "lp" || source === "mps") model.name = name.replace(/\.[^.]+$/, "");
     load(model);
-  } catch (error) { toast(error.message); }
+    return true;
+  } catch (error) { if (!quiet) toast(error.message); }
+  return false;
 }
 // Entry points for the desktop window, which can run scripts here but not read values.
 window.eiyaopt = { openContent, answer: value => { api.call("/api/desktop/answer", { value: value ?? null }); } };
@@ -279,7 +294,7 @@ function commands() {
     [t("newModel"), hooks.create, "plus", ""],
     [t("startAI"), () => withAI(hooks), "sparkle", ""],
     [t("startFile"), openFile, "open", "mod+O"],
-    ...ROUTES.map((route, i) => [t(route), () => go(route), route, `mod+${i + 1}`]),
+    ...ROUTES.map((route, i) => [t(route), () => go(route), route, i < NAV.length ? `mod+${i + 1}` : ""]),
     model && [t("undo"), () => step(true), "undo", "mod+Z"],
     model && [t("redo"), () => step(false), "redo", "mod+shift+Z"],
     ...(model ? exportItems().map(([label, run, name]) => [`${t("exportAs")}: ${label}`, run, name, ""]) : []),
@@ -333,7 +348,7 @@ document.addEventListener("keydown", event => {
   else if (key === "o") run = openFile;
   else if (key === "/") run = shortcuts;
   else if (key === "z" && !typing && state.route === "model") run = () => step(!event.shiftKey);
-  else if (/^[1-5]$/.test(key)) run = () => go(ROUTES[Number(key) - 1]);
+  else if (/^[1-5]$/.test(key)) run = () => go(NAV[Number(key) - 1]);
   if (!run || (modal && key !== "k")) return;
   event.preventDefault();
   // Commit the field that is being edited before the command reads the model.
@@ -341,6 +356,7 @@ document.addEventListener("keydown", event => {
   run();
 });
 document.addEventListener("refresh-result", refreshResult);
+document.addEventListener("load-model", event => load(event.detail));
 addEventListener("popstate", () => { state.route = ROUTES.includes(location.hash.slice(1)) ? location.hash.slice(1) : "home"; if (state.route === "model" && !state.current) state.route = "home"; render(); });
 
 let depth = 0;
@@ -351,7 +367,7 @@ addEventListener("drop", event => {
   event.preventDefault();
   depth = 0;
   document.body.classList.remove("dropping");
-  if (event.dataTransfer.files[0]) readFile(event.dataTransfer.files[0]);
+  if (event.dataTransfer.files.length) receive([...event.dataTransfer.files]);
 });
 
 api.onTokenNeeded(() => new Promise(resolve => {

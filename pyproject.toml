@@ -47,7 +47,8 @@ dependencies = [
 [project.optional-dependencies]
 mcp = ["mcp>=2.4,<3"]
 studio = ["fastapi>=0.141,<1", "uvicorn>=0.35,<1", "mcp>=2.4,<3"]
-desktop = ["eiyaopt[studio]", "pywebview>=6.2,<7"]
+ai = ["anthropic>=2.25,<3", "httpx2>=2.18,<3", "keyring>=25,<26", "pypdf>=7,<8"]
+desktop = ["eiyaopt[studio,ai]", "pywebview>=6.2,<7"]
 qqa = ["qqa>=0.11,<1"]
 scip = ["pyscipopt>=6.4,<7"]
 pulp = ["pulp>=4.4,<5; python_version >= '3.12'"]
@@ -72,7 +73,7 @@ where = ["src"]
 include = ["eiyaopt*"]
 
 [tool.setuptools.package-data]
-eiyaopt = ["*.md", "studio/*.html", "studio/assets/*", "py.typed"]
+eiyaopt = ["*.md", "autopilot/*.md", "studio/*.html", "studio/assets/*", "py.typed"]
 
 [tool.cibuildwheel]
 build = "cp311-*"  # the stable ABI covers every later version
@@ -82,7 +83,7 @@ test-command = "python {project}/scripts/check_wheel.py"
 
 [tool.pytest.ini_options]
 testpaths = ["tests", "benchmarks"]
-pythonpath = ["src"]
+pythonpath = ["src", "tests"]
 faulthandler_timeout = 240  # show where a test hangs
 
 [tool.ruff]
@@ -90,4 +91,5 @@ line-length = 98
 target-version = "py311"
 
 [tool.ruff.lint.per-file-ignores]
-"src/eiyaopt/server.py" = ["B008"] # FastAPI declares dependencies in defaults
+"src/eiyaopt/server.py" = ["B008"]
+"src/eiyaopt/autopilot/service.py" = ["B008"] # FastAPI declares dependencies in defaults

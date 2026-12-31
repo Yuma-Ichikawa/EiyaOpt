@@ -219,6 +219,15 @@ def _parser() -> argparse.ArgumentParser:
     run.add_argument("--json", action="store_true")
     run.add_argument("--progress", action="store_true", help="print progress to standard error")
     run.add_argument("-o", "--output", type=Path, help="save the result as JSON")
+    plan = sub.add_parser("plan", help="let an AI turn documents into a proven plan")
+    plan.add_argument("files", type=Path, nargs="*", help="Excel, CSV, Word, PDF, text or images")
+    plan.add_argument("-g", "--goal", default="", help="what you want to decide, in your words")
+    plan.add_argument("--ai", help="claude, a GGUF file or the URL of an AI server")
+    plan.add_argument("--model", default="", help="model of Claude or of the server")
+    plan.add_argument("--time-limit", type=float, default=30)
+    plan.add_argument("--lang", choices=["en", "ja"], default="en")
+    plan.add_argument("--json", action="store_true")
+    plan.add_argument("-o", "--output", type=Path, help="save the plan as .xlsx or .json")
     fix = sub.add_parser(
         "relax", help="find the smallest changes that make an infeasible model feasible"
     )
@@ -284,6 +293,10 @@ def main(argv=None) -> int:
         from ._worker import main as work
 
         return work()
+    if argv[:1] == ["_keep"]:
+        from .autopilot.local import keep
+
+        return keep(argv[1:])
     if argv[:1] == ["_scheduler"]:
         return jobs.schedule()
     try:
@@ -315,6 +328,10 @@ def main(argv=None) -> int:
         if args.action == "schema":
             print(json.dumps(Request.model_json_schema(), ensure_ascii=False, indent=2))
             return 0
+        if args.action == "plan":
+            from .autopilot.terminal import plan
+
+            return plan(args)
         problem = read_problem(args.file)
         if args.action == "convert":
             print(export(problem, args.to).rstrip("\n"))

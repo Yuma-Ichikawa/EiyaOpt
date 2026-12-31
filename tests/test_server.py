@@ -7,6 +7,7 @@ import time
 from pathlib import Path
 
 import pytest
+from fake_ai import Fake
 from fastapi.testclient import TestClient
 
 from eiyaopt import dump, parse
@@ -282,3 +283,46 @@ def test_abandoned_solves_free_their_place():
         return r["objective"]
 
     assert asyncio.run(scene()) == 4
+
+
+def test_autopilot_over_http(local, monkeypatch, tmp_path):
+    monkeypatch.setenv("EIYAOPT_HOME", str(tmp_path))
+    fake = Fake()
+    encode = lambda text: base64.b64encode(text.encode()).decode()
+    files = [
+        {
+            "name": "products.csv",
+            "content": encode("product,profit,demand\nChair,45,40\nDesk,70,15\n"),
+        },
+        {
+            "name": "use.csv",
+            "content": encode("product,resource,hours\nChair,wood,2\nDesk,wood,5\n"),
+        },
+        {"name": "stock.csv", "content": encode("resource,available\nwood,100\n")},
+    ]
+    task = {"goal": "Earn the most. Wood is limited.", "files": files}
+    seen = events(local.post("/api/plan", json=task))
+    assert seen[-1] == {"type": "error", "data": "Choose an AI in Settings first"}
+    r = local.post("/api/ai", json={"kind": "server", "model": "fake", "url": fake.url})
+    assert r.json()["ready"] and r.json()["choice"]["private"]
+    seen = events(local.post("/api/plan", json=task))
+    out = seen[-1]["data"]
+    assert seen[-1]["type"] == "result" and out["result"]["status"] == "optimal"
+    assert {"read", "understood", "built", "solving"} <= {e["type"] for e in seen}
+    asked = len(fake.requests)
+    again = {"files": files, "recipe": out["recipe"], "title": "Again"}
+    assert events(local.post("/api/plan", json=again))[-1]["data"]["title"] == "Again"
+    assert len(fake.requests) == asked
+    fake.close()
+    assert local.post("/api/plan", json={}).status_code == 422
+    broken = {"files": [{"name": "a.csv", "content": "%%"}]}
+    assert "damaged" in local.post("/api/plan", json=broken).json()["detail"]
+    r = local.post("/api/ai", json={"kind": "local", "model": "/etc/passwd"})
+    assert r.status_code == 422
+
+
+def test_visitors_of_a_shared_server_cannot_choose_the_ai(shared):
+    r = shared.post("/api/ai", json={"kind": "server", "model": "x", "url": "http://10.0.0.1/v1"})
+    assert r.status_code == 403
+    assert shared.post("/api/ai/download", json={"id": "x"}).status_code == 403
+    assert "servers" not in shared.get("/api/ai").json()

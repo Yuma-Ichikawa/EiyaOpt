@@ -6,11 +6,16 @@ import { seal } from "./brand.js";
 import { format, t } from "./i18n.js";
 import { persist, state } from "./store.js";
 
-const able = supported();
+let power = null; // "fast", "slow" or "", found out when it matters for the first time
+const PATIENCE = 900; // milliseconds a solve has to last before a picture is worth its start
 const NAMES = { highs: "HiGHS", cpsat: "CP-SAT", scip: "SCIP", eiya: "Eiya", neighborhood: "Neighborhood", jump: "Jump", cuopt: "cuOpt", qqa: "QQA", "refined-start": "QQA", tabu: "QQA", annealing: "QQA", recombination: "QQA" };
 let scene = null, parts = null, film = [], model = null, began = 0, timers = [], tally = {}, dialog = null;
 
-export const wanted = () => able && state.settings.picture !== "chart";
+export const wanted = () => {
+  power ??= supported();
+  return state.settings.picture === "3d" ? Boolean(power) : state.settings.picture === "auto" && power === "fast";
+};
+export const due = () => model !== null && performance.now() - began > PATIENCE;
 export const filmed = () => film.some(x => x.kind === "view" && (x.data.nodes?.length > 2 || x.data.x)) || film.filter(x => x.kind === "progress").length > 2;
 
 function build() {
@@ -26,7 +31,12 @@ function build() {
       h("div", { class: "stage-tools" }, parts.replay, parts.wide,
         iconButton("chart", t("asChart"), () => { state.settings.picture = "chart"; persist(); dialog?.close(); document.dispatchEvent(new CustomEvent("refresh-result")); }))),
     h("div", { class: "stage-foot" }, parts.text, parts.legend, parts.numbers));
-  scene = new Scene(canvas);
+  scene = new Scene(canvas, () => {
+    power = "";
+    dialog?.close();
+    document.dispatchEvent(new CustomEvent("refresh-result"));
+  });
+  if (model) { clear(); film.forEach(play); }
 }
 
 export function element() {
@@ -41,9 +51,7 @@ export function begin(next) {
   film = [];
   model = next;
   began = performance.now();
-  if (!able) return;
-  if (!parts) build();
-  clear();
+  if (parts) clear();
 }
 
 function clear() {
@@ -58,9 +66,9 @@ function clear() {
 }
 
 export function record(kind, data) {
-  if (!able || !model) return;
+  if (!model) return;
   if (film.length < 6000) film.push({ at: performance.now() - began, kind, data });
-  play({ kind, data });
+  if (parts) play({ kind, data });
 }
 
 function play({ kind, data }) {

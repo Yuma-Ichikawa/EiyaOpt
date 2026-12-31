@@ -41,8 +41,10 @@ const LAND = "M0 250C40 246 60 200 104 196S160 236 206 232 262 176 306 136 352 7
 const LEAP = "M104 196C150 60 300 -10 392 74";
 
 // A guess rests on the small hill. One leap takes it to the top, where the proof is stamped.
+let leapt = false;
 export function leap() {
-  const moving = !still();
+  const moving = !still() && !leapt;
+  leapt = true;
   const ball = s("circle", { class: "leap-ball", r: 9 });
   if (moving) ball.append(s("animateMotion", { path: LEAP, dur: "1.5s", begin: "0.5s", fill: "freeze", calcMode: "spline", keyTimes: "0;1", keySplines: "0.5 0 0.3 1" }));
   if (moving) ball.setAttribute("transform", "translate(0 0)");

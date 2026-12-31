@@ -47,8 +47,8 @@ async function send(path, body, options = {}) {
 export const call = async (path, body, options) => (await send(path, body, options)).json();
 
 // Read server-sent events from a POST response. Returns the final result.
-export async function solve(job, { signal, onjob, onprogress, onview }) {
-  const response = await send("/api/solve/stream", job, { signal });
+export async function stream(path, body, signal, onevent) {
+  const response = await send(path, body, { signal });
   const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
   let buffer = "";
   for (;;) {
@@ -59,14 +59,14 @@ export async function solve(job, { signal, onjob, onprogress, onview }) {
     buffer = parts.pop();
     for (const part of parts) {
       const { type, data } = JSON.parse(part.replace(/^data: /, ""));
-      if (type === "job") onjob?.(data.id);
-      else if (type === "progress") onprogress?.(data);
-      else if (type === "view") onview?.(data);
-      else if (type === "result") return data;
-      else throw new Error(said(data));
+      if (type === "result") return data;
+      if (type === "error") throw new Error(said(data));
+      onevent(type, data);
     }
   }
 }
+export const solve = (job, { signal, onjob, onprogress, onview }) => stream("/api/solve/stream", job, signal,
+  (type, data) => ({ job: () => onjob?.(data.id), progress: () => onprogress?.(data), view: () => onview?.(data) })[type]?.());
 
 export async function save(name, content, type = "text/plain", base64 = false) {
   if (desktop) return (await call("/api/desktop/save", { name, content, base64 })).saved;

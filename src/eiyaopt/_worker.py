@@ -16,6 +16,8 @@ import threading
 from pathlib import Path
 
 from . import insights, report, text, workbook
+from .autopilot import impact, recipe
+from .autopilot.documents import Table
 from .export import export
 from .io import read_problem
 from .schema import Problem, Request, Result, loads
@@ -87,6 +89,18 @@ def handle(request: dict, emit, cancel, view=None) -> object:
     if op == "relax":
         p = Problem.model_validate(request["model"])
         return insights.relax(p, time_limit=request.get("time_limit", 10))
+    if op == "recipe":
+        tables = [Table(**t) for t in request["tables"]]
+        built = recipe.build(request["code"], tables, request.get("title") or "Plan")
+        return {
+            "model": built.problem.model_dump(),
+            "summary": analyze(built.problem),
+            "groups": built.groups,
+            "today": built.today,
+        }
+    if op == "impact":
+        p = Problem.model_validate(request["model"])
+        return impact.compare(p, request["values"], request.get("today"))
     if op == "sweep":
         p = Problem.model_validate(request["model"])
         keys = ("kind", "name", "start", "stop", "steps", "time_limit")

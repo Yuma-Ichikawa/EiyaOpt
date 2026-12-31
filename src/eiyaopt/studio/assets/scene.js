@@ -104,12 +104,21 @@ class Batch {
 }
 
 export function supported() {
-  try { return Boolean(document.createElement("canvas").getContext("webgl2")); } catch { return false; }
+  // A picture drawn without a graphics processor would hold up everything else on the page.
+  const test = failIfMajorPerformanceCaveat => {
+    try {
+      const gl = document.createElement("canvas").getContext("webgl2", { failIfMajorPerformanceCaveat });
+      gl?.getExtension("WEBGL_lose_context")?.loseContext();
+      return Boolean(gl);
+    } catch { return false; }
+  };
+  return test(true) ? "fast" : test(false) ? "slow" : "";
 }
 
 export class Scene {
-  constructor(canvas) {
+  constructor(canvas, onslow = () => {}) {
     this.canvas = canvas;
+    this.onslow = onslow;
     this.gl = canvas.getContext("webgl2", { alpha: false, antialias: true, powerPreference: "low-power" });
     this.yaw = 0.6; this.pitch = 0.32; this.push = 0;
     this.dots = new Batch(); this.lines = new Batch();
@@ -376,9 +385,12 @@ export class Scene {
   wake() {
     if (this.running) return;
     this.running = true;
+    this.slow = 0;
     this.last = performance.now();
     const frame = now => {
       if (!this.canvas.isConnected || document.hidden) { this.running = false; return; }
+      this.slow = now - this.last > 300 ? this.slow + 1 : 0;
+      if (this.slow > 5) { this.running = false; this.onslow(); return; }
       const dt = Math.min(0.05, (now - this.last) / 1000);
       this.last = now;
       this.idle += dt;

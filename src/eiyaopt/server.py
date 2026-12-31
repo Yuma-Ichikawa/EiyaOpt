@@ -21,6 +21,8 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import Field, ValidationError
 
 from . import __version__, gpu
+from .autopilot import local as local_ai
+from .autopilot.service import mount as mount_autopilot
 from .engines.solvers.cpsat import HAS_CPSAT
 from .schema import Problem, Result, Strict, loads
 from .schema import Request as Job
@@ -177,6 +179,7 @@ def create_app(
                 yield
             finally:
                 await workers.close()
+                await asyncio.to_thread(local_ai.release)
 
     app = FastAPI(
         title="EiyaOpt",
@@ -249,7 +252,7 @@ def create_app(
                 message = f"{where} {first['msg']}"[:500].encode("utf8", "replace").decode()
                 raise HTTPException(422, message) from None
             model = getattr(value, "model", None)
-            if model is not None and (
+            if isinstance(model, Problem) and (
                 len(model.variables) > limits.variables
                 or len(model.constraints) > limits.constraints
                 or sum(len(r.terms) for r in model.constraints) > limits.nonzeros
@@ -420,6 +423,10 @@ def create_app(
             return await workers.call(
                 {"op": "sweep", **job.model_dump()}, timeout=job.steps * job.time_limit + 30
             )
+
+    mount_autopilot(
+        app, accept=accept, guard=guard, workers=workers, limits=limits, documented=documented
+    )
 
     if desktop is not None:
         # Plain functions run in a thread, so an open file dialog does not block the server.

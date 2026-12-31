@@ -126,6 +126,7 @@
     0.937 38.1%, 0.991 45.7%, 1.015 55%, 1.017 63.9%, 1.001);
   --draw: 1600ms cubic-bezier(0.4, 0, 0.2, 1);
   --press: 0.97;
+  --share: 1; /* set per cell of a matrix */
 }
 
 @media (prefers-color-scheme: dark) {
