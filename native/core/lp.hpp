@@ -101,10 +101,14 @@ public:
 
     // Take over a basis from another node. False if its columns are dependent.
     bool install(const std::vector<signed char>& status) {
+        if (exchange(status)) return true;
         status_ = status;
         status_.resize(n_ + m_, basic);  // rows that were added later
         return refactor();
     }
+
+    // Build the inverse again, for a second opinion.
+    bool renew() { return refactor(); }
 
     void set_bounds(int j, double low, double high) { lower_[j] = low, upper_[j] = high; }
 
@@ -126,19 +130,25 @@ public:
 
     // Row prices for the true costs, in the sign convention of Rigor.
     const std::vector<double>& prices() {
-        multiply_costs(p_->cost, prices_);
+        if (perturbed_) {
+            multiply_costs(p_->cost, prices_);
+        } else {
+            // The reduced cost of the logical variable of a row is minus the price of the row.
+            for (int i = 0; i < m_; ++i) prices_[i] = -reduced_[n_ + i];
+        }
         return prices_;
     }
 
-    LpStatus solve(double cutoff, long limit, const std::atomic<bool>& stop) {
+    LpStatus solve(double cutoff, long most, const std::atomic<bool>& stop) {
+        if (perturbed_) restore_costs();
         place_nonbasic();
         compute_primal();
         int stalled = 0, repairs = 0;
         bool polished = false;
         for (long step = 0;; ++step) {
-            if (step >= limit || (step % 64 == 63 && stop.load(std::memory_order_relaxed)))
+            if (step >= most || (step % 64 == 63 && stop.load(std::memory_order_relaxed)))
                 return LpStatus::limit;
-            if (updates_ >= 120 && !repair(repairs)) return LpStatus::trouble;
+            if (updates_ >= limit() && !repair(repairs)) return LpStatus::trouble;
             const int r = leaving();
             if (r < 0) {
                 if (polished) return LpStatus::optimal;
@@ -221,6 +231,42 @@ public:
     }
 
 private:
+    // Reach a similar basis by a few exchanges instead of building its inverse again.
+    bool exchange(const std::vector<signed char>& status) {
+        if (static_cast<int>(status.size()) != n_ + m_) return false;
+        std::vector<int> enter;
+        int structural = 0;
+        for (int j = 0; j < n_ + m_; ++j) {
+            if (status[j] != basic) continue;
+            structural += j < n_;
+            if (where_[j] < 0) enter.push_back(j);
+        }
+        if (updates_ + static_cast<int>(enter.size()) >= limit() ||
+            3 * static_cast<int>(enter.size()) > structural)
+            return false;
+        std::vector<char> leaves(m_);
+        for (int r = 0; r < m_; ++r) leaves[r] = status[head_[r]] != basic;
+        for (int j : enter) {
+            ftran(j);
+            int r = -1;
+            for (int i = 0; i < m_; ++i)
+                if (leaves[i] && (r < 0 || std::fabs(column_[i]) > std::fabs(column_[r]))) r = i;
+            if (r < 0 || std::fabs(column_[r]) < 1e-5) return false;
+            leaves[r] = 0;
+            where_[head_[r]] = -1;
+            head_[r] = j;
+            where_[j] = r;
+            inverse_row(r);
+            update(r, column_[r]);
+        }
+        status_ = status;
+        compute_reduced();
+        return true;
+    }
+
+    // Pivots between two factorizations. Large bases take longer to rebuild.
+    int limit() const { return std::max(120, m_ / 2); }
+
     bool repair(int& repairs) {
         if (++repairs > 40 || !refactor()) return false;
         place_nonbasic();
@@ -325,6 +371,28 @@ private:
     void price_row(int r) {
         const double* rho = inverse_row(r);
         touched_.clear();
+        const Sparse& rows = p_->rows;
+        long work = 0;
+        for (int i = 0; i < m_; ++i)
+            if (std::fabs(rho[i]) >= 1e-14) work += rows.end(i) - rows.begin(i);
+        if (work > 2 * n_) {
+            // Most columns are hit anyway: add without asking, then collect.
+            const int* const at = rows.index.data();
+            const double* const what = rows.value.data();
+            double* const alpha = alpha_.data();
+            for (int i = 0; i < m_; ++i) {
+                const double y = rho[i];
+                if (std::fabs(y) < 1e-14) continue;
+                alpha[n_ + i] = y;
+                for (int k = rows.begin(i), end = rows.end(i); k < end; ++k) alpha[at[k]] += y * what[k];
+            }
+            for (int j = 0; j < n_ + m_; ++j) {
+                if (alpha[j] == 0) continue;
+                if (status_[j] == basic) alpha[j] = 0;
+                else marked_[j] = 1, touched_.push_back(j);
+            }
+            return;
+        }
         for (int i = 0; i < m_; ++i) {
             const double y = rho[i];
             if (std::fabs(y) < 1e-14) continue;
@@ -435,26 +503,34 @@ private:
     // Replace the basic variable of row r. row_ holds that row of the inverse, column_ the
     // entering column.
     void update(int r, double pivot, bool weights = true) {
+        const double scale = 1 / pivot;
+        double size = 0;
+        if (weights) std::fill(tau_.begin(), tau_.end(), 0.0);
+        double* const tau = tau_.data();
+        const double* const enter = column_.data();
+        for (int k = 0; k < m_; ++k) {
+            const double y = row_[k], f = y * scale;
+            if (y == 0) continue;
+            double* const c = column(k);
+            if (weights) {
+                // One pass over the inverse serves the weights and the pivot itself.
+                size += y * y;
+                for (int i = 0; i < m_; ++i) {
+                    tau[i] += y * c[i];
+                    c[i] -= f * enter[i];
+                }
+            } else {
+                add(-f, enter, c);
+            }
+            c[r] = f;
+        }
         if (weights) {
             // Exact steepest edge weights (Forrest and Goldfarb, 1992).
-            std::fill(tau_.begin(), tau_.end(), 0.0);
-            double size = 0;
-            for (int k = 0; k < m_; ++k)
-                if (row_[k] != 0) add(row_[k], column(k), tau_.data()), size += row_[k] * row_[k];
-            const double scale = 1 / pivot;
             for (int i = 0; i < m_; ++i) {
-                const double f = column_[i] * scale;
-                weight_[i] = std::max(weight_[i] - f * (2 * tau_[i] - f * size), 1e-4 + f * f * size * 1e-3);
+                const double f = enter[i] * scale;
+                weight_[i] = std::max(weight_[i] - f * (2 * tau[i] - f * size), 1e-4 + f * f * size * 1e-3);
             }
             weight_[r] = std::max(1e-6, size * scale * scale);
-        }
-        column_[r] = 0;
-        for (int k = 0; k < m_; ++k) {
-            const double f = row_[k] / pivot;
-            if (f == 0) continue;
-            double* c = column(k);
-            add(-f, column_.data(), c);
-            c[r] = f;
         }
         ++updates_;
     }

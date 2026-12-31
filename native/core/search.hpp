@@ -90,8 +90,8 @@ private:
     std::vector<double> floor_;  // per worker: lower bound of everything it still holds
     std::vector<char> busy_;
     int idle_ = 0;
-    std::atomic<int> hungry_{0};
-    std::atomic<std::int64_t> ids_{1}, open_{0};
+    std::atomic<int> hungry_{0}, offered_{0};
+    std::atomic<std::int64_t> ids_{1}, open_{0}, probing_{0};
     std::atomic<int> budget_{0};
     Clock::time_point began_;
     Bounds root_;
@@ -136,7 +136,7 @@ struct Search::Worker {
     Search& s;
     int who;
     DualSimplex lp;
-    Rigor rigor;
+    Rigor rigor, probe;
     Propagator spread;
     Bounds now;
     std::vector<Node> stack;
@@ -150,7 +150,7 @@ struct Search::Worker {
 
     void load() {
         lp.load(s.model);
-        rigor.anchor = s.anchor_.empty() ? nullptr : &s.anchor_;
+        rigor.anchor = probe.anchor = s.anchor_.empty() ? nullptr : &s.anchor_;
         spread.start(s.model);
         now = s.root_;
     }
@@ -247,10 +247,28 @@ struct Search::Worker {
         score.count[up].fetch_add(1, std::memory_order_relaxed);
     }
 
+    // Bound of a child after a few pivots. It holds, whatever the simplex method made of it.
+    double probe_bound(DualSimplex& trial, LpStatus status, int j, double low, double high) {
+        std::swap(now.lb[j], low);
+        std::swap(now.ub[j], high);
+        double value = -inf;
+        if (status == LpStatus::infeasible) {
+            if (probe.excludes(s.model, trial.ray(), now, s.cutoff())) value = inf;
+        } else if (status != LpStatus::trouble) {
+            value = probe.objective(s.model, trial.prices(), now);
+            if (s.hopeless(value)) value = inf;
+        }
+        now.lb[j] = low;
+        now.ub[j] = high;
+        return value;
+    }
+
+    enum class Choice { branch, tightened, dead };
+
     // Try both children of the most promising variables for a few pivots, until their history
-    // is long enough to be trusted.
-    int choose(double lower, bool& infeasible) {
-        infeasible = false;
+    // is long enough to be trusted. A child that is ruled out on the way fixes its variable, and
+    // the weaker child of any variable gives a bound for the node.
+    Choice choose(int depth, double& lower, int& chosen) {
         double total[2] = {0, 0};
         int known[2] = {0, 0};
         for (int j : fractional)
@@ -275,7 +293,12 @@ struct Search::Worker {
         std::sort(order.begin(), order.end());
         int best = order.front().second, tried = 0;
         double most = -1;
-        const int most_tries = 8, reliable = 4;
+        bool tightened = false;
+        // Decisions near the root shape the whole tree. The effort stays a share of the total.
+        const bool rich = s.probing_.load(std::memory_order_relaxed) <
+                          20000 + s.pivots.load(std::memory_order_relaxed) / 2;
+        const int most_tries = !rich ? 2 : depth < 2 ? 50 : depth < 6 ? 20 : 8, reliable = 4;
+        const long pivots = depth < 6 ? 100 : 40;
         DualSimplex saved;
         for (auto [score, j] : order) {
             const auto& history = s.scores_[j];
@@ -285,19 +308,30 @@ struct Search::Worker {
                 if (!tried) saved = lp;
                 ++tried;
                 const double at = lp.value(j), f = at - std::floor(at);
-                double raise[2];
+                double raise[2], sure[2];
                 for (int up : {0, 1}) {
                     DualSimplex trial = saved;
                     if (up) trial.set_bounds(j, std::ceil(at), now.ub[j]);
                     else trial.set_bounds(j, now.lb[j], std::floor(at));
-                    const LpStatus status = trial.solve(s.cutoff(), 40, s.stop);
-                    s.pivots += trial.iterations - saved.iterations;
+                    const LpStatus status = trial.solve(s.cutoff(), pivots, s.stop);
+                    s.probing_ += trial.iterations - saved.iterations;
+                    sure[up] = probe_bound(trial, status, j, up ? std::ceil(at) : now.lb[j],
+                                           up ? now.ub[j] : std::floor(at));
                     raise[up] = status == LpStatus::infeasible || status == LpStatus::cutoff
                                     ? std::max(1.0, std::fabs(lower)) * 10
                                     : std::max(0.0, trial.objective() - lower);
                     if (status == LpStatus::optimal || status == LpStatus::limit)
                         learn(j, up, up ? 1 - f : f, raise[up]);
                 }
+                if (sure[0] == inf && sure[1] == inf) return Choice::dead;
+                if (sure[0] == inf || sure[1] == inf) {
+                    if (sure[0] == inf) now.lb[j] = std::ceil(at); else now.ub[j] = std::floor(at);
+                    spread.touch(s.model, j);
+                    tightened = true;
+                    continue;
+                }
+                lower = std::max(lower, std::min(sure[0], sure[1]));
+                if (s.hopeless(lower)) return Choice::dead;
                 value = rate(raise[0], raise[1]);
             } else if (tried >= most_tries || most >= 0) {
                 // The rest is ordered by estimates that are lower than what was found.
@@ -306,7 +340,11 @@ struct Search::Worker {
             if (value > most) most = value, best = j;
             if (count >= reliable && tried == 0) break;
         }
-        return best;
+        if (probe.rounded) s.rounded = true;
+        chosen = best;
+        if (!tightened) return Choice::branch;
+        return spread.run(s.model, now, 20 * static_cast<int>(s.model.rows.index.size()))
+                   ? Choice::tightened : Choice::dead;
     }
 
     void work();
@@ -315,6 +353,7 @@ struct Search::Worker {
 
 inline void Search::Worker::dive(Node node) {
     const Model& p = s.model;
+    bool again = false;  // the last basis of a leaf was computed anew
     for (;;) {
         ++s.nodes;
         if (who == 0) s.focus.store(node.id, std::memory_order_relaxed);
@@ -367,8 +406,16 @@ inline void Search::Worker::dive(Node node) {
                                         [&](int k) { return now.lb[k] == now.ub[k]; }),
                          fractional.end());
         if (!fractional.empty() && status == LpStatus::optimal) {
-            bool infeasible = false;
-            j = choose(lower, infeasible);
+            const Choice choice = choose(node.depth, lower, j);
+            node.bound = lower;
+            if (choice == Choice::dead) {
+                s.draw(node, cut_node);
+                return;
+            }
+            if (choice == Choice::tightened) {
+                node.var = -1;
+                continue;
+            }
             at = lp.value(j);
         } else {
             // Nothing to learn from the relaxation: split the widest integer that is left.
@@ -380,9 +427,13 @@ inline void Search::Worker::dive(Node node) {
         }
         if (j < 0) {
             // All integers are fixed, and neither a plan nor a proof came out of it.
-            if (status != LpStatus::optimal || lower < s.best.load() - 1e-6 * (1 + std::fabs(lower)))
-
+            if (status != LpStatus::optimal || lower < s.best.load() - 1e-6 * (1 + std::fabs(lower))) {
+                if (!again && lp.renew()) {
+                    again = true;
+                    continue;
+                }
                 ++s.unproven;
+            }
             s.draw(node, cut_node);
             return;
         }
@@ -423,13 +474,15 @@ inline void Search::Worker::dive(Node node) {
         s.draw(next, open_node);
         ++s.open_;
         stack.push_back(std::move(other));
-        if (s.hungry_.load(std::memory_order_relaxed) > 0 && stack.size() > 1) {
+        // Keep a few nodes on offer, so that nobody has to wait for work.
+        if (s.offered_.load(std::memory_order_relaxed) < s.options.threads / 2 + s.hungry_.load(std::memory_order_relaxed) && stack.size() > 1) {
             s.give(who, std::move(stack.front()));
             stack.erase(stack.begin());
         }
         if (first_up) now.lb[j] = split + 1; else now.ub[j] = split;
         spread.touch(p, j);
         node = std::move(next);
+        again = false;
         if (!spread.run(p, now, 10 * static_cast<int>(p.rows.index.size()) + 1000)) {
             ++s.nodes;
             s.draw(node, cut_node);
@@ -508,6 +561,7 @@ inline void Search::give(int, Node&& node) {
     {
         std::lock_guard<std::mutex> lock(pool_mutex_);
         pool_.push_back(std::move(node));
+        offered_ = static_cast<int>(pool_.size());
     }
     wake_.notify_one();
 }
@@ -531,6 +585,7 @@ inline bool Search::take(int who, Node& node) {
         if (it->bound < pick->bound) pick = it;
     node = std::move(*pick);
     pool_.erase(pick);
+    offered_ = static_cast<int>(pool_.size());
     floor_[who] = node.bound;
     --open_;
     --idle_;

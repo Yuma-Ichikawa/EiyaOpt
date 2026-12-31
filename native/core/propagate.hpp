@@ -54,14 +54,29 @@ public:
 private:
     bool row(const Model& p, int i, Bounds& b) {
         const int from = p.rows.begin(i), to = p.rows.end(i);
-        double low = 0, high = 0, size = 0;
+        double low = 0, high = 0, size = 0, widest = 0;
         int low_open = 0, high_open = 0;
+        const int* const at = p.rows.index.data();
+        const double *const what = p.rows.value.data(), *const lb = b.lb.data(), *const ub = b.ub.data();
         for (int k = from; k < to; ++k) {
-            const int j = p.rows.index[k];
-            const double a = p.rows.value[k];
-            const double x = a > 0 ? b.lb[j] : b.ub[j], y = a > 0 ? b.ub[j] : b.lb[j];
-            if (std::isfinite(x)) low += a * x, size += std::fabs(a * x); else ++low_open;
-            if (std::isfinite(y)) high += a * y, size += std::fabs(a * y); else ++high_open;
+            const double a = what[k], u = a * lb[at[k]], v = a * ub[at[k]];
+            const double x = std::min(u, v), y = std::max(u, v);
+            low += x;
+            high += y;
+            size += std::fabs(x) + std::fabs(y);
+            widest = std::max(widest, y - x);
+        }
+        if (!std::isfinite(size)) {
+            low = high = size = 0;
+            for (int k = from; k < to; ++k) {
+                const int j = at[k];
+                const double a = what[k];
+                const double x = a > 0 ? lb[j] : ub[j], y = a > 0 ? ub[j] : lb[j];
+                if (std::isfinite(x)) low += a * x, size += std::fabs(a * x); else ++low_open;
+                if (std::isfinite(y)) high += a * y, size += std::fabs(a * y); else ++high_open;
+            }
+        } else if (low + widest <= p.hi[i] && high - widest >= p.lo[i]) {
+            return true;  // every variable can still use its whole range
         }
         const double margin = 1e-9 * (1 + size);
         if (low_open == 0 && low > p.hi[i] + margin + 1e-9 * std::fabs(p.hi[i])) return false;
