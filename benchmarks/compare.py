@@ -214,7 +214,7 @@ def version(name):
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--set", choices=("development", "holdout"), default="holdout")
+    parser.add_argument("--set", choices=("development", "holdout", "small"), default="holdout")
     parser.add_argument("--solvers", default="eiyaopt,highs,scip")
     parser.add_argument("--time-limit", type=float, default=20)
     parser.add_argument("--threads", type=int, default=min(8, os.cpu_count() or 1))

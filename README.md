@@ -3,8 +3,8 @@
 </p>
 
 <p align="center">
-  <b>Find the best plan under your limits, and know that it is the best.</b><br>
-  Production, budgets, shifts, routes, timetables. In an app, in Python, or in a chat with your AI.
+  <b>Drop your spreadsheets. Get the best plan, and the proof.</b><br>
+  Shifts, deliveries, budgets, production, timetables. No mathematics needed.
 </p>
 
 <p align="center">
@@ -16,13 +16,13 @@
 
 <p align="center">
   <a href="#get-started">Get started</a> ·
+  <a href="#hand-it-over">Hand it over</a> ·
   <a href="#write-a-model">Write a model</a> ·
-  <a href="#ask-your-ai">Ask your AI</a> ·
   <a href="#performance">Performance</a> ·
   <a href="#documentation">Documentation</a>
 </p>
 
-![Opening a template, changing a limit and dragging a what-if slider in the Studio](https://raw.githubusercontent.com/Yuma-Ichikawa/EiyaOpt/main/docs/images/hero.gif)
+![Staff lists are dropped into the Studio, an AI on the same computer reads them, and a proven shift plan appears next to today’s plan](https://raw.githubusercontent.com/Yuma-Ichikawa/EiyaOpt/main/docs/images/hero.gif)
 
 ## What does “eiya” mean?
 
@@ -32,14 +32,25 @@
 
 Leaping is good. Leaping blind is expensive. EiyaOpt keeps the boldness and adds the missing part: it finds the best place to land and proves that there is no better one. When the proof is complete, the plan gets the red seal. No proof, no seal.
 
+## Hand it over
+
+1. **Drop** your tables and notes: Excel, CSV, Word, PDF.
+2. **Say** what you want: “Cover every day at the lowest wages.”
+3. **Get** the best plan, what it gains over today’s plan, and the seal that proves it.
+
+An AI reads the material and writes the model. A solver finds the plan. You choose the AI: a free model **on your own computer**, so that nothing leaves it, or **Claude**, or any server you already use. The recording above uses the free one, with the waiting time in fast motion. On a laptop with an M2 chip it needs one to six minutes.
+
+Letting a language model decide would be a gamble. So it never does. Every sentence of yours must become a rule or is shown to you, every rule must be in the model, numbers come straight from your tables, and the gain is calculated. [How this works](https://github.com/Yuma-Ichikawa/EiyaOpt/blob/main/docs/autopilot.md)
+
+Next week, drop the new files. The same plan runs again in seconds, without an AI.
+
 ## Why EiyaOpt
 
-- **Anyone can use it.** Answer three questions, fill in a table, or start from a template. Read the answer in plain words: what to do, which limit holds you back, and what one more unit of it is worth.
-- **It proves its answers.** Every plan is checked against your original numbers. You always see whether it is *proven best* or *the best found so far*, and how far it can be from perfect.
-- **It recognizes your problem.** Schedules, packing, routes, timetables and more are hard for general solvers in their usual form. EiyaOpt spots the structure and switches to a method made for it. You change nothing.
+- **It proves its answers.** You always see whether a plan is *proven best* or *the best found so far*, and how far it can be from perfect.
+- **It has a solver of its own.** Small, hard integer programs go to a branch and cut written for speed, whose bounds hold in spite of rounding errors. HiGHS, CP-SAT and a neighborhood search race beside it.
+- **It recognizes your problem.** Schedules, packing, routes and timetables are hard for general solvers in their usual form. EiyaOpt spots the structure and switches to a method made for it.
 - **It says what to change.** If no plan fits, it finds the smallest change that makes one possible.
 - **It works where you work.** Mac and Windows apps, browser, Python, command line, Excel, PuLP, HTTP, and AI assistants through MCP.
-- **It stays with you.** Solving happens on your computer.
 
 ## Get started
 
@@ -48,7 +59,13 @@ pip install "eiyaopt[studio]"
 eiyaopt serve --open
 ```
 
-The Studio opens in your browser. For Python only, `pip install eiyaopt` is enough.
+The Studio opens in your browser. Press **Choose an AI** once, then drop your files. In a terminal:
+
+```bash
+eiya plan staff.csv need.csv -g "Cover every day at the lowest wages" -o plan.xlsx
+```
+
+For Python only, `pip install eiyaopt` is enough.
 
 > [!NOTE]
 > Version 0.2.0 is being prepared for PyPI. Until it is there, install it with
@@ -99,9 +116,8 @@ m.indicator(rush, chair + desk <= 20)  # a rush order leaves time for 20 pieces
 m.maximize(45 * chair + 70 * desk + 100 * rush)
 
 plan = m.solve(time_limit=10)
-print(
-    plan.status, plan.objective, plan.values
-)  # optimal 1760 {'chair': 22, 'desk': 11, 'rush': 0}
+print(plan.status, plan.objective)  # optimal 1760
+print(plan.values)  # {'chair': 22, 'desk': 11, 'rush': 0}
 ```
 
 Conditions, absolute values, maxima, piecewise-linear costs and products of decisions work too. If you already use PuLP, change one line:
@@ -112,21 +128,24 @@ from eiyaopt.pulp_solver import EiyaOptSolver  # pip install "eiyaopt[pulp]"
 problem.solve(EiyaOptSolver(timeLimit=60))
 ```
 
-## Ask your AI
+## Inside your AI assistant
 
-Language models are good at understanding your situation and unreliable at finding the best combination. Let each do its part. EiyaOpt is an [MCP](https://modelcontextprotocol.io) server for Claude, Cursor, VS Code, Codex, Gemini CLI, ChatGPT and others:
+EiyaOpt is also an [MCP](https://modelcontextprotocol.io) server for Claude, Cursor, VS Code, Codex, Gemini CLI, ChatGPT and others:
 
 ```bash
 claude mcp add --scope user eiyaopt -- eiyaopt mcp
 ```
 
-> “A chair earns 45 and a desk 70. I have 100 wood and 90 hours. A chair takes 2 wood and 3 hours, a desk 5 and 2. How many of each should I make? Use EiyaOpt.”
-
-The assistant writes the model, and EiyaOpt solves it on your computer and returns a checked plan. The page **Connect AI** in the Studio has the setting for each client, and [the guide](https://github.com/Yuma-Ichikawa/EiyaOpt/blob/main/docs/ai.md) has the details.
+The assistant writes the model, and EiyaOpt solves it on your computer. [Setup for each client](https://github.com/Yuma-Ichikawa/EiyaOpt/blob/main/docs/ai.md)
 
 ## Performance
 
-![A job shop schedule is solved and proven optimal while the chart shows the bound closing in](https://raw.githubusercontent.com/Yuma-Ichikawa/EiyaOpt/main/docs/images/race.gif)
+<p>
+  <img src="https://raw.githubusercontent.com/Yuma-Ichikawa/EiyaOpt/main/docs/images/tree.gif" width="49%" alt="Branch and cut in 3D: a tree grows from the orange plane of the theoretical limit up to the blue plane of the best plan">
+  <img src="https://raw.githubusercontent.com/Yuma-Ichikawa/EiyaOpt/main/docs/images/cloud.gif" width="49%" alt="Quasi-quantum annealing in 3D: a cloud of undecided points splits into two sides of a network">
+</p>
+
+The Studio shows the real search while it runs. Left, branch and cut: branches grow from the theoretical limit (orange) towards the best plan (blue), and the proof is complete when both meet. Right, [quasi-quantum annealing](https://github.com/Yuma-Ichikawa/QQA4CO) splitting a network in two.
 
 ### Models written the textbook way
 
@@ -137,19 +156,35 @@ Many everyday problems look harmless and are hard for general solvers in their u
 <!-- STRUCTURED -->
 | Problem | EiyaOpt | HiGHS | SCIP (1 thread) |
 | --- | ---: | ---: | ---: |
-| Job shop scheduling | **3 of 3 in 7.1 s** | 1 of 3 in 40.7 s | 1 of 3 in 42.4 s |
-| Bin packing | **3 of 3 in 0.6 s** | 1 of 3 in 42.1 s | 1 of 3 in 40.0 s |
+| Job shop scheduling | **3 of 3 in 7.4 s** | 1 of 3 in 40.7 s | 1 of 3 in 42.4 s |
+| Bin packing | **3 of 3 in 0.7 s** | 1 of 3 in 42.1 s | 1 of 3 in 40.0 s |
 | Traveling salesman | **3 of 3 in 2.1 s** | 2 of 3 in 43.7 s | 0 of 3 in 60.0 s |
-| Delivery routes | 2 of 3 in 21.7 s | 2 of 3 in 41.9 s | 1 of 3 in 47.1 s |
+| Delivery routes | 2 of 3 in 21.3 s | 2 of 3 in 41.9 s | 1 of 3 in 47.1 s |
 | Timetables (graph coloring) | 2 of 3 in 20.9 s | 1 of 3 in 43.9 s | 1 of 3 in 40.7 s |
 | Balancing identical machines | **3 of 3 in 0.0 s** | 1 of 3 in 40.1 s | 1 of 3 in 40.0 s |
 | Choices that exclude each other | **3 of 3 in 0.3 s** | 2 of 3 in 28.8 s | 2 of 3 in 33.1 s |
-| Facility location | **3 of 3 in 3.4 s** | **3 of 3 in 10.0 s** | **3 of 3 in 21.3 s** |
-| Maximum cut | 1 of 3 in 42.6 s | 1 of 3 in 40.6 s | 1 of 3 in 40.4 s |
-| All | 23 of 27 in 98.7 s | 14 of 27 in 331.8 s | 11 of 27 in 365.0 s |
+| Facility location | **3 of 3 in 4.0 s** | **3 of 3 in 10.0 s** | **3 of 3 in 21.3 s** |
+| Choosing under several budgets | **3 of 3 in 17.1 s** | 2 of 3 in 22.2 s | 2 of 3 in 22.6 s |
+| Maximum cut | 1 of 3 in 42.2 s | 1 of 3 in 40.6 s | 1 of 3 in 40.4 s |
+| All | 26 of 30 in 116.0 s | 16 of 30 in 353.9 s | 13 of 30 in 387.6 s |
 <!-- /STRUCTURED -->
 
 Number proven optimal within 20 seconds each, and the total time. We chose problems that suit the specialized methods, so this does not describe the speed on arbitrary models.
+
+### Small and hard
+
+A few dozen rows can keep a solver busy for a long time. This is what our own branch and cut is made for. Four classics from [MIPLIB](https://miplib.zib.de/), time until the proof:
+
+<!-- SMALL -->
+| | EiyaOpt | HiGHS | SCIP (1 thread) |
+| --- | ---: | ---: | ---: |
+| markshare_4_0 | **0.01 s** | 24.7 s | not in 60 s |
+| mas76 | **6.11 s** | 22.6 s | 57.1 s |
+| misc07 | 5.7 s | 10.4 s | **5.61 s** |
+| pk1 | **7.63 s** | 31.9 s | not in 60 s |
+<!-- /SMALL -->
+
+We used these four while building the solver, so read them as its strong side and not as an average.
 
 ### General integer programs
 
@@ -158,12 +193,12 @@ Eighteen instances of [MIPLIB 2017](https://miplib.zib.de/), set aside before an
 <!-- BENCHMARK -->
 | | Proven | Valid solution | Mean gap to best known | Primal integral | Mean time |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| EiyaOpt | 7 of 18 | 17 of 18 | 5.8% | 0.049 | 13.7 s |
+| EiyaOpt | 7 of 18 | 17 of 18 | 6.0% | 0.054 | 13.5 s |
 | HiGHS | 6 of 18 | 17 of 18 | 8.4% | 0.083 | 13.0 s |
 | SCIP (1 thread) | 5 of 18 | 16 of 18 | 14.3% | 0.105 | 15.9 s |
 <!-- /BENCHMARK -->
 
-For everything without a known structure, HiGHS, CP-SAT and a neighborhood search race on your cores and share what they find. The primal integral rewards good solutions that come early. Lower is better.
+For everything without a known structure, our branch and cut, HiGHS, CP-SAT and a neighborhood search race on your cores and share what they find. The primal integral rewards good solutions that come early. Lower is better.
 
 Measured once on an Apple M2. All results, the conditions and the scripts are in [benchmarks](https://github.com/Yuma-Ichikawa/EiyaOpt/blob/main/benchmarks/README.md).
 
@@ -185,6 +220,7 @@ Measured once on an Apple M2. All results, the conditions and the scripts are in
 
 | I want to | Read |
 | --- | --- |
+| turn documents into a plan | [From documents to a proven plan](https://github.com/Yuma-Ichikawa/EiyaOpt/blob/main/docs/autopilot.md) |
 | use it from an AI assistant | [AI assistants](https://github.com/Yuma-Ichikawa/EiyaOpt/blob/main/docs/ai.md) |
 | connect Excel, PuLP or HTTP | [Working with other apps](https://github.com/Yuma-Ichikawa/EiyaOpt/blob/main/docs/integrations.md) |
 | understand the methods and their limits | [How EiyaOpt works](https://github.com/Yuma-Ichikawa/EiyaOpt/blob/main/docs/architecture.md) |

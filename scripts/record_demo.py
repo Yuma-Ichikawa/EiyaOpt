@@ -3,12 +3,13 @@
     eiyaopt serve &
     python scripts/record_demo.py            # needs playwright, ffmpeg and a token-free Studio
 
-Writes docs/images/{hero,race}.gif and studio-{light,dark}.png.
+Writes docs/images/{hero,tree,cloud}.gif. hero uses the AI chosen in the running Studio.
 """
 
 import argparse
 import os
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
@@ -96,14 +97,14 @@ class Film:
             self.page.screenshot(path=path)
             self.frames.append((path, pause))
 
-    def save(self, name, width, colors=160):
+    def save(self, name, width, colors=160, fps=FPS):
         listing = self.folder / "frames.txt"
         lines = [f"file '{path}'\nduration {seconds:.3f}" for path, seconds in self.frames]
         lines.append(f"file '{self.frames[-1][0]}'")
         listing.write_text("\n".join(lines))
         target = IMAGES / name
         graph = (
-            f"fps={FPS},scale={width}:-1:flags=lanczos,split[a][b];"
+            f"fps={fps},scale={width}:-1:flags=lanczos,split[a][b];"
             f"[a]palettegen=max_colors={colors}:stats_mode=diff[p];"
             "[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle"
         )
@@ -149,59 +150,66 @@ def hero(browser):
     film.save("hero.gif", 1100)
 
 
-def hard(browser):
-    """A model that needs a real search: progress, certainty and the seal."""
+def watch(browser, name, model, seconds, limit, proof=True):
+    """A running search in the full-window 3D view."""
     import eiyaopt
 
-    path = ROOT / "benchmarks" / "structured.py"
-    scope = {"__name__": "structured"}
-    exec(compile(path.read_text(encoding="utf8"), str(path), "exec"), scope)  # noqa: S102
-    problem = scope["suite"]()["jobshop-ft10"][1]()
-    problem = problem.model_copy(update={"name": "Ten jobs on ten machines (1963)"})
-    film = Film(browser, 1080, 760, "dark")
+    film = Film(browser, 1080, 720, "dark")
+    film.page.add_init_script(
+        "localStorage.setItem('eiyaopt-studio', JSON.stringify("
+        f"{{settings: {{picture: '3d', time_limit: {limit}, auto: false}}}}))"
+    )
     film.open()
     page = film.page
-    page.evaluate("localStorage.clear()")
-    source = eiyaopt.export(problem, "json")
-    page.evaluate("text => window.eiyaopt.openContent('jobs.json', text)", source)
+    source = eiyaopt.export(model, "json")
+    page.evaluate("text => window.eiyaopt.openContent('model.json', text)", source)
     page.wait_for_selector(".toolbar #solve")
-    film.shoot(0.6)
-    film.click(page.locator("#solve"), 0.4)
-    for _ in range(80):
-        film.shoot(0.2)
-        if page.locator(".seal").count():
+    page.locator("#solve").click()
+    page.locator(".stage canvas").wait_for(timeout=20000)
+    page.get_by_role("button", name="Fill the window").first.click()
+    page.mouse.move(-50, -50)
+    film.shoot(seconds)
+    for _ in range(100 if proof else 0):
+        if page.locator(".theater .seal").count():
             break
-    film.shoot(1.2)
-    chart = page.get_by_role("button", name="Chart", exact=True)
-    film.click(chart, 0.6)
-    film.shoot(0.8)
-    film.shoot(2.0, frozen=True)
-    film.save("race.gif", 1080)
+        film.shoot(0.3)
+    film.shoot(2.5 if proof else 0.1)
+    film.save(name, 800, colors=96, fps=14)
 
 
-def stills(browser):
-    for scheme in ("light", "dark"):
-        context = browser.new_context(
-            viewport={"width": 1440, "height": 900}, color_scheme=scheme, locale="en-US",
-            device_scale_factor=2,
-        )  # fmt: skip
-        page = context.new_page()
-        page.goto(URL)
-        page.locator(".tile", has_text="Production plan").click()
-        page.wait_for_selector(".verdict .seal")
-        page.wait_for_timeout(1200)
-        page.screenshot(path=IMAGES / f"studio-{scheme}.png")
-        context.close()
+def tree(browser):
+    """Branch and cut: choose among 150 projects under ten budgets."""
+    sys.path.insert(0, str(ROOT / "benchmarks"))
+    from structured import budgets
+
+    model = budgets(150, 10, 1).model_copy(update={"name": "150 projects, ten budgets"})
+    watch(browser, "tree.gif", model, 4.5, 30)
+
+
+def cloud(browser):
+    """QQA cuts a graph in two."""
+    import random
+
+    from eiyaopt import Model, quicksum
+
+    rng, m = random.Random(7), Model("Split a network")
+    x = [m.binary(f"n{i}") for i in range(140)]
+    edges = [(i, j) for i in range(140) for j in range(i) if rng.random() < 0.06]
+    m.maximize(quicksum(x[i] + x[j] - 2 * x[i] * x[j] for i, j in edges))
+    watch(browser, "cloud.gif", m.problem(), 7, 8, proof=False)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("only", nargs="*", default=["hero", "hard", "stills"])
+    parser.add_argument("only", nargs="*", default=["hero", "tree", "cloud"])
     wanted = parser.parse_args().only
     IMAGES.mkdir(parents=True, exist_ok=True)
     with sync_playwright() as p:
-        browser = p.chromium.launch()
-        for scene in (hero, hard, stills):
+        # The 3D view needs the graphics processor.
+        browser = p.chromium.launch(
+            args=["--enable-gpu", "--use-angle=metal"] if sys.platform == "darwin" else []
+        )
+        for scene in (hero, tree, cloud):
             if scene.__name__ in wanted:
                 scene(browser)
         browser.close()

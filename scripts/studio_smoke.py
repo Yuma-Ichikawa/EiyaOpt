@@ -167,16 +167,14 @@ def repair_and_compare(browser):
 def picture(browser):
     """The 3D stage shows the real search, can be enlarged, replayed and exchanged for a chart."""
     page = open_page(browser, picture="3d")
-    rng = random.Random(4)
-    # Market split: small, and hard for every known method.
-    rows = []
-    for k in range(4):
-        weights = [rng.randint(0, 99) for _ in range(34)]
-        left = " + ".join(f"{w} x{i}" for i, w in enumerate(weights))
-        rows.append(f"{left} + s{k} - t{k} = {sum(weights) // 2}")
-    names = ", ".join(f"x{i}" for i in range(34))
-    text = "min: " + " + ".join(f"s{k} + t{k}" for k in range(4))
-    text += "\n" + "\n".join(rows) + f"\nbin {names}"
+    rng = random.Random(1)
+    # Many projects under ten budgets: small, and long enough to watch.
+    needs = [[rng.randint(10, 999) for _ in range(150)] for _ in range(10)]
+    gains = [sum(row[i] for row in needs) // 10 + rng.randint(0, 500) for i in range(150)]
+    side = lambda row: " + ".join(f"{a} x{i}" for i, a in enumerate(row))
+    text = f"max: {side(gains)}\n"
+    text += "\n".join(f"b{k}: {side(row)} <= {sum(row) // 2}" for k, row in enumerate(needs))
+    text += "\nbin " + ", ".join(f"x{i}" for i in range(150))
     page.evaluate("text => window.eiyaopt.openContent('hard.eiya', text)", text)
     page.locator("#solve").click()
     state = """async () => {

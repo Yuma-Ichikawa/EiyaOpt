@@ -9,6 +9,7 @@
     "roll3000", "neos-911970", "air05", "bnatt400", "cod105", "gmu-35-40", "supportcase26",
     "neos-3046615-murg", "assign1-5-8"
   ],
+  "small": ["markshare_4_0", "mas76", "misc07", "pk1"],
   "holdout": [
     "binkar10_1", "cvs16r128-89", "eil33-2", "gen-ip054", "graphdraw-domain", "ic97_potential",
     "icir97_tension", "markshare2", "mas74", "mik-250-20-75-4", "n5-3", "neos-1445765", "neos17",

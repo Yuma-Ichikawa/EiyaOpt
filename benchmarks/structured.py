@@ -204,6 +204,18 @@ def location(customers, sites, seed) -> Problem:
     return m.minimize(400 * quicksum(y) + freight).problem()
 
 
+def budgets(items, limits, seed) -> Problem:
+    """Choose projects under several budgets at once. No special structure, only few rows."""
+    rng = random.Random(seed)
+    m = Model("budgets")
+    x = [m.binary(f"x{i}") for i in range(items)]
+    needs = [[rng.randint(10, 999) for _ in x] for _ in range(limits)]
+    for row in needs:
+        m.add(quicksum(a * v for a, v in zip(row, x, strict=True)) <= sum(row) // 2)
+    gains = [sum(row[i] for row in needs) // limits + rng.randint(0, 500) for i in range(items)]
+    return m.maximize(quicksum(g * v for g, v in zip(gains, x, strict=True))).problem()
+
+
 def suite() -> dict[str, tuple[str, callable]]:
     ft10 = [
         list(zip(*[iter(map(int, line.split()))] * 2, strict=True)) for line in FT10.splitlines()
@@ -233,6 +245,9 @@ def suite() -> dict[str, tuple[str, callable]]:
         "location-80": ("location", lambda: location(80, 40, 1)),
         "location-200": ("location", lambda: location(200, 80, 2)),
         "location-400": ("location", lambda: location(400, 100, 3)),
+        "budgets-100x5": ("budgets", lambda: budgets(100, 5, 1)),
+        "budgets-250x5": ("budgets", lambda: budgets(250, 5, 2)),
+        "budgets-150x10": ("budgets", lambda: budgets(150, 10, 3)),
         "cut-60": ("cut", lambda: cut(60, 6, 1)),
         "cut-200": ("cut", lambda: cut(200, 6, 2)),
         "cut-1000": ("cut", lambda: cut(1000, 10, 3)),

@@ -20,6 +20,8 @@ flowchart LR
 | **Claude** | Long documents, pictures, unusual rules | go to Anthropic under your API key |
 | **Another server** | Ollama, LM Studio, vLLM, or any service with the OpenAI chat protocol | go to that server |
 
+**What to expect.** We test with fourteen planning tasks in English and Japanese: shifts, deliveries, budgets, blending, timetables, teams. `gpt-oss 20B` on an Apple M2 needs one to six minutes for one. In our last runs it solved nine of the nine tasks we had used to improve the checks, and four of five that it had never seen. The fifth ended with a visible “rules contradict each other”. Smaller models fail more often. We have not measured Claude yet.
+
 Any GGUF file works. Files in the folders of LM Studio, llama.cpp and Hugging Face appear in the list by themselves. Small models make more mistakes than large ones, so read **How it was read** before you rely on a plan.
 
 ## Why you can check the result
@@ -29,6 +31,8 @@ A language model can misread a sentence. EiyaOpt makes that visible.
 - **No copied numbers.** The AI sees the columns, a few rows and the range of each column. It writes rules such as `row["hours"] * make[row["product"]]`, and a program applies them to every row.
 - **Every sentence is accounted for.** Your text is numbered, and each sentence must become a rule, the goal, today's plan or background. What is left is shown to you.
 - **Every rule is in the model.** Each rule needs a marked line in the recipe. If one is missing, the AI has to add it.
+- **Small models write twice.** On your own computer the AI writes the model until two independent drafts give the same value. If they never do, you are told.
+- **Odd models go back.** Limits that can never be violated, columns of numbers that nobody reads, changed units, a present plan taken as a rule: such things are found by program and returned to the AI.
 - **Unknown numbers are flagged.** A number in the recipe that appears nowhere in your material is listed.
 - **The words are checked too.** A sentence of the summary that contains a number the calculation does not know is removed.
 - **The proof is about the model.** The seal says that no better plan exists *for the rules as they were read*.

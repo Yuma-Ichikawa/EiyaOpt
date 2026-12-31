@@ -22,6 +22,7 @@ FAMILIES = {
     "balance": "Balancing identical machines",
     "independent": "Choices that exclude each other",
     "location": "Facility location",
+    "budgets": "Choosing under several budgets",
     "cut": "Maximum cut",
 }
 
@@ -197,10 +198,36 @@ def insert(path: Path, marker: str, text: str):
     path.write_text(changed, encoding="utf8")
 
 
+def small_table(report):
+    solvers, limit = solvers_of(report), report["time_limit"]
+    lines = ["| | " + " | ".join(NAMES[s] for s in solvers) + " |"]
+    lines.append("| --- |" + " ---: |" * len(solvers))
+    for name in dict.fromkeys(r["instance"] for r in report["runs"]):
+        times = {
+            r["solver"]: r["wall"] if r["solved"] else None
+            for r in report["runs"]
+            if r["instance"] == name
+        }
+        best = min(t for t in times.values() if t is not None)
+        cells = [
+            f"not in {limit:.0f} s"
+            if t is None
+            else f"**{t:.2f} s**"
+            if t == best
+            else f"{t:.1f} s"
+            for t in (times[s] for s in solvers)
+        ]
+        lines.append(f"| {name} | " + " | ".join(cells) + " |")
+    return "\n".join(lines)
+
+
 def main():
     structured = json.loads((REPORTS / "structured.json").read_text(encoding="utf8"))
     holdout = json.loads((REPORTS / "holdout.json").read_text(encoding="utf8"))
+    small = json.loads((REPORTS / "small.json").read_text(encoding="utf8"))
     detail = ROOT / "benchmarks" / "README.md"
+    insert(ROOT / "README.md", "SMALL", small_table(small))
+    insert(detail, "SMALL", small_table(small))
     insert(ROOT / "README.md", "STRUCTURED", structured_summary(structured))
     insert(ROOT / "README.md", "BENCHMARK", summary_table(holdout))
     insert(detail, "STRUCTURED-DETAIL", structured_detail(structured))

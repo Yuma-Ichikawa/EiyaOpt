@@ -463,7 +463,47 @@ class Autopilot:
 
 
 _KNOWN_UNITS = frozenset(
-    ["yen", "usd", "eur", "gbp", "jpy", "dollars", "euros", "pounds", "points", "hours", "minutes", "days", "weeks", "km", "m", "kg", "g", "tonnes", "t", "litres", "l", "pieces", "people", "%", "$", "€", "£", "¥", "円", "万円", "時間", "分", "日", "人", "個", "点", "件", "箱", "本"]
+    [
+        "yen",
+        "usd",
+        "eur",
+        "gbp",
+        "jpy",
+        "dollars",
+        "euros",
+        "pounds",
+        "points",
+        "hours",
+        "minutes",
+        "days",
+        "weeks",
+        "km",
+        "m",
+        "kg",
+        "g",
+        "tonnes",
+        "t",
+        "litres",
+        "l",
+        "pieces",
+        "people",
+        "%",
+        "$",
+        "€",
+        "£",
+        "¥",
+        "円",
+        "万円",
+        "時間",
+        "分",
+        "日",
+        "人",
+        "個",
+        "点",
+        "件",
+        "箱",
+        "本",
+    ]
 )
 
 

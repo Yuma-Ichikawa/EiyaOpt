@@ -11,6 +11,7 @@ once the best bound of any member meets the best solution of any other.
 
 from __future__ import annotations
 
+import atexit
 import math
 import os
 import threading
@@ -31,6 +32,16 @@ __all__ = ["Board", "divide", "polish", "run", "run_cpsat", "run_eiya"]
 _SPRINT = 0.35  # seconds before the full field spends core time on a model HiGHS may finish
 _SCOUT = 0.03  # seconds before one local search looks for a first solution
 _TRANSLATE_FIRST = 5000  # nonzeros up to which the CP-SAT translation takes a few milliseconds
+
+
+_late: list[threading.Thread] = []
+
+
+@atexit.register
+def _settle():
+    """Native code must not run while the interpreter takes itself apart."""
+    for thread in _late:
+        thread.join(timeout=15)
 
 
 def run(
@@ -155,8 +166,10 @@ def run(
         board.stop.wait(0.02)
     board.finish()
     for thread, name in zip(launched, names, strict=True):
-        # cuOpt cannot be interrupted. Its current slice ends in the background.
-        thread.join(timeout=0.2 if name == "cuopt" else 10)
+        # cuOpt and some steps inside HiGHS cannot be interrupted. They end in the background.
+        thread.join(timeout={"cuopt": 0.2, "neighborhood": 0.5}.get(name, 10))
+        if thread.is_alive():
+            _late.append(thread)
     return _conclude(p, m, board, outcome, names, deadline)
 
 
