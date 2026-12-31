@@ -18,13 +18,13 @@ from eiyaopt.schema import Options
 @pytest.fixture(autouse=True)
 def no_silent_failures(monkeypatch):
     """The race survives a broken member, so the tests must notice one."""
-    original = race._conclude
+    original = race.conclude
 
-    def strict(p, m, board, *args, **kwargs):
+    def strict(p, board, *args, **kwargs):
         assert not board.errors, board.errors
-        return original(p, m, board, *args, **kwargs)
+        return original(p, board, *args, **kwargs)
 
-    monkeypatch.setattr(race, "_conclude", strict)
+    monkeypatch.setattr(race, "conclude", strict)
 
 
 def random_mip(rng, *, continuous=False, n=8, m=5):

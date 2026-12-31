@@ -28,6 +28,7 @@ class Board:
         self.proof: str | None = None
         self.trace: list[dict] = []
         self.pool: list[np.ndarray] = []
+        self.relaxed: np.ndarray | None = None  # solution of the linear relaxation
         self.errors: list[str] = []
         self.rigorous = False  # the proof holds in spite of rounding errors
         self.nodes: int | None = None
