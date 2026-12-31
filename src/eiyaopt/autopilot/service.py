@@ -16,6 +16,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import Field
 
 from ..schema import Strict
+from ..web.gate import Gate, documented
 from ..workers import Busy, WorkerFailed, Workers
 from . import brains, documents, local, material
 from .agent import GUIDE, Autopilot, Stopped, Task
@@ -151,22 +152,22 @@ def _events(work, on_leave=lambda: None):
     return StreamingResponse(stream(), media_type="text/event-stream")
 
 
-def mount(app: FastAPI, *, accept, guard, workers: Workers, limits, documented):
+def mount(app: FastAPI, gate: Gate, workers: Workers):
     def private():
         """On a shared server the operator chooses the AI, not the visitors."""
-        if limits.shared:
+        if gate.limits.shared:
             raise HTTPException(403, "The operator of this server chooses the AI")
 
-    @app.get("/api/ai", dependencies=[Depends(guard)])
+    @app.get("/api/ai", dependencies=[Depends(gate.guard)])
     async def ai():
-        if limits.shared:
+        if gate.limits.shared:
             choice = configured()
             chosen = {"kind": choice.kind, "label": choice.label, "private": False}
             return {"choice": chosen, "ready": ready(choice), "managed": True}
         return await asyncio.to_thread(status)
 
-    @app.post("/api/ai", dependencies=[Depends(guard), Depends(private)])
-    async def choose(job=Depends(accept(ChoiceRequest))):
+    @app.post("/api/ai", dependencies=[Depends(gate.guard), Depends(private)])
+    async def choose(job=Depends(gate.accept(ChoiceRequest))):
         choice = brains.Choice(job.kind, job.model, job.url)
         if job.kind == "local":
             choice.model = next(
@@ -188,7 +189,7 @@ def mount(app: FastAPI, *, accept, guard, workers: Workers, limits, documented):
         brains.save_choice(choice)
         return {**await asyncio.to_thread(status), "key_kept": kept}
 
-    @app.post("/api/ai/warm", dependencies=[Depends(guard), Depends(private)])
+    @app.post("/api/ai/warm", dependencies=[Depends(gate.guard), Depends(private)])
     async def warm():
         choice = configured()
         if choice.kind == "local" and ready(choice):
@@ -200,8 +201,8 @@ def mount(app: FastAPI, *, accept, guard, workers: Workers, limits, documented):
             threading.Thread(target=work, daemon=True).start()
         return {}
 
-    @app.post("/api/ai/download", dependencies=[Depends(guard), Depends(private)])
-    async def download(job=Depends(accept(DownloadRequest))):
+    @app.post("/api/ai/download", dependencies=[Depends(gate.guard), Depends(private)])
+    async def download(job=Depends(gate.accept(DownloadRequest))):
         stop = threading.Event()
 
         def work(emit):
@@ -220,10 +221,12 @@ def mount(app: FastAPI, *, accept, guard, workers: Workers, limits, documented):
         return _events(work, stop.set)
 
     @app.post("/api/plan", openapi_extra=documented(PlanRequest))
-    async def plan(job=Depends(accept(PlanRequest))):
+    async def plan(job=Depends(gate.accept(PlanRequest))):
         """Documents and a goal in, a proven plan with its effect out."""
-        if job.time_limit > limits.seconds:
-            raise HTTPException(422, f"The time limit must not exceed {limits.seconds} seconds")
+        if job.time_limit > gate.limits.seconds:
+            raise HTTPException(
+                422, f"The time limit must not exceed {gate.limits.seconds} seconds"
+            )
         try:
             goal, dossier = await asyncio.to_thread(received, job)
         except ValueError as exc:

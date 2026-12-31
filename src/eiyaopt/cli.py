@@ -279,16 +279,65 @@ def _serve(parser, args) -> int:
     return 0
 
 
-def main(argv=None) -> int:
-    argv = list(sys.argv[1:] if argv is None else argv)
-    for stream in (sys.stdout, sys.stderr):
-        # Files and pipes get UTF-8 on every system. A console keeps its own encoding, which
-        # may not know every character of a name.
-        with contextlib.suppress(AttributeError, ValueError):
-            if stream.isatty():
-                stream.reconfigure(errors="replace")
-            else:
-                stream.reconfigure(encoding="utf-8")
+def _app(parser, args) -> int:
+    from .desktop import main as desktop
+
+    return desktop(args.file)
+
+
+def _mcp(parser, args) -> int:
+    try:
+        from .mcp_server import main as mcp
+    except ImportError:
+        parser.error("Install MCP support first: pip install 'eiyaopt[mcp]'")
+    mcp()
+    return 0
+
+
+def _gpu(parser, args) -> int:
+    from . import gpu
+
+    print(json.dumps(gpu.describe(), indent=2))
+    return 0
+
+
+def _schema(parser, args) -> int:
+    print(json.dumps(Request.model_json_schema(), ensure_ascii=False, indent=2))
+    return 0
+
+
+def _plan(parser, args) -> int:
+    from .autopilot.terminal import plan
+
+    return plan(args)
+
+
+def _convert(parser, args) -> int:
+    print(export(read_problem(args.file), args.to).rstrip("\n"))
+    return 0
+
+
+def _relax(parser, args) -> int:
+    print(json.dumps(relax(read_problem(args.file)), ensure_ascii=False, indent=2))
+    return 0
+
+
+_COMMANDS = {
+    "app": _app,
+    "check": lambda parser, args: _check(read_problem(args.file), args.result),
+    "convert": _convert,
+    "gpu": _gpu,
+    "mcp": _mcp,
+    "plan": _plan,
+    "relax": _relax,
+    "schema": _schema,
+    "serve": lambda parser, args: _serve(parser, args),
+    "solve": lambda parser, args: _solve(read_problem(args.file), args),
+}
+
+
+def _internal(argv: list[str]) -> int | None:
+    """Processes that this program starts for itself."""
     if argv[:1] == ["_worker"]:
         from ._worker import main as work
 
@@ -297,8 +346,26 @@ def main(argv=None) -> int:
         from .autopilot.local import keep
 
         return keep(argv[1:])
-    if argv[:1] == ["_scheduler"]:
-        return jobs.schedule()
+    return jobs.schedule() if argv[:1] == ["_scheduler"] else None
+
+
+def _encode_output():
+    """Files and pipes get UTF-8 on every system. A console keeps its own encoding, which may
+    not know every character of a name."""
+    for stream in (sys.stdout, sys.stderr):
+        with contextlib.suppress(AttributeError, ValueError):
+            if stream.isatty():
+                stream.reconfigure(errors="replace")
+            else:
+                stream.reconfigure(encoding="utf-8")
+
+
+def main(argv=None) -> int:
+    argv = list(sys.argv[1:] if argv is None else argv)
+    _encode_output()
+    code = _internal(argv)
+    if code is not None:
+        return code
     try:
         if argv and argv[0] in _SLURM:
             return _slurm(argv[0], argv[1:])
@@ -307,41 +374,7 @@ def main(argv=None) -> int:
         if args.action is None:
             parser.print_help()
             return 0
-        if args.action == "serve":
-            return _serve(parser, args)
-        if args.action == "app":
-            from .desktop import main as desktop
-
-            return desktop(args.file)
-        if args.action == "mcp":
-            try:
-                from .mcp_server import main as mcp
-            except ImportError:
-                parser.error("Install MCP support first: pip install 'eiyaopt[mcp]'")
-            mcp()
-            return 0
-        if args.action == "gpu":
-            from . import gpu
-
-            print(json.dumps(gpu.describe(), indent=2))
-            return 0
-        if args.action == "schema":
-            print(json.dumps(Request.model_json_schema(), ensure_ascii=False, indent=2))
-            return 0
-        if args.action == "plan":
-            from .autopilot.terminal import plan
-
-            return plan(args)
-        problem = read_problem(args.file)
-        if args.action == "convert":
-            print(export(problem, args.to).rstrip("\n"))
-            return 0
-        if args.action == "relax":
-            print(json.dumps(relax(problem), ensure_ascii=False, indent=2))
-            return 0
-        if args.action == "check":
-            return _check(problem, args.result)
-        return _solve(problem, args)
+        return _COMMANDS[args.action](parser, args)
     except ValidationError as exc:
         print(str(exc)[:1600], file=sys.stderr)
     except (ValueError, TypeError, OSError, RecursionError) as exc:

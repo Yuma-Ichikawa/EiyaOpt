@@ -91,5 +91,5 @@ line-length = 98
 target-version = "py311"
 
 [tool.ruff.lint.per-file-ignores]
-"src/eiyaopt/server.py" = ["B008"]
+"src/eiyaopt/web/*.py" = ["B008"]
 "src/eiyaopt/autopilot/service.py" = ["B008"] # FastAPI declares dependencies in defaults
