@@ -1,109 +1,112 @@
-# EiyaOpt（えいやopt）開発判断とベンチマーク
+# EiyaOpt 0.1.0: design decisions and benchmarks
 
-**2026年12月31日　｜　v0.1.0　｜　調査・実装・検証報告**
+**December 31, 2026 | Version 0.1.0 | Research, implementation and verification report**
 
-## 1. どの問題で勝負できるか
+> [!NOTE]
+> This report describes version 0.1.0 and is kept as a record. For the current methods see [How EiyaOpt works](architecture.md), and for current measurements see [Benchmarks](../benchmarks/README.md).
 
-最初の提供先として、積荷選択、シフトの完全割当、会議室や設備の予約など、同じ構造を繰り返し解く業務を推奨する。今回の比較では、構造が一致する小問題で専用解法の効果が大きかった。一般の LP と MILP は自動選択も HiGHS を使うため、差は小さい。**Gurobi に対する実測勝利は未確認**である。
+## 1. Where can EiyaOpt compete?
 
-製品の評価軸を次のように分けた。
+We recommend starting with work that solves the same structure again and again: choosing a load, assigning complete shifts, booking rooms and equipment. In our comparison, specialized methods had a large effect on small problems whose structure they match. For general LPs and MILPs the automatic choice also uses HiGHS, so the difference is small. **We have not measured a win over Gurobi.**
 
-| 利用者が知りたいこと | 計測する値 | 今回の到達点 |
+We separated what the product should be judged by:
+
+| What users want to know | What we measure | Status in 0.1.0 |
 | --- | --- | --- |
-| 求めた計画を使えるか | 元の制約、整数性、上下限、目的値 | 返却前に再計算。MIPLIB では外部 checker も使用 |
-| 制限時間内に最適性が分かるか | 最適終了、実行不可能判定、暫定解、未解決を分離 | MIPLIB 小規模 10 問で最適 3、実行不可能 1、暫定解 6 |
-| 普段の計算は速くなるか | 同一問題の反復中央値を比較 | 合成問題の共通完走 54 問で、HiGHS 固定の時間を自動選択の時間で割った中央値は 4.49 |
-| 現場で扱いやすいか | 入力から結果確認、再計算、保存までの操作 | 日本語 Studio、Python、CLI、HTTP。操作試験済み。利用者調査は未実施 |
+| Can I use this plan? | Original constraints, integrality, bounds, objective | Recomputed before every return. On MIPLIB also checked with the external checker |
+| Is it known to be optimal in time? | Optimal, infeasible, feasible and unsolved, counted separately | 10 small MIPLIB instances: 3 optimal, 1 infeasible, 6 feasible |
+| Does everyday work get faster? | Median of repeated runs on the same problem | On 54 synthetic problems that both finished, the median ratio of fixed HiGHS time to automatic time was 4.49 |
+| Is it easy to use? | From input to result, recalculation and saving | Studio, Python, command line and HTTP. Tested automatically, not yet with users |
 
-[PuLP 4.4 の公式説明](https://coin-or.github.io/pulp/) によると、PuLP は LP・MILP のモデラーで、各種エンジンを呼び出せる。従って、PuLP との競争点はモデリング、データ移行、エラー診断、修正作業にある。既存の PuLP オブジェクトを読み込めるようにし、モデルの作り直しを減らした。モデル作成時間を PuLP と比較した実測はまだない。
+According to its [documentation](https://coin-or.github.io/pulp/), PuLP 4.4 is a modeler for LPs and MILPs that calls various engines. The competition with PuLP is therefore about modeling, moving data, diagnosing errors and fixing them. EiyaOpt reads existing PuLP objects so that models need not be rewritten. We have not compared the time it takes to write a model.
 
-## 2. 最新の研究から採用した判断
+## 2. What we took from recent research
 
-### Gurobi 14 と競うための基準
+### A baseline for competing with Gurobi 14
 
-[Gurobi 14.0 リリースノート](https://docs.gurobi.com/projects/optimizer/en/current/reference/releasenotes/changes.html) と [FAQ](https://www.gurobi.com/resources/faq/gurobi-14-0) は、難しい LP 緩和に対する PDHG ベースの MIP ヒューリスティック、探索木での NoRel の利用、並列双対シンプレックスを説明している。100 秒超の難しい MIP に対する約 26% の性能向上はベンダーによる世代間比較である。小さなモデルを 1 回だけ計ってこの数値と比べることはできない。
+The [Gurobi 14.0 release notes](https://docs.gurobi.com/projects/optimizer/en/current/reference/releasenotes/changes.html) and [FAQ](https://www.gurobi.com/resources/faq/gurobi-14-0) describe a MIP heuristic based on PDHG for difficult LP relaxations, NoRel inside the search tree, and a parallel dual simplex. The gain of about 26% on hard MIPs above 100 seconds is the vendor's comparison between its own versions. One timing of a small model cannot be set against that number.
 
-v0.1.0 の比較スクリプトには 1 スレッド、同一入力、時間上限、相対・絶対 MIP ギャップ 0、実行順の巡回、解の共通検算を入れた。Gurobi 用の変換は変数と制約を Python から逐次追加するため、モデル構築で不利になる可能性がある。対外比較時には行列 API を使う構築と、モデル構築済みの純粋な求解も別に測るべきである。
+The comparison script of 0.1.0 uses one thread, identical input, a time limit, zero relative and absolute MIP gaps, a rotating order of solvers and one shared check of the solutions. The Gurobi adapter adds variables and constraints one by one from Python, which may put it at a disadvantage while building. A public comparison should also measure construction through the matrix API and the pure solve of a finished model.
 
-### 2026年12月の RIFT と LEAP
+### RIFT and LEAP, December 2026
 
-[Bai、Hu、Chen の RIFT 論文 v2](https://arxiv.org/html/2612.10892v2) は 12 月 27 日改訂。MIPLIB 2017 Benchmark v2 の 240 問を、各 1 時間、相対ギャップ 0.01%、ローカル 8 物理コアで比較し、RIFT は 236 問、Gurobi は 231 問を解決したと報告する。RIFT は遠隔 LLM の推論と Lean による証明検査を使い、その経過時間も含めている。総計算資源と費用が同一とはいえない。
+The [RIFT paper by Bai, Hu and Chen, version 2](https://arxiv.org/html/2612.10892v2), was revised on December 27. On the 240 instances of MIPLIB 2017 Benchmark v2, with one hour each, a relative gap of 0.01% and 8 local cores, it reports 236 solved by RIFT and 231 by Gurobi. RIFT uses a remote language model and checks proofs in Lean, and counts the time of both. The total compute and cost are not the same.
 
-同じ論文の表 3 と図 4 では、双方が解いた 228 問のうち **190 問で Gurobi が速い**。1 秒シフトの幾何平均は Gurobi が 43.12 秒、RIFT が 144.23 秒だった。打ち切りに重いペナルティを与える PAR-2 では順位が逆転する。これが、今回、完走数と共通完走問題での速度を並べた理由である。
+In Table 3 and Figure 4 of that paper, Gurobi is faster on **190 of the 228 instances** that both solved. The geometric mean with a one-second shift is 43.12 seconds for Gurobi and 144.23 for RIFT. PAR-2, which penalizes timeouts heavily, reverses the order. This is why we report the number of finished problems next to the speed on problems that both finished.
 
-EiyaOpt は、問題構造ごとに解法を分け、元のモデルで再検算する設計を採用した。区間選択には独立検算できる双対上界を実装した。LLM による求解中のコード生成や Lean による一般の形式証明は実装していない。
+EiyaOpt chooses a method by structure and checks the result on the original model. Interval models get a dual bound that can be verified independently. Version 0.1.0 has no code generation by a language model while solving, and no general formal proofs in Lean.
 
-[Liu ほかの LEAP](https://arxiv.org/abs/2612.43510) も 12 月 27 日公開のプレプリントである。事前に複数の設定を探索し、実行時は GNN で選択する。報告された最大の改善率を未知の問題群へそのまま適用する根拠はない。まず選択理由が分かる決定的な規則を実装した。将来の学習型選択では、同じ顧客・同じ生成器・隣接期間のデータが訓練と評価にまたがらないようにする。
+[LEAP by Liu et al.](https://arxiv.org/abs/2612.43510), also published on December 27 as a preprint, explores configurations in advance and picks one with a graph neural network at run time. Its best reported improvement does not transfer to unseen families of problems without evidence. We started with deterministic rules whose choice can be explained. If we add a learned selection later, data from one customer, one generator or adjacent periods must not appear in both training and evaluation.
 
-### 最初の実行可能解と最適性証明を分ける
+### First solutions and proofs are different goals
 
-- [CHAP、2026年5月](https://arxiv.org/abs/2605.05086) は CPU と GPU で候補を交換する方法を提案。競技条件の 50 問、5 分制限で実行可能解が得られたのは CHAP が 47 問、Gurobi 既定が 44 問。最適性を証明した件数とは異なる。
-- [HiGHS への前処理ヒューリスティック導入実験、2026年9月](https://arxiv.org/abs/2609.22938) は、233 問、各 600 秒の実験で、未調整部分集合の primal integral が 12.9% 改善したと報告。途中の解の質を時間積分すると、締切前の改善にも価値を置ける。この実験的変更が配布版 HiGHS に入っているとは仮定していない。
-- [GAMS の MIPfeas](https://www.gams.com/blog/2026/03/expanding-the-focus-introducing-the-mipfeas-benchmark/) は実行可能性に焦点を当てる。実運用で「締切の 30 秒後には必ず割当が必要」といった条件があるなら、初解までの時間、時間別の解の質、解なし率も追う。v0.1.0 は最終状態とギャップを記録する。初解時刻や解の履歴を求解中に収集する機能は今後の課題である。
-- [SCIP 10.0 技術報告](https://arxiv.org/abs/2511.18580) には有理数 MILP の厳密求解、暗黙の整数性、矛盾解析の改善がある。一般の数値 MIP では残差の小ささだけから厳密最適性は導けないため、EiyaOpt でも実行可能性検算と証明を区別した。
+- [CHAP, May 2026](https://arxiv.org/abs/2605.05086) exchanges candidates between CPU and GPU. Under competition rules, with 50 instances and 5 minutes, CHAP found feasible solutions for 47 and default Gurobi for 44. This is not the number of proofs.
+- A [September 2026 study of presolve heuristics in HiGHS](https://arxiv.org/abs/2609.22938) covers 233 instances with 600 seconds each and reports a primal integral 12.9% better on the part that was not used for tuning. Integrating the quality of the solution over time also values improvements before the deadline. We do not assume that this change is part of released HiGHS.
+- [MIPfeas by GAMS](https://www.gams.com/blog/2026/03/expanding-the-focus-introducing-the-mipfeas-benchmark/) concentrates on feasibility. If your operation needs an assignment 30 seconds before a deadline, track the time to the first solution, the quality over time and the share of runs without a solution. Version 0.1.0 records only the final state and gap.
+- The [SCIP 10.0 report](https://arxiv.org/abs/2511.18580) improves exact rational MILP, implied integrality and conflict analysis. For ordinary floating-point MIP, small residuals alone do not prove exact optimality, so EiyaOpt keeps checking feasibility and proving optimality apart.
 
-### X の情報の扱い
+### Claims on X
 
-[@claudeai の投稿](https://x.com/claudeai/status/2119899477855379913) は X 本体の本文を直接取得できなかった。[11 月 27 日の論文 §1.1](https://arxiv.org/html/2611.38194v1) と [Gurobi の分析記事](https://www.gurobi.com/resources/blog/recent-advances-in-the-use-of-large-language-models-to-solve-mixed-integer-programming-models) を突き合わせた。未解決問題での最良既知解の改善と、通常のベンチマークで速く最適性を証明する能力は別々に測る必要がある。投稿の数値は EiyaOpt の性能評価に利用していない。論文の報告値と、以下の手元の実測を分離する。
+We could not read the [post by @claudeai](https://x.com/claudeai/status/2119899477855379913) directly on X. We compared [section 1.1 of the paper of November 27](https://arxiv.org/html/2611.38194v1) with [Gurobi's analysis](https://www.gurobi.com/resources/blog/recent-advances-in-the-use-of-large-language-models-to-solve-mixed-integer-programming-models). Improving the best known solution of an open problem and proving optimality quickly on standard benchmarks are separate abilities and need separate measurements. We did not use numbers from the post to evaluate EiyaOpt.
 
-## 3. 実装した解法
+## 3. Methods in 0.1.0
 
-| 対象 | 採用した方式 | 見送った場合の挙動 |
+| Problem | Method | If it does not apply |
 | --- | --- | --- |
-| 独立した容量制約 | [Pisinger の core 法](https://doi.org/10.1287/opre.45.5.758) を参考に C++17 で実装。分数緩和からの変数固定、状態支配、整数上界、復元を組み合わせる | ネイティブ拡張がなければ Python。状態数上限で汎用経路へ |
-| 完全割当 | 二部グラフ認識と [SciPy の修正 Jonker–Volgenant 法](https://docs.scipy.org/doc/scipy/reference/generated/scipy.optimize.linear_sum_assignment.html) | 適用条件、行数、費用の範囲を満たさない場合は別経路 |
-| 区間選択 | 終了時点による動的計画。各時点の最良値の増分で作った上界と照合 | 係数 1 が連続しない列を含む場合は別経路 |
-| 複数資源の余り | 二分した部分集合和を索引化し、余りの小さい順に漏れなく探索 | 2～8 資源、34 品目まで。探索上限に達したら汎用経路へ |
-| 偶奇を利用できる整数等式 | 二値変数の候補を偶奇条件で絞って元の整数等式に戻す | 自由変数や検査量の上限を超えたら汎用経路へ |
-| 一般 LP・MILP | [HiGHS 1.16.1](https://github.com/ERGO-Code/HiGHS/releases)、疎行列、単位調整、元モデルでの検算 | 非線形、二次、SOS、多目的は対応外 |
+| Independent capacity constraints | C++17, after [Pisinger's core algorithm](https://doi.org/10.1287/opre.45.5.758): fixing variables with the fractional relaxation, dominance between states, integer upper bounds and reconstruction | Python without the native extension, general route above the state limit |
+| Complete assignment | Recognition of a bipartite graph and [SciPy's modified Jonker–Volgenant algorithm](https://docs.scipy.org/doc/scipy/reference/generated/scipy.optimize.linear_sum_assignment.html) | General route if a condition, the number of rows or the range of costs does not fit |
+| Interval selection | Dynamic programming over end times, checked against a bound built from the increments | General route if a column has gaps |
+| Slack over several resources | Two halves of subset sums, indexed and searched in order of increasing slack, without omissions | 2 to 8 resources, up to 34 items, general route at the search limit |
+| Integer equations with parity | Candidates reduced by parity and put back into the original equations | General route above the limits on free variables and work |
+| General LP and MILP | [HiGHS 1.16.1](https://github.com/ERGO-Code/HiGHS/releases), sparse matrices, unit scaling, check on the original model | Nonlinear, quadratic, SOS and multiple objectives are not supported |
 
-HiGHS の一般探索、SciPy の割当実装、EiyaOpt の専用解法の担当範囲を結果に明示した。C++ はナップサックで使う。GPU、独自の汎用分枝カット法、クラスタ探索は実装していない。
+Each result names the method that produced it: the general search of HiGHS, SciPy's assignment, or a method of EiyaOpt. C++ is used for the knapsack. This version has no GPU code, no branch and cut of its own and no cluster search.
 
-## 4. 実測 A　自動選択の効果
+## 4. Measurement A: the effect of automatic selection
 
-Linux x86-64、Python 3.12.16、NumPy 2.6.0、SciPy 1.18.1、HiGHS 1.16.1、C++ 拡張有効。種 20261231 から 8 問ずつ生成し、各 4 回、1 スレッド、1 回 2 秒、目標ギャップ 0 とした。実行順は交替する。計 448 回。時間には検証済みモデルから各エンジンへの変換、求解、結果の取出し、EiyaOpt の内部検算が含まれる。ファイル読込、ライブラリの事前インポート、通信は除いた。
+Linux x86-64, Python 3.12.16, NumPy 2.6.0, SciPy 1.18.1, HiGHS 1.16.1, native extension enabled. Eight problems per group from seed 20261231, four runs each, one thread, 2 seconds, target gap 0, alternating order: 448 runs. Times include converting the validated model, solving, extracting the result and the internal check. They exclude reading files, importing libraries and network traffic.
 
-| 問題群 | 自動の完走 | 固定の完走 | 自動 ms | 固定 ms | 固定時間 ÷ 自動時間 |
+| Group | Automatic, finished | Fixed, finished | Automatic ms | Fixed ms | Fixed ÷ automatic |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| 無相関ナップサック | 8/8 | 8/8 | 0.854 | 18.176 | 20.61 |
-| 強相関ナップサック | 8/8 | 6/8 | 0.771 | 19.670 | 24.98 |
-| 部分和 | 8/8 | 8/8 | 0.877 | 8.210 | 9.57 |
-| 完全割当 | 8/8 | 8/8 | 5.783 | 26.825 | 4.49 |
-| 区間選択 | 8/8 | 8/8 | 3.015 | 13.845 | 4.35 |
-| 混合整数計画 | 8/8 | 8/8 | 11.935 | 12.162 | 1.02 |
-| 線形計画 | 8/8 | 8/8 | 0.923 | 0.895 | 0.99 |
+| Uncorrelated knapsack | 8/8 | 8/8 | 0.854 | 18.176 | 20.61 |
+| Strongly correlated knapsack | 8/8 | 6/8 | 0.771 | 19.670 | 24.98 |
+| Subset sum | 8/8 | 8/8 | 0.877 | 8.210 | 9.57 |
+| Complete assignment | 8/8 | 8/8 | 5.783 | 26.825 | 4.49 |
+| Interval selection | 8/8 | 8/8 | 3.015 | 13.845 | 4.35 |
+| Mixed-integer programs | 8/8 | 8/8 | 11.935 | 12.162 | 1.02 |
+| Linear programs | 8/8 | 8/8 | 0.923 | 0.895 | 0.99 |
 
-完走は 4 回とも検算を通った最適解を得た問題。各時間は問題内の中央値を取り、完走問題に対してさらに中央値を取った。比率は双方で完走した問題だけを使い、問題ごとの時間比の中央値を取った。表の 2 列を直接割った値とは異なる。強相関群では HiGHS に固定した 32 試行のうち 2 回は暫定解で終了した。
+A problem counts as finished if all four runs returned an optimal solution that passed the check. Times are medians within a problem, then medians over finished problems. The ratio is the median of the ratios on problems that both finished, so it differs from dividing the two columns. In the strongly correlated group, 2 of the 32 runs with fixed HiGHS ended with a feasible solution only.
 
-**解釈**　合成問題 56 問のうち 40 問が専用解法に適した群に属する。共通完走 54 問での 4.49 倍はこの配分に依存する。小さな LP では自動判定の負担が見える。共有実行環境でのミリ秒単位の測定であり、小差には特に不確実性がある。Gurobi や素の HiGHS バイナリとの速度比ではない。
+**Reading the result.** Forty of the 56 synthetic problems belong to groups that suit a specialized method, and the factor of 4.49 depends on that mix. On small LPs the cost of recognition is visible. These are timings of milliseconds in a shared environment, so small differences are uncertain. They are not a speed comparison with Gurobi or with the plain HiGHS binary.
 
-## 5. 実測 B　MIPLIB での検算
+## 5. Measurement B: verification on MIPLIB
 
-[MIPLIB 2017 の公式 Benchmark Set v2](https://miplib.zib.de/set_benchmark.html) 240 問から、非ゼロ係数の数が少ない順に選んだ。先頭 5 問は開発に使用し、次の 5 問は追加評価に回した。各 1 回、1 スレッド、10 秒、目標ギャップ 0。[公式ツール v1.0.4 と参照値 v38](https://miplib.zib.de/download) で、元の圧縮 MPS と出力解を照合した。検算許容差は 1e-6。表は表示を丸めている。
+From the 240 instances of [MIPLIB 2017 Benchmark Set v2](https://miplib.zib.de/set_benchmark.html) we took those with the fewest nonzeros. The first five were used during development, the next five for additional evaluation. One run each, one thread, 10 seconds, target gap 0. The [official checker 1.0.4 and reference values v38](https://miplib.zib.de/download) compared the original MPS file with our solution, with a tolerance of 1e-6. Values are rounded for display.
 
-| 用途 | 問題 | エンジン | 終了 | 今回の値 | 公式参照値 |
+| Use | Instance | Engine | Outcome | Our value | Reference |
 | --- | --- | --- | --- | ---: | ---: |
-| 開発 | markshare_4_0 | balance | 最適 | 1 | 1 |
-| 開発 | markshare2 | highs | 暫定 | 86 | 1 |
-| 開発 | gen-ip054 | highs | 暫定 | 6,871.7101 | 6,840.9656 |
-| 開発 | enlight_hard | parity | 最適 | 37 | 37 |
-| 開発 | timtab1 | highs | 暫定 | 814,679 | 764,772 |
-| 追加評価 | pk1 | highs | 暫定 | 18 | 11 |
-| 追加評価 | gen-ip002 | highs | 暫定 | −4,763.2730 | −4,783.7334 |
-| 追加評価 | sp150x300d | highs | 最適 | 69 | 69 |
-| 追加評価 | neos-3046615-murg | highs | 暫定 | 1,600 | 1,600 |
-| 追加評価 | neos859080 | highs | 実行不可能 | — | 実行不可能 |
+| Development | markshare_4_0 | balance | Optimal | 1 | 1 |
+| Development | markshare2 | highs | Feasible | 86 | 1 |
+| Development | gen-ip054 | highs | Feasible | 6,871.7101 | 6,840.9656 |
+| Development | enlight_hard | parity | Optimal | 37 | 37 |
+| Development | timtab1 | highs | Feasible | 814,679 | 764,772 |
+| Evaluation | pk1 | highs | Feasible | 18 | 11 |
+| Evaluation | gen-ip002 | highs | Feasible | −4,763.2730 | −4,783.7334 |
+| Evaluation | sp150x300d | highs | Optimal | 69 | 69 |
+| Evaluation | neos-3046615-murg | highs | Feasible | 1,600 | 1,600 |
+| Evaluation | neos859080 | highs | Infeasible | — | Infeasible |
 
-解を返した 9 問は全件、公式 checker の整数性・制約・目的値の検査に合格した。実行不可能の 1 問は公式の分類と一致した。checker は最適性証明や実行不可能証明を検査していない。neos-3046615-murg では既知の最適値を得た時点でも下界は 1,558 であり、暫定のまま記録した。
+All nine returned solutions passed the official checks of integrality, constraints and objective. The infeasible instance agrees with the official classification. The checker does not examine proofs of optimality or infeasibility. On neos-3046615-murg we reached the best known value while the lower bound was still 1,558, so it is recorded as feasible.
 
-初回は開発用 5 問すべてで HiGHS が暫定解を返した。問題の構造を調べ、複数資源の余りと偶奇条件を扱う汎用の認識規則を追加した。再実行で markshare_4_0 と enlight_hard が最適終了した。開発に使ったデータなので、この 2 問だけから未知問題への効果は推定できない。追加評価では 5 問とも HiGHS 経路を使用した。**今後の最大の課題は専用経路に入らない一般 MILP である。**
+In the first run, HiGHS returned a feasible solution on all five development instances. We studied their structure and added general rules for slack over several resources and for parity. After that, markshare_4_0 and enlight_hard finished with proofs. These instances were used in development, so they say nothing about unseen problems. All five evaluation instances used HiGHS. **The largest remaining task is general MILP outside the specialized routes.**
 
-## 6. 次の検証計画と出荷判定
+## 6. Next checks and release criteria
 
-1. **比較条件を固定する。** 公開が許可された Gurobi 環境で、対象顧客の未使用インスタンスと公式 240 問を別々に評価する。データの指紋、CPU、メモリ、電力設定、版、スレッド、制限時間、許容差、パラメータを記録する。[評価版契約 2.2 節](https://pypi.org/project/gurobipy/14.0.0/) に結果公表の制限があり、本報告に Gurobi の自前計測値はない。
-2. **正しさを先に判定する。** 実行不可能の誤判定、参照最適値と矛盾する最適宣言、元データでの検算失敗は 1 件でも原因を特定する。変数の固定、単位の変更、行順の入替え、目的方向の反転でも回帰試験を行う。
-3. **速度と解の質を並べる。** 1・10・60・600 秒で初解率とギャップを追う。完走数、時間上限の 2 倍を未解決のペナルティとする PAR-2、シフト幾何平均、対ごとの速度比の信頼区間、ピークメモリを併記する。同一顧客の類似問題を独立サンプルとして水増ししない。
-4. **一般 MILP の次の実験を分ける。** 暫定解が悪い群では修復ヒューリスティックと部分固定による再最適化を試す。良い解があっても下界が弱い群では、変数の上下限強化と有効な不等式を評価する。各機能は単体で比較し、改善がないものは既定経路に入れない。
-5. **UX の評価も数値化する。** 初見でサンプルを解く時間、入力ミスから復旧する時間、制約違反を特定できた率、暫定解を最適解と誤読した件数、既存 PuLP モデルの移行成功率を測る。画面の自動試験と実ユーザーの評価を分ける。
+1. **Fix the conditions.** Evaluate unused customer instances and the 240 public ones separately, on a Gurobi installation whose license permits publication. Record fingerprints of the data, CPU, memory, power settings, versions, threads, limits, tolerances and parameters. [Section 2.2 of the evaluation license](https://pypi.org/project/gurobipy/14.0.0/) restricts publishing results, so this report contains no Gurobi timings of our own.
+2. **Correctness first.** A single wrong infeasibility, an optimality claim that contradicts a reference, or a failed check on the original data must be explained. Regression tests also fix variables, change units, reorder rows and flip the direction of the objective.
+3. **Speed next to quality.** Follow the share of runs with a solution and the gap at 1, 10, 60 and 600 seconds. Report finished problems, PAR-2, shifted geometric means, confidence intervals of pairwise ratios and peak memory together. Similar problems of one customer are not independent samples.
+4. **Separate experiments for general MILP.** Where solutions are poor, try repair heuristics and partial fixing. Where solutions are good and bounds are weak, try bound tightening and cuts. Compare each change on its own and leave out what does not help.
+5. **Measure usability.** Time to solve a first example, time to recover from an input error, the share of people who find a violated constraint, how often a feasible plan is mistaken for an optimal one, and how many PuLP models migrate. Keep automated tests apart from studies with people.
 
-配布物内の `benchmarks/README.md` に再現コマンド、`benchmarks/reports/` に各試行と検算の JSON を収録した。契約条件、公開範囲、負荷試験とロールバックが整うまで、提供範囲は単一組織の試験環境を推奨する。
+`benchmarks/README.md` has the commands to reproduce these results, and `benchmarks/reports/` has every run as JSON. Until license terms, scope of publication, load tests and rollback are settled, we recommend a test environment within one organization.

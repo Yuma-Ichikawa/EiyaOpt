@@ -1,13 +1,26 @@
-# モデル形式と解法の境界
+# How EiyaOpt works
 
-## 入力契約
+EiyaOpt reads a model, looks for structure it can exploit, and runs the methods that suit it. Whatever comes back is checked against your original model before you see it.
 
-数式テキスト（`.eiya`）、JSON、LP、MPS と、LP・MPS の gzip を読み込めます。どの入口でも同じ `Problem` に変換して検証します。HTTP の求解は JSON を受け取り、ほかの形式は `/api/convert` で変換します。`eiyaopt schema` は API リクエスト全体の JSON Schema を出力します。CLI で読む JSON は下の `model` の中身だけです。
+```mermaid
+flowchart LR
+  A[Formula, Excel,<br>LP, MPS, Python] --> B[One validated model]
+  B --> C{Known structure?}
+  C -- yes --> D[Specialized method]
+  C -- no --> E[Race of solvers<br>sharing one board]
+  D --> F[Check against<br>the original model]
+  E --> F
+  F --> G[Plan, bound<br>and explanation]
+```
+
+## The model
+
+Formula text (`.eiya`), Excel, JSON, LP and MPS files all become the same `Problem`, and all pass the same validation. The HTTP API solves JSON; `/api/convert` turns the other formats into it. `eiyaopt schema` prints the JSON Schema of a full API request.
 
 ```json
 {
   "model": {
-    "name": "出荷",
+    "name": "Shipping",
     "sense": "max",
     "variables": [
       {"name": "A", "kind": "integer", "lb": 0, "ub": 12},
@@ -16,7 +29,7 @@
     "objective": {"A": 8, "B": 5},
     "offset": -2,
     "constraints": [
-      {"name": "容積", "terms": {"A": 3, "B": 2}, "op": "<=", "rhs": 24}
+      {"name": "volume", "terms": {"A": 3, "B": 2}, "op": "<=", "rhs": 24}
     ]
   },
   "engine": "auto",
@@ -27,84 +40,96 @@
 }
 ```
 
-数式テキストでは同じモデルを次のように書きます。
+The same model as formula text:
 
 ```
-# 出荷
+# Shipping
 max: 8 A + 5 B - 2
-容積: 3 A + 2 B <= 24
+volume: 3 A + 2 B <= 24
 A <= 12
 int A
 ```
 
-- 変数名と制約名はそれぞれ一意の 1～256 文字です。日本語を使えます。省略時は連続、下限 0、上限なしです。明示した `null` は自由端です。二値では上限の省略を 1 とし、上下限は 0 または 1 です。
-- `sense` は `min` と `max`、`op` は `<=`、`>=`、`==` に対応します。係数は変数名から数値への疎な辞書です。記載のない変数の係数は 0 です。`offset` は目的関数に加える定数です。`quadratic` には `{"a": "x", "b": "y", "c": 3}` の形で 3xy を加えます。二乗は同じ名前を 2 回書きます。
-- 非有限数、未定義変数、未知フィールド、重複キー、上下限の逆転を拒否します。Python 辞書やブラウザの外で既に消えた重複キーは復元できません。外部の JSON は `read_problem` で扱います。
-- 大きな入力では式の逐次コピーを避けるため `quicksum` や疎な JSON を使用します。モデルの再利用時も `solve` で再検証します。
+- Names are unique, 1 to 256 characters long, in any language. A variable is continuous, at least 0 and unbounded above unless you say otherwise. An explicit `null` removes a bound.
+- `sense` is `min` or `max`. `op` is `<=`, `>=` or `==`. Terms are sparse: a variable that is not listed has coefficient 0. `quadratic` entries such as `{"a": "x", "b": "y", "c": 3}` add 3xy to the objective. Repeat a name to square it.
+- Infinite numbers, unknown fields, undefined variables, duplicate keys and crossed bounds are rejected with the place and the reason.
 
-## 自動選択の順序
+## Choosing a method
 
-| エンジン | 認識する条件と方法 |
+`auto` tries these in order. A recognizer reads rows and coefficients only. It never looks at names, file names or known answers, and a model that fails any condition falls through to the general route.
+
+| Engine | What it recognizes, and how it solves it |
 | --- | --- |
-| knapsack | 二値、整数係数、各変数が非ゼロで現れる容量行が高々 1 本。負の重みは補変数に変え、互いに独立な行に分ける。整数演算で分数緩和の上界を求め、交換、変数固定、支配状態の削除を伴う動的計画で解を復元する。最大 20 万変数。 |
-| assignment | 各変数が 2 本の等式に係数 1 で登場し、右辺がすべて 1。行グラフを二部に彩色し、並行辺は最良のものを残す。整数費用の範囲を検査後、SciPy の Jonker–Volgenant 法で完全割当を求める。最大 4,096 行。 |
-| interval | 全行が容量 1 の二値選択。各列の 1 が入力の行順で連続する場合に、区間の終了位置で動的計画を行う。順序の探索は行わない。 |
-| balance | 2～8 個の資源と最大 34 個の二値品目。未使用量の和を最小化、または使用量の和を最大化する整数データ。左右の部分集合の消費量を索引化し、合計未使用量の小さい順に照合する。未使用量 0～16、照合予算 200 万件で打ち切る。 |
-| parity | 整数等式の二値項と、各行に高々 1 個の独立した係数 ±2 の整数変数。偶奇条件で候補を減らし、自由変数 16 個以内かつ作業量の上限内なら全候補を元の等式に戻して照合する。 |
-| packing | 同じ大きさの容器に品目を詰め、使う容器の数を最小にするモデル（板取りを含む）。容器の中身を 1 つの変数とする列生成で解く。容器どうしの入れ替えによる重複がなく、緩和が強い。 |
-| tour | Miller–Tucker–Zemlin 型の巡回セールスマン問題。行がハミルトン閉路だけを表すことを確かめてから、2-opt と Or-opt で経路を作り、CP-SAT の閉路制約で最適性を示す。 |
-| qubo | 制約のない二値の二次計画（最大カットを含む）。[QQA](https://github.com/Yuma-Ichikawa/QQA4CO) に渡して探索する（[分担](gpu.md)）。300 変数以下なら、続けて最適性の証明を試みる。 |
-| decomposition | 制約が互いに無関係な変数の組に分かれるとき、組ごとに上の解法か下の解法で解く。限界値は足し合わせる。 |
-| highs | LP、凸二次計画、すぐ終わる MILP。`engine="highs"` は比較の基準用で、`threads` を指定しなければ 1 スレッド。 |
-| portfolio | 0.35 秒で終わらない MILP。下の「協調する探索」。 |
+| `knapsack` | Binary choices with one capacity row each. Exact dynamic programming in C++ with bounds, variable fixing and dominance. Up to 200,000 variables. |
+| `assignment` | Every variable sits in two equations with coefficient 1. Jonker–Volgenant algorithm. Up to 4,096 rows. |
+| `interval` | Bookings that occupy consecutive slots. Dynamic programming, plus a dual certificate that is checked separately. |
+| `balance` | Up to 34 items over 2 to 8 resources with little slack. Meet in the middle. |
+| `parity` | Integer equations whose parity leaves few candidates. Each candidate is checked in the original equations. |
+| `packing` | Bin packing and cutting stock. Column generation over the contents of a bin, which removes the symmetry between bins. |
+| `tour` | Traveling salesman models with Miller–Tucker–Zemlin rows. 2-opt and Or-opt build a tour, and a circuit constraint proves it. |
+| `coloring` | Assign conflicting items to as few groups as possible: timetables, frequencies, registers. The largest clique gives a bound, tabu search a grouping, and CP-SAT closes the gap with the clique fixed. |
+| `makespan` | Spread jobs over identical machines so the last one ends early. Each candidate length is a packing question, answered by column generation or by listing all tight loads. |
+| `stable` | Independent sets, set packing and vertex cover, with one row per conflict. Weighted clique search on bitsets in C++. If it needs too long, its solution becomes the starting point of the race. |
+| `qubo` | Unconstrained binary quadratic models, including maximum cut. [QQA](https://github.com/Yuma-Ichikawa/QQA4CO) searches ([details](gpu.md)). Up to 300 variables, a proof is attempted as well. |
+| `decomposition` | Models that fall into independent parts. Each part is solved on its own and the bounds add up. |
+| `highs` | LPs and convex QPs. As an explicit choice it is the baseline for comparisons and uses one thread unless you set `threads`. |
+| `portfolio` | Every other mixed-integer model. See below. |
 
-専用解法の条件を外れたモデルを無理に丸める処理はありません。自動選択時は未対応の構造や探索量超過で汎用経路に移ります。エンジンを明示して条件から外れると入力エラーになります。変数の名前やファイル名、既知の最適値を解法の選択に使いません。各エンジンの追加時には、認識条件を 1 つずつ外した反例と、全列挙による照合を追加します。
+## The race
 
-## 協調する探索
+No single solver wins on every model. [`engines/race.py`](../src/eiyaopt/engines/race.py) runs several at once. They share the best solution and the best bound on one board, so each profits from what the others find.
 
-`engines/race.py` は、性質の違う探索を同時に走らせ、1 枚の掲示板で最良の解と限界値を共有します。
-
-| 参加者 | 役割 |
+| Member | What it contributes |
 | --- | --- |
-| HiGHS | 分枝切除の木全体を探索する。ほかの参加者が見つけた解を途中で受け取り、枝刈りに使う。 |
-| CP-SAT | 上下限のある整数変数だけのモデルと、連続変数が整数とみなせるモデルで参加する。係数を入力どおりの小数と解釈し、丸めずに整数へ直せる場合に限る。直せなければ参加しない。 |
-| 近傍探索 | 解がまだなければ、C++ の重み付き局所探索で最初の解を作る。その後は最良の解の一部を固定し、残りを小さな MILP として解き直す。無作為、制約の近さ、緩和解との差、過去の解との差の 4 種を成績に応じて選ぶ。空振りが続くと待機し、コアを証明に譲る。 |
+| HiGHS | Full branch and cut on several threads. It picks up better solutions while it runs. |
+| CP-SAT | Clause learning and propagation. It joins only if the model translates to integers **without rounding**. |
+| SCIP | A second tree with different cuts and branching rules. It joins if `eiyaopt[scip]` is installed and there are more than 8 threads. On 8 cores we measured no gain. |
+| Neighborhood search | Keeps part of the best solution and solves the rest again. Before there is a solution, a weighted local search in C++ looks for the first one. It backs off when it stops finding improvements. |
+| cuOpt | Primal heuristics on an NVIDIA GPU, if the `cuopt` package is installed. |
 
-| cuOpt | NVIDIA GPU と `cuopt` がある環境で参加し、暫定解を双方向に交換する。 |
+The search ends when any member's bound meets any member's solution. If all objective values lie on a known grid, bounds are rounded to the next value that can occur.
 
-連続変数が整数とみなせるかは [implied.py](../src/eiyaopt/engines/implied.py) が判定します。整数変数を固定した残りの行列が完全単模で、データも整数なら、最適解の 1 つは整数になります（Hoffman–Kruskal の定理）。開始時刻を持つスケジューリングや、固定費のある輸送が当てはまります。スケジューリングの big-M 制約の組からは「同じ機械の仕事は重ならない」という条件を読み取り、CP-SAT に追加します。元の行が既に含意する条件だけを足すので、解は変わりません。
+The design follows recent evidence that racing differently configured solvers, and sharing solutions between them, pays off more than running more threads on one tree: see [Mexi and Rehfeldt, 2026](https://arxiv.org/abs/2609.05954) and [Perron et al., 2023](https://drops.dagstuhl.de/opus/volltexte/2023/19040).
 
-共有する解は、元の行と整数条件で検査してから掲示します。どれかの限界値と、どれかの解の値が一致した時点で最適と判定します。目的値の刻みが分かる場合は、限界値を次に取り得る値まで切り上げます。スレッドの配分は開発用の問題で決め、報告には別の問題を使います（[計測](../benchmarks/README.md)）。
+The bounds of `coloring` and `stable` use only rows that are present in your model. Extra rows can therefore never make a bound wrong. They can only make the plan fail its check, and then the race takes over.
 
-二値変数を含む積は、上下限を使った 4 本の不等式で厳密に置き換えます。連続変数どうしの積は凸の場合だけ HiGHS に渡し、固有値で凸性を確かめます。非凸なら理由を示して拒否します。
+**Stronger rows.** “Only open sites can serve customers” is usually written as one row per site. [`tighten.py`](../src/eiyaopt/engines/tighten.py) splits it into one row per customer, which every valid plan satisfies and which closes most of the gap of the relaxation.
 
-`threads=1` では HiGHS だけを使い、同じ入力と seed で同じ手順を再現します。2 以上では、到着順の違いから途中経過や、値の等しい別の解が変わることがあります。
+Three translations make CP-SAT useful more often:
 
-## 検算と最適性
+- **Implied integers.** If the matrix left after fixing the integer variables is totally unimodular and the data are integral, some optimal solution has integral continuous variables too (Hoffman and Kruskal). [`implied.py`](../src/eiyaopt/engines/implied.py) checks this. Start times in schedules and flows with fixed charges qualify.
+- **Machines.** Pairs of big-M rows that say “one job before the other” become no-overlap constraints. The original rows already imply them, so no solution is lost.
 
-`verify(problem, values)` は全変数の集合、上下限、整数性、各行の残差、目的値を元の単位で再計算します。既定の絶対許容差は 1e-6 です。積と和の全項が整数なら Python の整数演算を使います。一般の実数には浮動小数点と補償付きの和を使います。`verified` は解の実行可能性と目的値の照合結果です。
+- **Routes.** Rows of the Miller–Tucker–Zemlin kind, for loads, times or positions, together with one arrival and one departure per stop, describe vehicle routes through a depot. CP-SAT then gets a routing constraint, with the loads and times attached. Again the rows already imply it. If a single row is missing, nothing is added.
 
-区間選択には独立に検査する上界もあります。最大化にそろえた目的係数を c、行列を A、行の非負価格を y とすると、任意の実行可能解の目的値は、定数を除いて次の値以下です。
+Products with a binary variable are replaced by four exact inequalities. Products of continuous variables go to HiGHS if an eigenvalue test shows that the objective is convex, and are refused with an explanation if it does not.
 
-$$
-\sum_i y_i + \sum_j \max\{0, c_j - (A^T y)_j\}.
-$$
+With `threads=1`, only HiGHS runs and the same input and seed repeat the same steps. With more threads, the order of arrival can change which of several equally good solutions you get.
 
-最初の項は各行の容量が 1、残りは各変数の上限が 1 であることから従います。動的計画で求めた各時点の最良値の差を価格とし、元の行列で上式と解の目的値が一致するか検査します。最小化のときは目的係数の符号を反転します。`check_prices` と `eiyaopt check` で再実行できます。
+## Checking the answer
 
-| status | 呼び出し側での解釈 |
+`verify(problem, values)` recomputes every bound, integrality condition, row and the objective in your units, with a default tolerance of 1e-6. If all terms are integers it uses Python's exact integers. Otherwise it uses floating point with compensated sums.
+
+Interval models also come with a certificate. For a maximization with objective c, matrix A and nonnegative row prices y, no feasible plan can be worth more than
+
+$$\sum_i y_i + \sum_j \max\{0, c_j - (A^T y)_j\}.$$
+
+`check_prices` and `eiyaopt check` confirm that this number equals the value of the plan.
+
+| Status | What it means for you |
 | --- | --- |
-| optimal | 選択した手法が最適と判定し、解を検算済み。数値ソルバーの結果には許容誤差がある。 |
-| feasible | 暫定解あり。時間切れや指定ギャップでの停止など。上界・下界も参照する。 |
-| limit | 時間や計算資源の制限で、返せる解がない。 |
-| infeasible | モデルが実行不可能と判定された。小さなモデルでは矛盾する行を示す。`relax()` は限度の最小の変更案を返す。 |
-| unbounded / infeasible_or_unbounded | 非有界、または実行不可能と非有界が未分離。 |
-| error | 検算不一致またはソルバーエラー。業務処理に解を渡さない。 |
+| `optimal` | No better plan exists, within the numerical tolerance of the solver that proved it. The plan passed the check. |
+| `feasible` | The plan is valid. The proof is unfinished, so look at `bound` and `gap`. |
+| `limit` | Time ran out before a plan was found. |
+| `infeasible` | No plan satisfies all constraints. Small models list the rows in conflict, and `relax()` finds the smallest change that helps. |
+| `unbounded`, `infeasible_or_unbounded` | A limit is missing, or the model has no solution. |
+| `error` | The solver or the check failed. Do not use the values. |
 
-`bound` は最大化なら上界、最小化なら下界です。未取得の値や有限でないギャップは null として返します。HiGHS が相対ギャップ許容で止まり未解消の差がある場合は保守的に feasible とします。
+`bound` is an upper bound when you maximize and a lower bound when you minimize.
 
-## 適用限界
+## Limits
 
-- 1 目的の線形制約が対象です。二次の制約、一般の非線形、SOS、半連続、多目的は対象外です。条件付き制約、絶対値、最大・最小、折れ線は `Model` の補助関数が線形に直します。LP/MPS 読込みは HiGHS に依存します。拡張記法を含むファイルでは、取込後の目的方向、定数、変数数、制約数を必ず確認します。MPS の最大化は明示的な OBJSENSE を推奨します。コメントだけの方向指定は認識されない場合があります。
-- 係数、有限の境界、右辺と定数の絶対値は 1e12 以下です。非ゼロ係数の絶対値は 1e-12 より大きくします。小さな係数には 2 のべき乗で再スケールを試みます。大きな桁差はエラーになる場合があります。連続値や混合単位は桁を整え、業務上の許容差でも別途検算してください。Studio は JavaScript の数値精度の範囲で使い、大きな整数値は Python 側で確認してください。
-- Python と CLI の時間制限は協調的です。入力変換、一部のネイティブ計算、検算、終了処理で超過し得ます。HTTP の監視時間には 30 秒の余裕があります。`elapsed` は求解プロセス内の時間で、通信を含みません。
+- One objective and linear constraints. Quadratic constraints, general nonlinear functions, SOS and semicontinuous variables are out of scope. Conditions, absolute values, maxima and piecewise-linear functions are available through helpers in `Model`, which make them linear exactly.
+- Coefficients and bounds up to 1e12 in absolute value, and nonzero coefficients above 1e-12. Mixed units can still cause numerical trouble. Choose units so that typical numbers are neither tiny nor huge.
+- LP and MPS files are read by HiGHS. After importing a file with unusual extensions, compare the direction, constant and number of rows. MPS files that maximize should say so with OBJSENSE.
+- The time limit is cooperative. Conversion, some native code and the final check can run a little over.

@@ -1,34 +1,49 @@
-# ほかのアプリとつなぐ
+# Working with other apps
 
-| 使いたいアプリ | つなぎ方 |
+| You use | How to connect |
 | --- | --- |
-| Excel、Numbers、Google スプレッドシート | 「書き出し」の Excel で表を保存し、編集してから EiyaOpt にドロップする。セルの範囲は、コピーして Studio の表にそのまま貼り付けられる。結果は「結果を表としてコピー」で戻す。 |
-| メール、社内 Wiki | 「レポート (HTML)」を添付する。1 つのファイルで完結し、外部と通信しない。印刷すれば PDF になる。 |
-| Claude、Cursor、VS Code、Codex など | [AI アシスタントから使う](ai.md) |
-| Jupyter、pandas | `solve()` の結果はそのまま表として表示される。`result.to_frame()` でデータフレームになる。 |
-| QQA（最大カット、QUBO、GPU） | `pip install "eiyaopt[qqa]"`。該当するモデルを自動で渡す（[分担](gpu.md)）。 |
-| PuLP で書いたプログラム | `problem.solve(EiyaOptSolver())` |
-| Gurobi、CPLEX、HiGHS、SCIP、CBC | LP と MPS を読み書きする。 |
-| n8n、Zapier、Make、Power Automate | HTTP の `POST /api/solve` を呼ぶ。定義は `/openapi.json`。クラウドのサービスから呼ぶ場合は、[共有サーバー](operations.md)として公開する。 |
-| ショートカット、Raycast、cron | `eiyaopt solve plan.xlsx --json` を実行する。 |
-| Google Colab の GPU | [GPU を使う](gpu.md) |
-| Slurm に慣れている人 | `eiyaopt sbatch`、`squeue`、`scancel`、`sacct`（[使い方](operations.md)） |
+| Excel, Numbers, Google Sheets | Export to Excel, edit the sheets, and drop the file on EiyaOpt. You can also paste a range of cells straight into a table of the Studio. “Copy result as a table” takes the answer back. |
+| Email or a wiki | Export a report. It is one HTML file that loads nothing from the network. Print it to get a PDF. |
+| Claude, Cursor, VS Code, Codex | [Use EiyaOpt from an AI assistant](ai.md) |
+| Jupyter, pandas | A result shows itself as a table. `result.to_frame()` returns a DataFrame. |
+| PuLP | `problem.solve(EiyaOptSolver())` |
+| Gurobi, CPLEX, HiGHS, SCIP, CBC | Read and write LP and MPS files. |
+| QQA | `pip install "eiyaopt[qqa]"`. Matching models are passed on automatically ([details](gpu.md)). |
+| n8n, Zapier, Make, Power Automate | Call `POST /api/solve`. `/openapi.json` describes it. A cloud service needs a [shared server](operations.md). |
+| Shortcuts, Raycast, cron | Run `eiyaopt solve plan.xlsx --json`. |
+| Slurm | The same commands and options: `eiyaopt sbatch`, `squeue`, `scancel`, `sacct` ([guide](operations.md#queue-long-runs)). |
+| Google Colab | [Solve on a Colab GPU](gpu.md#solving-on-a-google-colab-gpu) |
 
-## Excel の形
+## The Excel layout
 
-「決めること」と「守ること」の 2 枚のシートがモデルです。列の意味は Studio の表と同じです。見出しは日本語と英語のどちらでも読み取ります。
+Two sheets hold the model. Their columns mean the same as in the Studio. The easiest start is to export a template and change its numbers.
 
-| 決めること | 名前 | 種類 | 下限 | 上限 | 1 あたりの効果 |
-| --- | --- | --- | ---: | ---: | ---: |
-| | 椅子 | 整数 | 0 | | 45 |
+**Decisions**
 
-| 守ること | 名前 | 関係 | 限度 | 椅子 | 机 |
-| --- | --- | --- | ---: | ---: | ---: |
-| | 木材 | ≤ | 300 | 2 | 5 |
+| Name | Type | Minimum | Maximum | Effect per unit |
+| --- | --- | ---: | ---: | ---: |
+| chair | Whole number | 0 | | 45 |
+| desk | Whole number | 0 | | 70 |
 
-「モデル」のシートで、目標を「最大」か「最小」にします。最初は、テンプレートを書き出したファイルを手本にすると簡単です。
+**Limits**
 
-## HTTP から呼ぶ
+| Name | Relation | Limit | chair | desk |
+| --- | --- | ---: | ---: | ---: |
+| wood | ≤ | 300 | 2 | 5 |
+
+The sheet “Model” sets the goal to Maximize or Minimize. Japanese headings work too.
+
+## PuLP
+
+```python
+from eiyaopt.pulp_solver import EiyaOptSolver  # pip install "eiyaopt[pulp]"
+
+problem.solve(EiyaOptSolver(timeLimit=60))
+```
+
+## HTTP
+
+Start the service with `eiyaopt serve`, then:
 
 ```bash
 curl -s http://127.0.0.1:8000/api/convert -H 'Content-Type: application/json' \

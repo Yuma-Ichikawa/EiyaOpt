@@ -23,6 +23,7 @@ jobs:
     timeout-minutes: 25
     env:
       PYTHONUTF8: '1'
+      EIYAOPT_REQUIRE_NATIVE: '1'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -36,9 +37,11 @@ jobs:
         if: matrix.python == '3.11'
       - run: ruff check . && ruff format --check . && python scripts/check_design.py
         if: matrix.os == 'ubuntu-latest'
-      - run: python -c "from eiyaopt.engines.knapsack import HAS_NATIVE; assert HAS_NATIVE"
+      - run: python scripts/check_wheel.py
       - run: python -m pytest -q
-      - run: python -m build
+      - run: python -m pip install pyscipopt && python -m pytest -q tests/test_race.py -k scip
+        if: matrix.os == 'ubuntu-latest' && matrix.python == '3.12'
+      - run: python -m build && python -m pip install twine && twine check --strict dist/*
         if: matrix.os == 'ubuntu-latest' && matrix.python == '3.12'
   studio:
     runs-on: ubuntu-latest

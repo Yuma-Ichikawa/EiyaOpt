@@ -1,40 +1,47 @@
-# 変更履歴
+# Changelog
 
 ## 0.2.0
 
-**解く力**
+**Solving**
 
-- HiGHS、CP-SAT、近傍探索が解と限界値を共有しながら並行して探索する `portfolio` を追加。
-- 教科書どおりの式からスケジューリング、ビンパッキングと板取り、巡回セールスマン、最大カットを見つけ、専用の解法に切り替える機能を追加。
-- 連続変数を整数とみなせるかを判定し、混合モデルでも CP-SAT による厳密な証明を可能に。
-- C++ の重み付き局所探索を追加。最初の解を早く見つけ、暫定解を改善する。
-- 制約のない二値の二次計画を、QQA パッケージに渡して解く `eiyaopt[qqa]` を追加。
-- 大きな LP で、シンプレックス法と内点法を同時に走らせる機能を追加。
-- NVIDIA cuOpt（実機未確認）との連携と、Google Colab の GPU で解く `--on colab`、`--gres=gpu:T4:1` を追加。
-- 互いに独立な部分への自動分割、凸二次の目的関数、二値変数を含む積に対応。
-- 条件付き制約、絶対値、最大・最小、折れ線を厳密に線形化する補助関数を追加。
-- 途中経過の通知、途中で止めて最良の解を受け取る操作、スレッド数の指定に対応。
-- 影の価格、矛盾する制約、緩める案、シナリオ比較、感度のスイープを追加。
+- Added `portfolio`: HiGHS, CP-SAT and neighborhood search run together and share solutions and bounds. SCIP can join on larger machines (`eiyaopt[scip]`).
+- Added recognizers that find scheduling, bin packing, cutting stock, traveling salesman, graph coloring, machine balancing, independent sets, vertex cover and maximum cut inside textbook formulations and switch to a method made for them.
+- Vehicle routes with loads or time windows are recognized, and CP-SAT gets a routing constraint for them.
+- Linking rows of location models are split into stronger ones.
+- Added a test for implied integers, which gives CP-SAT exact proofs on some mixed models.
+- Added a weighted local search in C++ that finds first solutions early.
+- Added `eiyaopt[qqa]`, which passes unconstrained quadratic binary models to QQA.
+- Large LPs now run simplex and interior point methods at the same time.
+- Added a route to NVIDIA cuOpt (not yet tested on hardware) and solving on Google Colab GPUs with `--on colab` and `--gres=gpu:T4:1`.
+- Models with independent parts are split. Convex quadratic objectives and products with binary variables are supported.
+- Added exact linear forms of conditions, absolute values, maxima and piecewise-linear functions.
+- Added progress reports, stopping with the best solution so far, and a thread limit.
+- Added shadow prices, conflicting constraints, suggested relaxations, scenario comparison and parameter sweeps.
 
-**使いやすさ**
+**Studio and apps**
 
-- Studio を全面的に作り直し、統一した[デザイン仕様](docs/design-system.md)を適用。日本語と英語、ダークモード、スマートフォンに対応。
-- macOS と Windows のデスクトップアプリを追加。
-- 数式テキスト形式 `.eiya` と、LP・MPS・Python への書き出しを追加。
-- 限度のつまみ、別の案の提案、Excel の読み書き、HTML レポートを追加。
-- PuLP のソルバーとして使える `EiyaOptSolver` を追加。
-- Slurm の書き方で計算を予約する `sbatch`、`squeue`、`scancel`、`sacct`、`srun`、`scontrol` を追加。
+- Rebuilt the Studio on one [design system](docs/design-system.md), in English and Japanese, with dark mode and phone layouts. A red えいや！ seal marks proven answers.
+- Added desktop apps for macOS and Windows.
+- Added the `.eiya` text format and export to LP, MPS and Python.
+- Added what-if sliders, other plans of similar value, Excel files and HTML reports.
+- Added `EiyaOptSolver` for PuLP.
+- Added a job queue with the commands of Slurm: `sbatch`, `squeue`, `scancel`, `sacct`, `srun`, `scontrol`.
 
-**AI 連携**
+**AI**
 
-- MCP サーバー（stdio と HTTP）、会話内の結果表示、Claude Code プラグイン、Claude デスクトップ用の拡張、`/llms.txt` を追加。
+- Added an MCP server over stdio and HTTP, a result view inside chats, a Claude Code plugin, a Claude desktop extension and `/llms.txt`.
 
-**変更**
+**Packaging**
 
-- 既定で複数のコアを使います。0.1.0 と同じ動作には `threads=1` を指定します。
-- `Problem` に `quadratic`、`Options` に `threads` が加わりました。
-- Studio のファイルの置き場所が `/assets/` に変わりました。
+- Prepared the release on PyPI. One wheel per platform contains the native kernels for Python 3.11 and later.
+
+**Changed**
+
+- Messages and documentation are now in English. The Studio still speaks Japanese.
+- Several cores are used by default. Pass `threads=1` for the behavior of 0.1.0.
+- `Problem` has a new field `quadratic`, and `Options` a new field `threads`.
+- Studio files moved to `/assets/`.
 
 ## 0.1.0
 
-- 5 種の専用解法、HiGHS、独立した検算、Python API、CLI、HTTP API、Studio。
+- Five specialized methods, HiGHS, an independent check of every solution, Python API, command line, HTTP API and Studio.

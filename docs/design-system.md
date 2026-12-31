@@ -1,77 +1,95 @@
-# EiyaOpt Studio デザイン仕様
+# Studio design system
 
-Web、デスクトップアプリ、チャット内の結果表示に共通の仕様です。基準は Apple Human Interface Guidelines（HIG）です。使いやすさとアクセシビリティを最優先し、余白・グリッド・レスポンシブの規則は他の 5 つから、互いに矛盾しない部分だけを取り入れました。値の定義は [tokens.css](../src/eiyaopt/studio/assets/tokens.css) にだけ置き、[check_design.py](../scripts/check_design.py) が CI で逸脱を検出します。
+One specification covers the web app, the desktop apps and the result view inside chats. Its base is Apple's Human Interface Guidelines (HIG), with usability and accessibility first. Spacing, grid and responsive rules come from five other systems, limited to the parts that agree with each other. All values live in [tokens.css](../src/eiyaopt/studio/assets/tokens.css), and [check_design.py](../scripts/check_design.py) reports deviations in CI.
 
-## 何をどこから採用したか
+## What comes from where
 
-| 項目 | 採用した規則 | 出典 |
+| Topic | Rule | Source |
 | --- | --- | --- |
-| 階層 | 重要な情報を上と先頭側に置く。1 画面の強調ボタンは 1 つにする | [HIG Layout](https://developer.apple.com/design/human-interface-guidelines/layout)、[Buttons](https://developer.apple.com/design/human-interface-guidelines/buttons) |
-| 文字 | システム書体。見出しは太さと大きさで区別し、書体は増やさない | [HIG Typography](https://developer.apple.com/design/human-interface-guidelines/typography) |
-| コントラスト | 本文 4.5:1、部品と図形 3:1 以上。明暗の両方で満たす | [HIG Accessibility](https://developer.apple.com/design/human-interface-guidelines/accessibility) |
-| 操作領域 | マウスでは 32 px（macOS の既定 28 pt 以上）、タッチでは 44 px | HIG Accessibility |
-| 余白 | 4 px を単位とする 1 本の尺度 | [Fluent 2](https://fluent2.microsoft.design/layout)、[Carbon](https://carbondesignsystem.com/elements/spacing/overview/)、[Atlassian](https://atlassian.design/foundations/spacing) |
-| グリッド | 12 列。Ant Design の 24 列は、この密度では半分の 12 列で足りる | [Ant Design](https://ant.design/components/grid)、Fluent 2 |
-| 画面幅 | 600、840、1200 px で切り替える | [Material 3 window size classes](https://developer.android.com/develop/ui/compose/layouts/adaptive/use-window-size-classes) |
+| Hierarchy | Important things at the top and leading side. One emphasized button per screen | [HIG Layout](https://developer.apple.com/design/human-interface-guidelines/layout), [Buttons](https://developer.apple.com/design/human-interface-guidelines/buttons) |
+| Type | System typeface. Size and weight make the hierarchy, not more fonts | [HIG Typography](https://developer.apple.com/design/human-interface-guidelines/typography) |
+| Materials | Translucent sidebar and controls above opaque content | [HIG Materials](https://developer.apple.com/design/human-interface-guidelines/materials) |
+| Contrast | 4.5:1 for text, 3:1 for controls and marks, in light and dark | [HIG Accessibility](https://developer.apple.com/design/human-interface-guidelines/accessibility) |
+| Targets | 32 px with a pointer (macOS default is 28 pt), 44 px with a finger | HIG Accessibility |
+| Spacing | One scale on a 4 px base | [Fluent 2](https://fluent2.microsoft.design/layout), [Carbon](https://carbondesignsystem.com/elements/spacing/overview/), [Atlassian](https://atlassian.design/foundations/spacing) |
+| Grid | 12 columns. Ant Design's 24 are finer than this density needs | [Ant Design](https://ant.design/components/grid), Fluent 2 |
+| Breakpoints | 600, 840 and 1200 px | [Material 3 window size classes](https://developer.android.com/develop/ui/compose/layouts/adaptive/use-window-size-classes) |
 
-## 余白は 1 本の尺度だけを使う
+## One spacing scale
 
-| トークン | px | 用途 |
+| Token | px | Use |
 | --- | ---: | --- |
-| `--space-1` | 4 | 部品の内側、ラベルと入力欄 |
-| `--space-2` | 8 | アイコンと文字、関連する要素の間 |
-| `--space-3` | 12 | ボタンの左右、お知らせの内側 |
-| `--space-4` | 16 | カードの内側、カード内の要素の間 |
-| `--space-5` | 24 | 大きな画面のグリッド間隔と外側の余白 |
-| `--space-6` | 32 | 節と節の間 |
-| `--space-7` | 48 | 空の状態の上下 |
-| `--space-8` | 64 | 最大の区切り |
+| `--space-1` | 4 | Inside a control, between a label and its field |
+| `--space-2` | 8 | Icon and text, closely related items, window edge to sidebar |
+| `--space-3` | 12 | Sides of a button, inside a notice |
+| `--space-4` | 16 | Between items in a card, inside a card on small screens |
+| `--space-5` | 24 | Inside a card, gutters and page margins on larger screens |
+| `--space-6` | 32 | Between sections |
+| `--space-7` | 48 | Above and below an empty state |
+| `--space-8` | 64 | Largest separation |
 
-Fluent の 6、10、20、Atlassian の 6、20、40、80 は使いません。段階を増やすと、隣り合う画面で似て非なる余白が混ざるためです。
+Fluent's 6, 10 and 20 and Atlassian's 6, 20, 40 and 80 are left out on purpose. More steps would produce gaps that look almost, but not quite, the same.
 
-## 文字
+## Type
 
-HIG の文字スタイルを基に、日本語が詰まらないよう行の高さを 4 px 単位に広げました。
+The sizes follow Apple's text styles. Line heights sit on the 4 px grid and leave room for Japanese. Titles and larger use slightly tighter tracking, as SF Pro Display does.
 
-| トークン | 大きさ / 行 | 用途 |
+| Token | Size / line | Use |
 | --- | --- | --- |
-| `--text-caption` | 12 / 16 | 表の見出し、補助情報 |
-| `--text-footnote` | 13 / 20 | ボタン、表、説明 |
-| `--text-body` | 15 / 24 | 本文 |
-| `--text-headline` | 17 / 24 太字 | カード内の見出し |
-| `--text-title2` | 22 / 28 太字 | カードの題 |
-| `--text-title1` | 28 / 36 太字 | ページの題 |
-| `--text-hero` | 48 / 56 太字 | 結果の値。1 画面に 1 つ |
+| `--text-caption` | 12 / 16 | Table headings, secondary notes |
+| `--text-footnote` | 13 / 20 | Buttons, tables, hints |
+| `--text-body` | 15 / 24 | Text |
+| `--text-headline` | 17 / 24 semibold | Headings inside a card |
+| `--text-lead` | 19 / 28 | Introduction on the home page |
+| `--text-title2` | 22 / 28 bold | Title of a card |
+| `--text-title1` | 32 / 40 bold | Title of a page |
+| `--text-display` | 52 / 60 bold | Home page |
+| `--text-hero` | 64 / 72 bold | The value of the result, once per screen |
 
-## 色
+Below 600 px, the last three step down.
 
-役割で名付けたトークンを使います。強調色は EiyaOpt の藍色で、押せるものと選択中のものだけに使います。良好、注意、問題の 3 色には必ずアイコンか文字を添えます。グラフの 2 色は色覚の多様性を検証済みの組み合わせで、部品の色とは分けています。
+## Color and material
 
-## レイアウト
+Colors are named by role. Indigo is the accent: only things you can press or have selected use it. Good, warning and bad always come with an icon or a word. Charts use a separate pair of colors that was tested for color vision deficiencies.
 
-| 幅 | 移動 | モデルと結果 |
+The sidebar, tab bar and toolbar controls are translucent and float above the content. Content itself stays on opaque cards, so text never sits on a moving background. “Reduce transparency” and “Increase contrast” make every surface opaque.
+
+Corners are concentric: a 20 px card holds 12 px fields. Buttons are capsules.
+
+## The seal
+
+A red seal with えいや！ marks a **proven** answer, and nothing else. It is the one place where the interface celebrates. A valid plan without a proof shows a ring instead, filled to the share of the theoretical limit it has reached. Both carry a text label for screen readers. Never use the seal as decoration next to an unproven result.
+
+## Motion
+
+Motion explains a change: a number runs to its new value, a sheet rises from where it belongs, the seal is stamped once. Presses and tiles use a short spring. Nothing loops, and nothing delays input. “Reduce motion” turns all of it off.
+
+## Layout
+
+| Width | Navigation | Model and result |
 | --- | --- | --- |
-| 600 px 未満 | 下部のタブバー | 縦に並べ、「計算する」の後に結果へ移動 |
-| 600〜839 px | 下部のタブバー | 縦に並べる |
-| 840〜1199 px | サイドバー（隠せる） | 縦に並べる |
-| 1200 px 以上 | サイドバー（隠せる） | 7 列と 5 列。結果はスクロール中も見える |
+| Below 600 px | Tab bar | Stacked. Solving scrolls to the result |
+| 600 to 839 px | Tab bar | Stacked |
+| 840 to 1199 px | Sidebar, can be hidden | Stacked |
+| 1200 px and up | Sidebar, can be hidden | 7 and 5 columns. The result stays in view |
 
-## 部品の規則
+## Components
 
-- **ボタン** 動詞で始めます。強調は 1 画面に 1 つです。消去は強調せず、直後に取り消せるようにします。
-- **表** 名前の列を固定します。条件の表は「名前、関係、限度」を先に置き、変数が増えても限度が隠れないようにします。数字は右にそろえ、等幅数字を使います。
-- **入力** `1,000` と全角数字を受け付けます。誤りはその欄に示し、入力した文字は消しません。
-- **進行** 0.5 秒以内に終わる計算では何も点滅させません。長い計算では値の推移を描き、いつでも「ここで止める」を選べます。
-- **空の状態** 次にする操作を 1 つ示します。
-- **図** 軸は 1 本です。2 系列以上には凡例を付け、同じ数字を表でも読めるようにします。
+- **Buttons** start with a verb. One per screen is emphasized. Deleting is never emphasized and can be undone right away.
+- **Tables** keep the name column in place. Limits come first in the table of constraints, so they stay visible when there are many variables. Numbers align right with tabular figures.
+- **Fields** accept `1,000` and full-width digits. A mistake is shown at the field, and what was typed is kept.
+- **Switches** apply at once. Checkboxes are for choices inside a form.
+- **Progress** appears only after half a second. Long runs draw the best value against the limit, and “Stop here” is always available.
+- **Empty states** name one next step.
+- **Charts** have one axis, a legend from two series on, and the same numbers as a table.
 
-## アクセシビリティ
+## Accessibility
 
-キーボードだけですべて操作でき、⌘K / Ctrl+K で全コマンドを検索できます。「視差効果を減らす」「コントラストを上げる」「強制カラー」の設定に従います。計算結果は読み上げの対象です。
+Everything works from the keyboard, and ⌘K or Ctrl+K searches all commands. The Studio follows the system settings for motion, transparency, contrast and forced colors. Results are announced to screen readers.
 
-## 点検
+## Checks
 
 ```bash
-python scripts/check_design.py   # 余白、色、文字、画面幅、コントラスト、翻訳の抜け
-python scripts/studio_smoke.py   # 実ブラウザでの操作、はみ出し、4 種類の画面幅
+python scripts/check_design.py   # spacing, color, type, breakpoints, contrast, translations
+python scripts/studio_smoke.py   # real use in a browser at four widths, with the axe rules
 ```

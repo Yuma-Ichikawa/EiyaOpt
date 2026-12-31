@@ -5,11 +5,36 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "eiyaopt"
 dynamic = ["version"]
-description = "EiyaOpt: verified LP, MILP and QP optimization with a friendly studio, desktop apps and MCP tools for AI assistants"
+description = "Optimization for everyone: LP, MILP, QP and QUBO with proofs, a beautiful Studio, desktop apps and MCP tools for AI assistants"
 readme = "README.md"
 requires-python = ">=3.11"
 authors = [{ name = "Yuma Ichikawa" }]
-keywords = ["optimization", "milp", "linear programming", "mcp", "operations research"]
+keywords = [
+  "optimization", "solver", "milp", "linear programming", "integer programming", "qubo",
+  "scheduling", "operations research", "mcp", "ai",
+]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Environment :: Console",
+  "Environment :: Web Environment",
+  "Intended Audience :: Developers",
+  "Intended Audience :: End Users/Desktop",
+  "Intended Audience :: Science/Research",
+  "Natural Language :: English",
+  "Natural Language :: Japanese",
+  "Operating System :: MacOS",
+  "Operating System :: Microsoft :: Windows",
+  "Operating System :: POSIX :: Linux",
+  "Programming Language :: C++",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
+  "Topic :: Office/Business :: Scheduling",
+  "Topic :: Scientific/Engineering :: Mathematics",
+  "Typing :: Typed",
+]
 dependencies = [
   "pydantic>=2.11,<3",
   "numpy>=1.26,<3",
@@ -24,15 +49,20 @@ mcp = ["mcp>=2.4,<3"]
 studio = ["fastapi>=0.141,<1", "uvicorn>=0.35,<1", "mcp>=2.4,<3"]
 desktop = ["eiyaopt[studio]", "pywebview>=6.2,<7"]
 qqa = ["qqa>=0.11,<1"]
+scip = ["pyscipopt>=6.4,<7"]
 pulp = ["pulp>=4.4,<5; python_version >= '3.12'"]
 dev = ["build>=1.2", "ruff>=0.17,<0.18", "httpx2>=2.18,<3", "pytest>=9,<10"]
 package = ["pyinstaller>=6.22,<7", "pillow>=12"]
 
 [project.scripts]
 eiyaopt = "eiyaopt.cli:main"
+eiya = "eiyaopt.cli:main"
 
 [project.urls]
-Repository = "https://github.com/Yuma-Ichikawa/EiyaOpt"
+Homepage = "https://github.com/Yuma-Ichikawa/EiyaOpt"
+Documentation = "https://github.com/Yuma-Ichikawa/EiyaOpt/tree/main/docs"
+Changelog = "https://github.com/Yuma-Ichikawa/EiyaOpt/blob/main/CHANGELOG.md"
+Issues = "https://github.com/Yuma-Ichikawa/EiyaOpt/issues"
 
 [tool.setuptools.dynamic]
 version = { attr = "eiyaopt._version.__version__" }
@@ -43,6 +73,12 @@ include = ["eiyaopt*"]
 
 [tool.setuptools.package-data]
 eiyaopt = ["*.md", "studio/*.html", "studio/assets/*", "py.typed"]
+
+[tool.cibuildwheel]
+build = "cp311-*"  # the stable ABI covers every later version
+skip = "*-musllinux* *-win32 *-manylinux_i686"
+environment = { EIYAOPT_REQUIRE_NATIVE = "1" }
+test-command = "python {project}/scripts/check_wheel.py"
 
 [tool.pytest.ini_options]
 testpaths = ["tests", "benchmarks"]

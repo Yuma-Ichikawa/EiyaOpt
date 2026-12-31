@@ -12,12 +12,12 @@ VERSION = next(
 )
 datas = collect_data_files("eiyaopt", include_py_files=False)
 datas += [(str(ROOT / "build/THIRD_PARTY_NOTICES.txt"), ".")]
-binaries, hidden = [], ["eiyaopt._knapsack", "eiyaopt._search"]
+binaries, hidden = [], ["eiyaopt._knapsack", "eiyaopt._search", "eiyaopt._graph"]
 for package in ("highspy", "ortools", "uvicorn", "mcp", "mcp_types"):
     d, b, h = collect_all(package, filter_submodules=lambda n: ".test" not in n and ".cli" not in n)
     datas, binaries, hidden = datas + d, binaries + b, hidden + h
 datas += copy_metadata("mcp")
-excludes = ["tkinter", "matplotlib", "IPython", "pytest", "PIL", "pulp", "pyscipopt", "playwright", "torch", "qqa", "cuopt", "gurobipy", "cbcbox"]
+excludes = ["tkinter", "pyarrow", "mypy", "plotly", "streamlit", "fontTools", "matplotlib", "IPython", "pytest", "PIL", "pulp", "pyscipopt", "playwright", "torch", "qqa", "cuopt", "gurobipy", "cbcbox"]
 
 
 def analyse(script):
@@ -63,7 +63,7 @@ if sys.platform == "darwin":
             "NSRequiresAquaSystemAppearance": False,
             "LSMinimumSystemVersion": "13.0",
             "LSApplicationCategoryType": "public.app-category.productivity",
-            "CFBundleLocalizations": ["ja", "en"],
+            "CFBundleLocalizations": ["en", "ja"],
             "CFBundleDocumentTypes": [
                 {
                     "CFBundleTypeName": "EiyaOpt Model",
