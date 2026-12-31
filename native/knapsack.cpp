@@ -386,8 +386,8 @@ PyObject* solve(PyObject*, PyObject* args) {
     if (!PyArg_ParseTuple(args, "OOOd", &weights, &profits, &cap, &timer.seconds))
         return nullptr;
     if (!PyList_CheckExact(weights) || !PyList_CheckExact(profits) ||
-        PyList_GET_SIZE(weights) != PyList_GET_SIZE(profits) ||
-        PyList_GET_SIZE(weights) > max_items || !std::isfinite(timer.seconds) ||
+        PyList_Size(weights) != PyList_Size(profits) ||
+        PyList_Size(weights) > max_items || !std::isfinite(timer.seconds) ||
         timer.seconds <= 0) {
         PyErr_SetString(PyExc_ValueError, "invalid knapsack input dimensions or time limit");
         return nullptr;
@@ -395,14 +395,14 @@ PyObject* solve(PyObject*, PyObject* args) {
     Number capacity;
     if (!read_number(cap, 0, capacity))
         return nullptr;
-    const int n = static_cast<int>(PyList_GET_SIZE(weights));
+    const int n = static_cast<int>(PyList_Size(weights));
     Answer answer;
     try {
         answer.bits.resize(n);
         std::vector<Item> items(n);
         for (int i = 0; i < n; ++i) {
-            if (!read_number(PyList_GET_ITEM(weights, i), 0, items[i].weight) ||
-                !read_number(PyList_GET_ITEM(profits, i), -max_coefficient, items[i].profit))
+            if (!read_number(PyList_GetItem(weights, i), 0, items[i].weight) ||
+                !read_number(PyList_GetItem(profits, i), -max_coefficient, items[i].profit))
                 return nullptr;
             items[i].id = i;
         }
@@ -425,7 +425,7 @@ PyObject* solve(PyObject*, PyObject* args) {
             Py_DECREF(values);
             return nullptr;
         }
-        PyList_SET_ITEM(values, i, bit);
+        PyList_SetItem(values, i, bit);
     }
     return Py_BuildValue("NOLs", values, answer.optimal ? Py_True : Py_False,
                          answer.bound, answer.method);

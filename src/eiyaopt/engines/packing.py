@@ -202,21 +202,19 @@ def _price(sizes, limits, prices, capacity):
     return float(best[capacity]), pattern
 
 
-def run(p: Problem, data: _Bins, deadline: float) -> Result:
+def pack(sizes, counts, capacity: int, deadline: float, limit: int = 0):
+    """Fewest bins for a multiset of sizes: patterns, a lower bound and statistics.
+
+    The search ends early once it is known whether limit bins are enough.
+    """
     import highspy as h
 
-    if any(w > data.capacity for w in data.weights):
-        return _infeasible("1 つの容器に入らない品目があります")
-    sizes = sorted(set(data.weights), reverse=True)
-    at = {w: i for i, w in enumerate(sizes)}
-    counts = [0] * len(sizes)
-    for w, d in zip(data.weights, data.demand, strict=True):
-        counts[at[w]] += d
-    if sum(counts) > 200_000:
-        raise Unsupported("packing accepts at most 200,000 pieces")
+    best = _fill(sizes, counts, capacity)
+    lower = _simple_bound(sizes, counts, capacity)
 
-    best = _fill(sizes, counts, data.capacity)
-    lower = _simple_bound(sizes, counts, data.capacity)
+    def settled():
+        return lower >= len(best) or len(best) <= limit or 0 < limit < lower
+
     columns: list[Counter] = []
     known = set()
 
@@ -237,37 +235,53 @@ def run(p: Problem, data: _Bins, deadline: float) -> Result:
     for c in counts:
         master.addRow(float(c), h.kHighsInf, 0, np.array([], np.int32), np.array([], float))
     for i, w in enumerate(sizes):
-        add(Counter({i: min(counts[i], data.capacity // w)}))
+        add(Counter({i: min(counts[i], capacity // w)}))
     for pattern in best:
         add(pattern)
 
     rounds = 0
-    solved = lower >= len(best)
+    solved = settled()
     while not solved and perf_counter() < deadline:
         master.run()
         solution = master.getSolution()
         prices = np.maximum(np.array(solution.row_dual), 0)
-        value, pattern = _price(sizes, counts, prices.tolist(), data.capacity)
+        value, pattern = _price(sizes, counts, prices.tolist(), capacity)
         rounds += 1
         # Farley's bound: prices divided by the best filling are feasible for the dual.
         total = float(prices @ counts) / max(1.0, value)
         lower = max(lower, math.ceil(total - 1e-6))
-        if lower >= len(best):
+        if settled():
             solved = True
         elif value <= 1 + 1e-9 or not add(pattern):
             break
         if rounds % 20 == 0:
-            rounded = _round(solution.col_value, columns, sizes, counts, data.capacity)
+            rounded = _round(solution.col_value, columns, sizes, counts, capacity)
             best = min(best, rounded, key=len)
+            solved = settled()
     if not solved and columns and perf_counter() < deadline:
         master.run()
-        rounded = _round(master.getSolution().col_value, columns, sizes, counts, data.capacity)
+        rounded = _round(master.getSolution().col_value, columns, sizes, counts, capacity)
         best = min(best, rounded, key=len)
-        if len(best) > lower:
-            best = min(best, _integer(master, columns, sizes, counts, data, lower, deadline),
-                       key=len)  # fmt: skip
+        if not settled():
+            goal = max(lower, limit)
+            whole = _integer(master, columns, sizes, counts, capacity, goal, deadline)
+            best = min(best, whole, key=len)
+    return best, lower, {"patterns": len(columns), "rounds": rounds}
+
+
+def run(p: Problem, data: _Bins, deadline: float) -> Result:
+    if any(w > data.capacity for w in data.weights):
+        return _infeasible("An item does not fit into any bin")
+    sizes = sorted(set(data.weights), reverse=True)
+    at = {w: i for i, w in enumerate(sizes)}
+    counts = [0] * len(sizes)
+    for w, d in zip(data.weights, data.demand, strict=True):
+        counts[at[w]] += d
+    if sum(counts) > 200_000:
+        raise Unsupported("packing accepts at most 200,000 pieces")
+    best, lower, work = pack(sizes, counts, data.capacity, deadline)
     if lower > len(data.bins):
-        return _infeasible("容器の数が足りません")
+        return _infeasible("There are too few bins")
     if len(best) > len(data.bins):
         raise Unsupported("packing found no plan within the available bins")
     values = _assign(p, data, best, sizes, at)
@@ -283,10 +297,10 @@ def run(p: Problem, data: _Bins, deadline: float) -> Result:
         objective=objective,
         bound=objective if done else bound,
         gap=0.0 if done else (objective - bound) / abs(objective),
-        message="容器の数が最小となる詰め方を求めました"
+        message="Found a packing with the fewest bins"
         if done
-        else "実行可能解があります。最適性は未確定です",
-        details={"method": "column-generation", "patterns": len(columns), "rounds": rounds},
+        else "Found a feasible solution. Optimality is not proven",
+        details={"method": "column-generation", **work},
     )
 
 
@@ -334,7 +348,7 @@ def _round(values, columns, sizes, counts, capacity):
     return plan + _fill(sizes, left, capacity)
 
 
-def _integer(master, columns, sizes, counts, data, lower, deadline):
+def _integer(master, columns, sizes, counts, capacity, goal, deadline):
     """Solve the restricted master with integral pattern counts."""
     import highspy as h
 
@@ -342,10 +356,10 @@ def _integer(master, columns, sizes, counts, data, lower, deadline):
     master.changeColsIntegrality(n, np.arange(n, dtype=np.int32), np.full(n, 1, dtype=np.uint8))
     master.setOptionValue("time_limit", master.getRunTime() + max(0.05, min(
         20.0, 0.7 * (deadline - perf_counter()))))  # fmt: skip
-    master.setOptionValue("objective_target", float(lower))
+    master.setOptionValue("objective_target", float(goal))
     master.run()
     if master.getInfo().primal_solution_status != h.SolutionStatus.kSolutionStatusFeasible:
-        return _fill(sizes, counts, data.capacity)
+        return _fill(sizes, counts, capacity)
     left, plan = list(counts), []
     for j, v in enumerate(master.getSolution().col_value):
         for _ in range(round(v)):
@@ -354,7 +368,7 @@ def _integer(master, columns, sizes, counts, data, lower, deadline):
                 plan.append(trimmed)
                 for i, c in trimmed.items():
                     left[i] -= c
-    return plan + _fill(sizes, left, data.capacity)
+    return plan + _fill(sizes, left, capacity)
 
 
 def _assign(p, data: _Bins, plan, sizes, at):

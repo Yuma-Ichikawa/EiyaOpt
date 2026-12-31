@@ -1,4 +1,8 @@
-"""Build the optional native kernel on platforms with a suitable C++ compiler."""
+"""Build the native kernels. Without a C++ compiler the package still installs and works.
+
+The kernels use only the stable ABI, so one wheel per platform serves Python 3.11 and later.
+Set EIYAOPT_REQUIRE_NATIVE=1 to fail instead of falling back, as the release build does.
+"""
 
 import os
 import shlex
@@ -25,13 +29,20 @@ search = [
 ]
 
 
+# Free-threaded Python has no stable ABI yet.
+stable = not sysconfig.get_config_var("Py_GIL_DISABLED")
+macros = [("Py_LIMITED_API", "0x030B0000")] if stable else []
+
+
 def extension(name, source, arguments):
     return Extension(
         f"eiyaopt.{name}",
         sources=[f"native/{source}"],
         language="c++",
         extra_compile_args=arguments,
-        optional=True,
+        define_macros=macros,
+        py_limited_api=stable,
+        optional=os.getenv("EIYAOPT_REQUIRE_NATIVE") != "1",
     )
 
 
@@ -39,5 +50,7 @@ setup(
     ext_modules=[
         extension("_knapsack", "knapsack.cpp", flags),
         extension("_search", "search.cpp", search),
-    ]
+        extension("_graph", "graph.cpp", flags),
+    ],
+    options={"bdist_wheel": {"py_limited_api": "cp311"}} if stable else {},
 )

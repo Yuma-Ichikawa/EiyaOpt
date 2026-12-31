@@ -15,7 +15,14 @@ Result = tuple[list[int], bool, int, str]
 
 
 class Unsupported(ValueError):
-    """This instance exceeds the kernel's work or memory budget."""
+    """This instance exceeds the budget of a specialized method.
+
+    start is a feasible point the general route can continue from.
+    """
+
+    def __init__(self, message: str, start: dict | None = None):
+        super().__init__(message)
+        self.start = start
 
 
 def solve(weights: list[int], profits: list[int], capacity: int, time_limit: float) -> Result:

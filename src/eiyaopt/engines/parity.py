@@ -138,13 +138,13 @@ def run(p: Problem, data: _System, deadline: float) -> Result:
     details = {"method": "parity-elimination", "checked": 0}
     if perf_counter() >= deadline:
         return Result(
-            status="limit", engine="parity", message="時間制限に達しました", details=details
+            status="limit", engine="parity", message="The time limit was reached", details=details
         )
     if data.pivots is None:
         return Result(
             status="infeasible",
             engine="parity",
-            message="等式の偶奇条件が矛盾しています",
+            message="The parity conditions of the equations contradict each other",
             details=details,
         )
     details.update(rank=len(data.pivots), free=len(data.free))
@@ -157,7 +157,7 @@ def run(p: Problem, data: _System, deadline: float) -> Result:
                 return Result(
                     status="limit",
                     engine="parity",
-                    message="時間制限に達しました",
+                    message="The time limit was reached",
                     details=details,
                 )
             return Result(
@@ -165,7 +165,7 @@ def run(p: Problem, data: _System, deadline: float) -> Result:
                 engine="parity",
                 values=best,
                 objective=score,
-                message="時間制限内に実行可能解を取得しました",
+                message="Found a feasible solution within the time limit",
                 details=details,
             )
         x = _candidate(data, pattern)
@@ -178,7 +178,7 @@ def run(p: Problem, data: _System, deadline: float) -> Result:
         return Result(
             status="infeasible",
             engine="parity",
-            message="等式と変数の上下限を満たす整数解がありません",
+            message="No integer solution satisfies the equations and the bounds",
             details=details,
         )
     return Result(
@@ -188,6 +188,6 @@ def run(p: Problem, data: _System, deadline: float) -> Result:
         values=best,
         bound=score,
         gap=0,
-        message="偶奇条件で候補を絞り、最適解を求めました",
+        message="Found the optimal solution by eliminating candidates with parity conditions",
         details=details,
     )

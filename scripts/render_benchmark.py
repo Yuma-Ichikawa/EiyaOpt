@@ -1,78 +1,100 @@
-"""Write the measured numbers into the documents, so that nobody copies them by hand."""
+"""Write the measured numbers into the documents, so that nobody copies them by hand.
 
+Reads benchmarks/reports/{structured,holdout}.json. Writes the tables in README.md and
+benchmarks/README.md and the chart docs/images/proofs.svg.
+"""
+
+import itertools
 import json
+import math
 import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 REPORTS = ROOT / "benchmarks" / "reports"
-NAMES = {"eiyaopt": "EiyaOpt", "highs": "HiGHS", "scip": "SCIP（1 スレッド）", "gurobi": "Gurobi"}
+NAMES = {"eiyaopt": "EiyaOpt", "highs": "HiGHS", "scip": "SCIP (1 thread)", "gurobi": "Gurobi"}
+FAMILIES = {
+    "scheduling": "Job shop scheduling",
+    "packing": "Bin packing",
+    "tour": "Traveling salesman",
+    "routes": "Delivery routes",
+    "coloring": "Timetables (graph coloring)",
+    "balance": "Balancing identical machines",
+    "independent": "Choices that exclude each other",
+    "location": "Facility location",
+    "cut": "Maximum cut",
+}
 
 
-def seconds(row, limit):
-    return f"{row['wall']:.1f}" if row["solved"] else f"{limit:.0f} 超"
+def solvers_of(report):
+    return list(dict.fromkeys(r["solver"] for r in report["runs"]))
 
 
 def percent(row):
     return f"{100 * row['primal_gap']:.2f}%" if row.get("verified") else "—"
 
 
-def summary_table(report, words):
-    head = f"| | {words['solved']} | {words['found']} | {words['gap']} | {words['time']} |"
-    lines = [head, "| --- | ---: | ---: | ---: | ---: |"]
+def summary_table(report):
+    lines = [
+        "| | Proven | Valid solution | Mean gap to best known | Primal integral | Mean time |",
+        "| --- | ---: | ---: | ---: | ---: | ---: |",
+    ]
     for key, row in report["summary"].items():
         total = row["instances"]
         lines.append(
-            f"| {NAMES[key]} | {row['solved']} / {total} | {row['with_solution']} / {total} "
-            f"| {100 * row['mean_primal_gap']:.1f}% | {row['shifted_mean_seconds']:.1f} s |"
+            f"| {NAMES[key]} | {row['solved']} of {total} | {row['with_solution']} of {total} "
+            f"| {100 * row['mean_primal_gap']:.1f}% | {row['primal_integral']:.3f} "
+            f"| {row['shifted_mean_seconds']:.1f} s |"
         )
     return "\n".join(lines)
 
 
 def detail_table(report):
-    solvers = list(report["summary"])
-    lines = ["| 問題 | " + " | ".join(f"{NAMES[s]} 秒 | 差" for s in solvers) + " |"]
+    solvers = solvers_of(report)
+    lines = ["| Instance | " + " | ".join(f"{NAMES[s]}, s | gap" for s in solvers) + " |"]
     lines.append("| --- |" + " ---: | ---: |" * len(solvers))
+    limit = report["time_limit"]
     for name in dict.fromkeys(r["instance"] for r in report["runs"]):
         cells = []
         for solver in solvers:
             row = next(
                 r for r in report["runs"] if (r["instance"], r["solver"]) == (name, solver)
             )
-            cells += [seconds(row, report["time_limit"]), percent(row)]
+            cells += [f"**{row['wall']:.1f}**" if row["solved"] else f"> {limit:.0f}"]
+            cells += [percent(row)]
         lines.append(f"| {name} | " + " | ".join(cells) + " |")
     return "\n".join(lines)
 
 
-FAMILIES = {
-    "scheduling": ("スケジューリング（ジョブショップ）", "Scheduling (job shop)"),
-    "packing": ("詰め込み（ビンパッキング）", "Bin packing"),
-    "tour": ("巡回（セールスマン、MTZ 型）", "Tours (TSP, MTZ form)"),
-    "cut": ("グラフの分割（最大カット）", "Maximum cut"),
-}
-
-
-def structured_summary(report, column):
+def structured_summary(report):
     """Proven cases and total time per family. An unproven case counts its full time limit."""
-    solvers = list(dict.fromkeys(r["solver"] for r in report["runs"]))
-    words = (("問題", "証明", "計"), ("Problem", "proven", "total"))[column]
-    lines = [f"| {words[0]} | " + " | ".join(NAMES[s] for s in solvers) + " |"]
+    solvers = solvers_of(report)
+    lines = ["| Problem | " + " | ".join(NAMES[s] for s in solvers) + " |"]
     lines.append("| --- |" + " ---: |" * len(solvers))
-    for family, names in FAMILIES.items():
+    limit = report["time_limit"]
+    everything = {s: [0, 0, 0.0] for s in solvers}
+
+    def cell(proven, count, seconds):
+        text = f"{proven} of {count} in {seconds:.1f} s"
+        return f"**{text}**" if proven == count else text
+
+    for family, title in FAMILIES.items():
         cells = []
         for solver in solvers:
             rows = [r for r in report["runs"] if (r["family"], r["solver"]) == (family, solver)]
             proven = [r for r in rows if r["status"] == "optimal"]
-            total = sum(r["wall"] if r in proven else report["time_limit"] for r in rows)
-            cells.append(f"{len(proven)} / {len(rows)} {words[1]}（{words[2]} {total:.1f} s）")
-        text = f"| {names[column]} | " + " | ".join(cells) + " |"
-        lines.append(text.replace("（", " (").replace("）", ")") if column else text)
+            total = sum(r["wall"] if r in proven else limit for r in rows)
+            for i, x in enumerate((len(proven), len(rows), total)):
+                everything[solver][i] += x
+            cells.append(cell(len(proven), len(rows), total))
+        lines.append(f"| {title} | " + " | ".join(cells) + " |")
+    lines.append("| All | " + " | ".join(cell(*everything[s]) for s in solvers) + " |")
     return "\n".join(lines)
 
 
 def structured_detail(report):
-    solvers = list(dict.fromkeys(r["solver"] for r in report["runs"]))
-    lines = ["| 問題 | " + " | ".join(f"{NAMES[s]} 秒 | 値" for s in solvers) + " |"]
+    solvers = solvers_of(report)
+    lines = ["| Problem | " + " | ".join(f"{NAMES[s]}, s | value" for s in solvers) + " |"]
     lines.append("| --- |" + " ---: | ---: |" * len(solvers))
     for case in dict.fromkeys(r["case"] for r in report["runs"]):
         cells = []
@@ -80,37 +102,112 @@ def structured_detail(report):
             row = next(r for r in report["runs"] if (r["case"], r["solver"]) == (case, solver))
             done = row["status"] == "optimal"
             value = "—" if row["objective"] is None else f"{row['objective']:,.6g}"
-            cells += [
-                f"**{row['wall']:.2f}**" if done else f"{report['time_limit']:.0f} 超",
-                value,
-            ]
+            limit = f"> {report['time_limit']:.0f}"
+            cells += [f"**{row['wall']:.2f}**" if done else limit, value]
         lines.append(f"| {case} | " + " | ".join(cells) + " |")
     return "\n".join(lines)
+
+
+def proofs_chart(report) -> str:
+    """How many problems are proven after how much time, on a logarithmic axis."""
+    solvers = solvers_of(report)
+    count = len({r["case"] for r in report["runs"]})
+    limit = report["time_limit"]
+    width, height, left, right, top, bottom = 960, 400, 56, 170, 76, 52
+    low = 0.01
+
+    def x(seconds):
+        share = math.log(max(low, seconds) / low) / math.log(limit / low)
+        return left + share * (width - left - right)
+
+    def y(number):
+        return height - bottom - number / count * (height - top - bottom)
+
+    out = [
+        (
+            f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" role="img" '
+            f'aria-label="Problems proven optimal over time. The table below has the numbers.">'
+        ),
+        (
+            "<style>text{font:13px -apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;"
+            "fill:#666}.t{font-size:17px;font-weight:600;fill:#191919}.n{font-size:14px;"
+            "font-weight:600;fill:#191919}.g{stroke:#e7e7e7}.b{fill:#fff}"
+            "path{fill:none;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}"
+            "circle{stroke:#fff;stroke-width:2}"
+            ".s0{stroke:#257de0}.s1{stroke:#f47230}.s2{stroke:#00b894}"
+            ".d0{fill:#257de0}.d1{fill:#f47230}.d2{fill:#00b894}"
+            "@media(prefers-color-scheme:dark){text{fill:#9c9c9c}.t,.n{fill:#efefef}"
+            ".g{stroke:#303030}.b{fill:#191919}circle{stroke:#191919}.s0{stroke:#338ced}"
+            ".s1{stroke:#e76624}.s2{stroke:#00a888}.d0{fill:#338ced}.d1{fill:#e76624}"
+            ".d2{fill:#00a888}}</style>"
+        ),
+        f'<rect class="b" width="{width}" height="{height}" rx="20"/>',
+        f'<text class="t" x="24" y="34">Problems proven optimal, of {count}</text>',
+        '<text x="24" y="54">Textbook formulations, 8 threads (SCIP: 1), Apple M2</text>',
+    ]
+    step = 6 if count > 12 else 3
+    for number in range(0, count + 1, step):
+        out.append(
+            f'<line class="g" x1="{left}" x2="{width - right}" y1="{y(number):.1f}" '
+            f'y2="{y(number):.1f}"/><text x="{left - 10}" y="{y(number) + 4:.1f}" '
+            f'text-anchor="end">{number}</text>'
+        )
+    for tick in (0.01, 0.1, 1, 10):
+        label = f"{tick:g} s"
+        out.append(
+            f'<text x="{x(tick):.1f}" y="{height - 28}" text-anchor="middle">{label}</text>'
+        )
+    out.append(
+        f'<text x="{(left + width - right) / 2}" y="{height - 8}" text-anchor="middle">'
+        "Time per problem, logarithmic</text>"
+    )
+    ends = []
+    for i, solver in enumerate(solvers):
+        times = sorted(
+            r["wall"]
+            for r in report["runs"]
+            if r["solver"] == solver and r["status"] == "optimal"
+        )
+        d = f"M{x(low):.1f} {y(0):.1f}"
+        for number, seconds in enumerate(times, 1):
+            d += f"H{x(seconds):.1f}V{y(number):.1f}"
+        d += f"H{x(limit):.1f}"
+        out.append(f'<path class="s{i}" d="{d}"/>')
+        ends.append([y(len(times)), i, solver, len(times)])
+    ends.sort()
+    for a, b in itertools.pairwise(ends):
+        b.append(max(b[0], (a[4] if len(a) > 4 else a[0]) + 20))
+    for at, i, solver, number, *moved in ends:
+        out.append(f'<circle class="d{i}" cx="{x(limit):.1f}" cy="{at:.1f}" r="5"/>')
+        text = (moved or [at])[0] + 5
+        out.append(
+            f'<text class="n" x="{x(limit) + 14:.1f}" y="{text:.1f}">'
+            f"{NAMES[solver].split(' (')[0]} {number}</text>"
+        )
+    return "\n".join([*out, "</svg>"]) + "\n"
 
 
 def insert(path: Path, marker: str, text: str):
     source = path.read_text(encoding="utf8")
     block = f"<!-- {marker} -->\n{text}\n<!-- /{marker} -->"
     pattern = rf"<!-- {marker} -->(?:.*?<!-- /{marker} -->)?"
-    path.write_text(
-        re.sub(pattern, lambda _: block, source, count=1, flags=re.DOTALL), encoding="utf8"
-    )
+    changed, found = re.subn(pattern, lambda _: block, source, count=1, flags=re.DOTALL)
+    if not found:
+        raise SystemExit(f"{path.name}: no marker {marker}")
+    path.write_text(changed, encoding="utf8")
 
 
 def main():
-    holdout = json.loads((REPORTS / "holdout.json").read_text(encoding="utf8"))
-    ja = {"solved": "最適性まで証明", "found": "正しい解を取得", "gap": "公式の最良値との差（平均）",
-          "time": "時間の平均"}  # fmt: skip
-    en = {"solved": "Proven", "found": "Valid solution", "gap": "Mean gap to best known",
-          "time": "Mean time"}  # fmt: skip
     structured = json.loads((REPORTS / "structured.json").read_text(encoding="utf8"))
-    insert(ROOT / "README.md", "STRUCTURED", structured_summary(structured, 0))
-    insert(ROOT / "README.en.md", "STRUCTURED-EN", structured_summary(structured, 1))
-    insert(ROOT / "benchmarks/README.md", "STRUCTURED-DETAIL", structured_detail(structured))
-    insert(ROOT / "README.md", "BENCHMARK", summary_table(holdout, ja))
-    insert(ROOT / "README.en.md", "BENCHMARK-EN", summary_table(holdout, en))
-    insert(ROOT / "benchmarks/README.md", "SUMMARY", summary_table(holdout, ja))
-    insert(ROOT / "benchmarks/README.md", "DETAIL", detail_table(holdout))
+    holdout = json.loads((REPORTS / "holdout.json").read_text(encoding="utf8"))
+    detail = ROOT / "benchmarks" / "README.md"
+    insert(ROOT / "README.md", "STRUCTURED", structured_summary(structured))
+    insert(ROOT / "README.md", "BENCHMARK", summary_table(holdout))
+    insert(detail, "STRUCTURED-DETAIL", structured_detail(structured))
+    insert(detail, "SUMMARY", summary_table(holdout))
+    insert(detail, "DETAIL", detail_table(holdout))
+    chart = ROOT / "docs" / "images" / "proofs.svg"
+    chart.write_text(proofs_chart(structured), encoding="utf8")
 
 
 if __name__ == "__main__":

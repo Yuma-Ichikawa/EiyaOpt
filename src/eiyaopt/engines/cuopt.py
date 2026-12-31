@@ -98,7 +98,7 @@ def solve_lp(p: Problem, o: Options, deadline: float) -> Result | None:
         objective=value,
         bound=value,
         gap=0.0,
-        message="最適解を求めました",
+        message="Found the optimal solution",
         details={"method": "gpu", "solver_seconds": float(solution.get_solve_time())},
     )
 

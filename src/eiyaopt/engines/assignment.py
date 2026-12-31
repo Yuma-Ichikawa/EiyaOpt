@@ -56,7 +56,7 @@ def run(p, structure, deadline):
     left = {i: n for n, i in enumerate(i for i, c in enumerate(color) if c == 0)}
     right = {i: n for n, i in enumerate(i for i, c in enumerate(color) if c == 1)}
     infeasible = Result(
-        status="infeasible", engine="assignment", message="完全割当が存在しません"
+        status="infeasible", engine="assignment", message="No complete assignment exists"
     )
     if len(left) != len(right):
         return infeasible
@@ -71,7 +71,7 @@ def run(p, structure, deadline):
             costs[ij] = cost
             keys[ij] = k
     if perf_counter() >= deadline:
-        return Result(status="limit", engine="assignment", message="時間制限に達しました")
+        return Result(status="limit", engine="assignment", message="The time limit was reached")
     try:
         a, b = linear_sum_assignment(costs)
     except ValueError as exc:
@@ -89,6 +89,6 @@ def run(p, structure, deadline):
         objective=obj,
         bound=obj,
         gap=0,
-        message="完全割当の最適解を求めました",
+        message="Found the optimal assignment",
         details={"method": "scipy-jonker-volgenant", "size": len(a)},
     )

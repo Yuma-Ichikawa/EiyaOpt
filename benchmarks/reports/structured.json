@@ -1,0 +1,789 @@
+{
+ "time_limit": 20.0,
+ "threads": 8,
+ "runs": [
+  {
+   "case": "jobshop-ft10",
+   "family": "scheduling",
+   "solver": "eiyaopt",
+   "wall": 5.052,
+   "status": "optimal",
+   "objective": 930,
+   "bound": 930,
+   "engine": "portfolio"
+  },
+  {
+   "case": "jobshop-ft10",
+   "family": "scheduling",
+   "solver": "highs",
+   "wall": 20.006,
+   "status": "feasible",
+   "objective": 1019.9999999999949,
+   "bound": 748.6688222781767,
+   "engine": "highs"
+  },
+  {
+   "case": "jobshop-ft10",
+   "family": "scheduling",
+   "solver": "scip",
+   "wall": 20.0,
+   "status": "feasible",
+   "objective": 969.0000000000001,
+   "bound": 743.8474045056121
+  },
+  {
+   "case": "jobshop-8x8",
+   "family": "scheduling",
+   "solver": "eiyaopt",
+   "wall": 0.769,
+   "status": "optimal",
+   "objective": 691,
+   "bound": 691,
+   "engine": "portfolio"
+  },
+  {
+   "case": "jobshop-8x8",
+   "family": "scheduling",
+   "solver": "highs",
+   "wall": 0.743,
+   "status": "optimal",
+   "objective": 690.9999999999411,
+   "bound": 690.9999999999411,
+   "engine": "highs"
+  },
+  {
+   "case": "jobshop-8x8",
+   "family": "scheduling",
+   "solver": "scip",
+   "wall": 2.44,
+   "status": "optimal",
+   "objective": 691.0,
+   "bound": 691.0
+  },
+  {
+   "case": "jobshop-15x5",
+   "family": "scheduling",
+   "solver": "eiyaopt",
+   "wall": 1.239,
+   "status": "optimal",
+   "objective": 857,
+   "bound": 857,
+   "engine": "portfolio"
+  },
+  {
+   "case": "jobshop-15x5",
+   "family": "scheduling",
+   "solver": "highs",
+   "wall": 20.006,
+   "status": "feasible",
+   "objective": 894.0000000000001,
+   "bound": 548.8899810451968,
+   "engine": "highs"
+  },
+  {
+   "case": "jobshop-15x5",
+   "family": "scheduling",
+   "solver": "scip",
+   "wall": 20.001,
+   "status": "feasible",
+   "objective": 856.9999999999998,
+   "bound": 516.2876956879976
+  },
+  {
+   "case": "packing-60",
+   "family": "packing",
+   "solver": "eiyaopt",
+   "wall": 0.007,
+   "status": "optimal",
+   "objective": 20,
+   "bound": 20,
+   "engine": "packing"
+  },
+  {
+   "case": "packing-60",
+   "family": "packing",
+   "solver": "highs",
+   "wall": 2.064,
+   "status": "optimal",
+   "objective": 20,
+   "bound": 20,
+   "engine": "highs"
+  },
+  {
+   "case": "packing-60",
+   "family": "packing",
+   "solver": "scip",
+   "wall": 0.022,
+   "status": "optimal",
+   "objective": 20.0,
+   "bound": 20.0
+  },
+  {
+   "case": "packing-120",
+   "family": "packing",
+   "solver": "eiyaopt",
+   "wall": 0.081,
+   "status": "optimal",
+   "objective": 42,
+   "bound": 42,
+   "engine": "packing"
+  },
+  {
+   "case": "packing-120",
+   "family": "packing",
+   "solver": "highs",
+   "wall": 20.123,
+   "status": "feasible",
+   "objective": 44,
+   "bound": 42.0,
+   "engine": "highs"
+  },
+  {
+   "case": "packing-120",
+   "family": "packing",
+   "solver": "scip",
+   "wall": 20.0,
+   "status": "feasible",
+   "objective": 43.0,
+   "bound": 41.415000000000184
+  },
+  {
+   "case": "packing-250",
+   "family": "packing",
+   "solver": "eiyaopt",
+   "wall": 0.542,
+   "status": "optimal",
+   "objective": 85,
+   "bound": 85,
+   "engine": "packing"
+  },
+  {
+   "case": "packing-250",
+   "family": "packing",
+   "solver": "highs",
+   "wall": 20.045,
+   "status": "feasible",
+   "objective": 90,
+   "bound": 85.0,
+   "engine": "highs"
+  },
+  {
+   "case": "packing-250",
+   "family": "packing",
+   "solver": "scip",
+   "wall": 20.005,
+   "status": "feasible",
+   "objective": 89.0,
+   "bound": 84.31700000000001
+  },
+  {
+   "case": "tour-25",
+   "family": "tour",
+   "solver": "eiyaopt",
+   "wall": 0.126,
+   "status": "optimal",
+   "objective": 4691,
+   "bound": 4691,
+   "engine": "tour"
+  },
+  {
+   "case": "tour-25",
+   "family": "tour",
+   "solver": "highs",
+   "wall": 8.36,
+   "status": "optimal",
+   "objective": 4691,
+   "bound": 4691,
+   "engine": "highs"
+  },
+  {
+   "case": "tour-25",
+   "family": "tour",
+   "solver": "scip",
+   "wall": 20.001,
+   "status": "feasible",
+   "objective": 4691.0,
+   "bound": 4581.333333333333
+  },
+  {
+   "case": "tour-50",
+   "family": "tour",
+   "solver": "eiyaopt",
+   "wall": 0.304,
+   "status": "optimal",
+   "objective": 5659,
+   "bound": 5659,
+   "engine": "tour"
+  },
+  {
+   "case": "tour-50",
+   "family": "tour",
+   "solver": "highs",
+   "wall": 15.341,
+   "status": "optimal",
+   "objective": 5659,
+   "bound": 5659,
+   "engine": "highs"
+  },
+  {
+   "case": "tour-50",
+   "family": "tour",
+   "solver": "scip",
+   "wall": 20.0,
+   "status": "feasible",
+   "objective": 6288.0,
+   "bound": 5530.87136350962
+  },
+  {
+   "case": "tour-100",
+   "family": "tour",
+   "solver": "eiyaopt",
+   "wall": 1.635,
+   "status": "optimal",
+   "objective": 7744,
+   "bound": 7744,
+   "engine": "tour"
+  },
+  {
+   "case": "tour-100",
+   "family": "tour",
+   "solver": "highs",
+   "wall": 20.049,
+   "status": "feasible",
+   "objective": 10094,
+   "bound": 7360.0,
+   "engine": "highs"
+  },
+  {
+   "case": "tour-100",
+   "family": "tour",
+   "solver": "scip",
+   "wall": 20.002,
+   "status": "feasible",
+   "objective": 53725.0,
+   "bound": 7417.5
+  },
+  {
+   "case": "routes-12",
+   "family": "routes",
+   "solver": "eiyaopt",
+   "wall": 0.861,
+   "status": "optimal",
+   "objective": 476,
+   "bound": 476,
+   "engine": "portfolio"
+  },
+  {
+   "case": "routes-12",
+   "family": "routes",
+   "solver": "highs",
+   "wall": 2.231,
+   "status": "optimal",
+   "objective": 476,
+   "bound": 476,
+   "engine": "highs"
+  },
+  {
+   "case": "routes-12",
+   "family": "routes",
+   "solver": "scip",
+   "wall": 7.131,
+   "status": "optimal",
+   "objective": 476.0,
+   "bound": 476.0
+  },
+  {
+   "case": "routes-20",
+   "family": "routes",
+   "solver": "eiyaopt",
+   "wall": 0.876,
+   "status": "optimal",
+   "objective": 517,
+   "bound": 517,
+   "engine": "portfolio"
+  },
+  {
+   "case": "routes-20",
+   "family": "routes",
+   "solver": "highs",
+   "wall": 20.016,
+   "status": "feasible",
+   "objective": 521,
+   "bound": 391.0000000000011,
+   "engine": "highs"
+  },
+  {
+   "case": "routes-20",
+   "family": "routes",
+   "solver": "scip",
+   "wall": 20.0,
+   "status": "feasible",
+   "objective": 517.0,
+   "bound": 386.5897435897436
+  },
+  {
+   "case": "routes-25-windows",
+   "family": "routes",
+   "solver": "eiyaopt",
+   "wall": 20.012,
+   "status": "feasible",
+   "objective": 747,
+   "bound": 703.0,
+   "engine": "portfolio"
+  },
+  {
+   "case": "routes-25-windows",
+   "family": "routes",
+   "solver": "highs",
+   "wall": 19.647,
+   "status": "optimal",
+   "objective": 747,
+   "bound": 747,
+   "engine": "highs"
+  },
+  {
+   "case": "routes-25-windows",
+   "family": "routes",
+   "solver": "scip",
+   "wall": 20.0,
+   "status": "feasible",
+   "objective": 747.0,
+   "bound": 702.8005342441759
+  },
+  {
+   "case": "coloring-30",
+   "family": "coloring",
+   "solver": "eiyaopt",
+   "wall": 0.248,
+   "status": "optimal",
+   "objective": 6,
+   "bound": 6,
+   "engine": "coloring"
+  },
+  {
+   "case": "coloring-30",
+   "family": "coloring",
+   "solver": "highs",
+   "wall": 3.922,
+   "status": "optimal",
+   "objective": 6,
+   "bound": 6,
+   "engine": "highs"
+  },
+  {
+   "case": "coloring-30",
+   "family": "coloring",
+   "solver": "scip",
+   "wall": 0.682,
+   "status": "optimal",
+   "objective": 6.0,
+   "bound": 6.0
+  },
+  {
+   "case": "coloring-50",
+   "family": "coloring",
+   "solver": "eiyaopt",
+   "wall": 0.658,
+   "status": "optimal",
+   "objective": 8,
+   "bound": 8,
+   "engine": "coloring"
+  },
+  {
+   "case": "coloring-50",
+   "family": "coloring",
+   "solver": "highs",
+   "wall": 20.031,
+   "status": "feasible",
+   "objective": 8,
+   "bound": 6.00000000000004,
+   "engine": "highs"
+  },
+  {
+   "case": "coloring-50",
+   "family": "coloring",
+   "solver": "scip",
+   "wall": 20.0,
+   "status": "feasible",
+   "objective": 8.0,
+   "bound": 5.0
+  },
+  {
+   "case": "coloring-70",
+   "family": "coloring",
+   "solver": "eiyaopt",
+   "wall": 20.11,
+   "status": "feasible",
+   "objective": 12,
+   "bound": 11,
+   "engine": "coloring"
+  },
+  {
+   "case": "coloring-70",
+   "family": "coloring",
+   "solver": "highs",
+   "wall": 20.082,
+   "status": "feasible",
+   "objective": 12,
+   "bound": 8.0,
+   "engine": "highs"
+  },
+  {
+   "case": "coloring-70",
+   "family": "coloring",
+   "solver": "scip",
+   "wall": 20.002,
+   "status": "feasible",
+   "objective": 16.0,
+   "bound": 6.0
+  },
+  {
+   "case": "balance-20x4",
+   "family": "balance",
+   "solver": "eiyaopt",
+   "wall": 0.001,
+   "status": "optimal",
+   "objective": 294,
+   "bound": 294.0,
+   "engine": "makespan"
+  },
+  {
+   "case": "balance-20x4",
+   "family": "balance",
+   "solver": "highs",
+   "wall": 0.078,
+   "status": "optimal",
+   "objective": 294,
+   "bound": 294,
+   "engine": "highs"
+  },
+  {
+   "case": "balance-20x4",
+   "family": "balance",
+   "solver": "scip",
+   "wall": 0.044,
+   "status": "optimal",
+   "objective": 294.0,
+   "bound": 294.0
+  },
+  {
+   "case": "balance-40x12",
+   "family": "balance",
+   "solver": "eiyaopt",
+   "wall": 0.002,
+   "status": "optimal",
+   "objective": 196,
+   "bound": 196.0,
+   "engine": "makespan"
+  },
+  {
+   "case": "balance-40x12",
+   "family": "balance",
+   "solver": "highs",
+   "wall": 20.008,
+   "status": "feasible",
+   "objective": 197,
+   "bound": 196.0,
+   "engine": "highs"
+  },
+  {
+   "case": "balance-40x12",
+   "family": "balance",
+   "solver": "scip",
+   "wall": 20.0,
+   "status": "feasible",
+   "objective": 197.0,
+   "bound": 196.0
+  },
+  {
+   "case": "balance-100x30",
+   "family": "balance",
+   "solver": "eiyaopt",
+   "wall": 0.011,
+   "status": "optimal",
+   "objective": 213,
+   "bound": 213.0,
+   "engine": "makespan"
+  },
+  {
+   "case": "balance-100x30",
+   "family": "balance",
+   "solver": "highs",
+   "wall": 20.008,
+   "status": "feasible",
+   "objective": 217,
+   "bound": 213.0,
+   "engine": "highs"
+  },
+  {
+   "case": "balance-100x30",
+   "family": "balance",
+   "solver": "scip",
+   "wall": 20.0,
+   "status": "feasible",
+   "objective": 216.0,
+   "bound": 213.0
+  },
+  {
+   "case": "independent-80",
+   "family": "independent",
+   "solver": "eiyaopt",
+   "wall": 0.006,
+   "status": "optimal",
+   "objective": 459,
+   "bound": 459,
+   "engine": "stable"
+  },
+  {
+   "case": "independent-80",
+   "family": "independent",
+   "solver": "highs",
+   "wall": 0.313,
+   "status": "optimal",
+   "objective": 459,
+   "bound": 459,
+   "engine": "highs"
+  },
+  {
+   "case": "independent-80",
+   "family": "independent",
+   "solver": "scip",
+   "wall": 0.308,
+   "status": "optimal",
+   "objective": 459.0,
+   "bound": 459.0
+  },
+  {
+   "case": "independent-150",
+   "family": "independent",
+   "solver": "eiyaopt",
+   "wall": 0.043,
+   "status": "optimal",
+   "objective": 443,
+   "bound": 443,
+   "engine": "stable"
+  },
+  {
+   "case": "independent-150",
+   "family": "independent",
+   "solver": "highs",
+   "wall": 8.464,
+   "status": "optimal",
+   "objective": 443,
+   "bound": 443,
+   "engine": "highs"
+  },
+  {
+   "case": "independent-150",
+   "family": "independent",
+   "solver": "scip",
+   "wall": 12.779,
+   "status": "optimal",
+   "objective": 443.0,
+   "bound": 443.0
+  },
+  {
+   "case": "independent-300",
+   "family": "independent",
+   "solver": "eiyaopt",
+   "wall": 0.212,
+   "status": "optimal",
+   "objective": 438,
+   "bound": 438,
+   "engine": "stable"
+  },
+  {
+   "case": "independent-300",
+   "family": "independent",
+   "solver": "highs",
+   "wall": 20.383,
+   "status": "feasible",
+   "objective": 438,
+   "bound": 900.0,
+   "engine": "highs"
+  },
+  {
+   "case": "independent-300",
+   "family": "independent",
+   "solver": "scip",
+   "wall": 20.079,
+   "status": "feasible",
+   "objective": 312.0,
+   "bound": 807.9459175622391
+  },
+  {
+   "case": "location-80",
+   "family": "location",
+   "solver": "eiyaopt",
+   "wall": 0.083,
+   "status": "optimal",
+   "objective": 7564.0,
+   "bound": 7564.0,
+   "engine": "portfolio"
+  },
+  {
+   "case": "location-80",
+   "family": "location",
+   "solver": "highs",
+   "wall": 0.343,
+   "status": "optimal",
+   "objective": 7564,
+   "bound": 7564,
+   "engine": "highs"
+  },
+  {
+   "case": "location-80",
+   "family": "location",
+   "solver": "scip",
+   "wall": 0.224,
+   "status": "optimal",
+   "objective": 7564.0,
+   "bound": 7564.0
+  },
+  {
+   "case": "location-200",
+   "family": "location",
+   "solver": "eiyaopt",
+   "wall": 0.486,
+   "status": "optimal",
+   "objective": 14735.0,
+   "bound": 14735.0,
+   "engine": "portfolio"
+  },
+  {
+   "case": "location-200",
+   "family": "location",
+   "solver": "highs",
+   "wall": 2.116,
+   "status": "optimal",
+   "objective": 14735.0,
+   "bound": 14735.0,
+   "engine": "highs"
+  },
+  {
+   "case": "location-200",
+   "family": "location",
+   "solver": "scip",
+   "wall": 2.937,
+   "status": "optimal",
+   "objective": 14734.999999999998,
+   "bound": 14734.999999999998
+  },
+  {
+   "case": "location-400",
+   "family": "location",
+   "solver": "eiyaopt",
+   "wall": 2.811,
+   "status": "optimal",
+   "objective": 23144,
+   "bound": 23144,
+   "engine": "portfolio"
+  },
+  {
+   "case": "location-400",
+   "family": "location",
+   "solver": "highs",
+   "wall": 7.525,
+   "status": "optimal",
+   "objective": 23144.0,
+   "bound": 23144.0,
+   "engine": "highs"
+  },
+  {
+   "case": "location-400",
+   "family": "location",
+   "solver": "scip",
+   "wall": 18.104,
+   "status": "optimal",
+   "objective": 23144.0,
+   "bound": 23144.0
+  },
+  {
+   "case": "cut-60",
+   "family": "cut",
+   "solver": "eiyaopt",
+   "wall": 2.63,
+   "status": "optimal",
+   "objective": 135,
+   "bound": 135,
+   "engine": "portfolio"
+  },
+  {
+   "case": "cut-60",
+   "family": "cut",
+   "solver": "highs",
+   "wall": 0.621,
+   "status": "optimal",
+   "objective": 135,
+   "bound": 135,
+   "engine": "highs"
+  },
+  {
+   "case": "cut-60",
+   "family": "cut",
+   "solver": "scip",
+   "wall": 0.359,
+   "status": "optimal",
+   "objective": 135.0,
+   "bound": 135.0
+  },
+  {
+   "case": "cut-200",
+   "family": "cut",
+   "solver": "eiyaopt",
+   "wall": 20.022,
+   "status": "feasible",
+   "objective": 464,
+   "bound": 522.0,
+   "engine": "portfolio"
+  },
+  {
+   "case": "cut-200",
+   "family": "cut",
+   "solver": "highs",
+   "wall": 20.008,
+   "status": "feasible",
+   "objective": 457,
+   "bound": 494.0,
+   "engine": "highs"
+  },
+  {
+   "case": "cut-200",
+   "family": "cut",
+   "solver": "scip",
+   "wall": 20.0,
+   "status": "feasible",
+   "objective": 462.0,
+   "bound": 501.0404746423927
+  },
+  {
+   "case": "cut-1000",
+   "family": "cut",
+   "solver": "eiyaopt",
+   "wall": 20.453,
+   "status": "feasible",
+   "objective": 3565,
+   "bound": null,
+   "engine": "qubo"
+  },
+  {
+   "case": "cut-1000",
+   "family": "cut",
+   "solver": "highs",
+   "wall": 20.04,
+   "status": "feasible",
+   "objective": 3523,
+   "bound": 4794.0,
+   "engine": "highs"
+  },
+  {
+   "case": "cut-1000",
+   "family": "cut",
+   "solver": "scip",
+   "wall": 20.087,
+   "status": "feasible",
+   "objective": 2237.0,
+   "bound": 4657.875
+  }
+ ]
+}

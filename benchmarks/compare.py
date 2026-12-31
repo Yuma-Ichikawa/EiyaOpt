@@ -62,7 +62,7 @@ def solve_once(path: Path, solver: str, seconds: float, threads: int) -> dict:
     problem = read_problem(path)
     bound, values, extra = None, {}, {}
     if solver == "scip":
-        from pyscipopt import Model
+        from pyscipopt import SCIP_EVENTTYPE, Eventhdlr, Model
 
         with tempfile.TemporaryDirectory() as folder:
             plain = Path(folder) / "model.mps"
@@ -71,6 +71,17 @@ def solve_once(path: Path, solver: str, seconds: float, threads: int) -> dict:
             model.hideOutput()
             model.readProblem(str(plain))
         model.setParam("limits/time", seconds)
+        trace = []
+
+        class Watch(Eventhdlr):
+            def eventinit(self):
+                model.catchEvent(SCIP_EVENTTYPE.BESTSOLFOUND, self)
+
+            def eventexec(self, event):
+                value = model.getSolObjVal(model.getBestSol())
+                trace.append({"t": time.perf_counter() - start, "objective": value})
+
+        model.includeEventhdlr(Watch(), "watch", "solution times")
         start = time.perf_counter()
         # The packaged SCIP searches one tree. Its concurrent mode needs another build.
         model.optimize()
@@ -81,6 +92,7 @@ def solve_once(path: Path, solver: str, seconds: float, threads: int) -> dict:
             values = {v.name: model.getSolVal(best, v) for v in model.getVars()}
             status = status or "feasible"
         status, bound = status or "limit", model.getDualbound()
+        extra = {"trace": trace}
     elif solver == "gurobi":
         import gurobipy as gp
 
@@ -108,6 +120,7 @@ def solve_once(path: Path, solver: str, seconds: float, threads: int) -> dict:
         status, values, bound = r.status, r.values, r.bound
         extra = {"engine": r.engine, "credit": r.details.get("credit")}
         extra |= {"improvements": r.details.get("improvements"), "message": r.message}
+        extra["trace"] = r.details.get("trace") or []
     row = {"status": status, "wall": round(wall, 3), "bound": bound, "objective": None, **extra}
     if values:
         integral = {v.name for v in problem.variables if v.kind != "continuous"}
@@ -124,9 +137,34 @@ def gap(value, reference):
     return abs(value - reference) / max(1.0, abs(reference), abs(value))
 
 
-def score(row: dict, reference, known: bool) -> dict:
+def primal_integral(row: dict, reference, seconds: float) -> float:
+    """Average gap over the time limit, as MIPfeas defines it. Before a solution it is 2."""
+
+    def distance(value):
+        if abs(value) < 1e-6 and abs(reference) < 1e-6:
+            return 0.0
+        if value * reference < 0:
+            return 1.0
+        return min(1.0, abs(value - reference) / max(abs(value), abs(reference)))
+
+    area, since, current = 0.0, 0.0, 2.0
+    points = [
+        (p["t"], p["objective"]) for p in row.get("trace", []) if p["objective"] is not None
+    ]
+    if row.get("verified") and row["objective"] is not None:
+        points.append((row["wall"], row["objective"]))  # solved without progress reports
+    for t, value in points:
+        t = min(max(t, since), seconds)
+        area += current * (t - since)
+        since, current = t, distance(value)
+    return (area + current * (seconds - since)) / seconds
+
+
+def score(row: dict, reference, known: bool, seconds: float) -> dict:
     """Judge a run against the published optimum rather than its own claim."""
     out = {"primal_gap": 1.0, "correct": True}
+    if reference is not None:
+        out["primal_integral"] = round(primal_integral(row, reference, seconds), 6)
     if row.get("verified"):
         out["primal_gap"] = min(1.0, gap(row["objective"], reference) or 0.0)
     if row["status"] == "optimal":
@@ -157,6 +195,12 @@ def summarize(runs: list[dict], solvers: list[str], limit: float) -> dict:
                     3,
                 ),
                 "mean_primal_gap": round(sum(r["primal_gap"] for r in rows) / len(rows), 5),
+                "primal_integral": round(
+                    shifted_mean(
+                        [r["primal_integral"] for r in rows if "primal_integral" in r], 0.001
+                    ),
+                    5,
+                ),
             }
     return out
 
@@ -216,14 +260,16 @@ def main() -> int:
             except subprocess.TimeoutExpired:
                 row, error = None, "killed"
             row = row or {"status": "error", "wall": args.time_limit, "message": error}
-            row |= score(row, known.get(name), name in known)
+            row |= score(row, known.get(name), name in known, args.time_limit)
+            row.pop("trace", None)
             digest = hashlib.sha256(path.read_bytes()).hexdigest()
             row = {"instance": name, "solver": solver, "reference": known.get(name), **row}
             report["runs"].append(row | {"sha256": digest})
             report["summary"] = summarize(report["runs"], solvers, args.time_limit)
             args.out.write_text(json.dumps(report, indent=1) + "\n", encoding="utf8")
             print(f"{name:20}{solver:9}{row['status']:11}{row['wall']:8.2f}s"
-                  f"  gap {100 * row['primal_gap']:.3f}%  {'' if row['correct'] else 'WRONG'}",
+                  f"  gap {100 * row['primal_gap']:.3f}%  PI {row.get('primal_integral', 0):.4f}"
+                  f"  {'' if row['correct'] else 'WRONG'}",
                   flush=True)  # fmt: skip
     print(json.dumps(report["summary"], indent=1))
     return int(any(not r["correct"] for r in report["runs"] if r["solver"] == "eiyaopt"))

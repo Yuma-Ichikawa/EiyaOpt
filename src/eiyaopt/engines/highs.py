@@ -43,10 +43,12 @@ def build(p: Problem):
             nonzero.append(abs(r.rhs))
         smallest = min(nonzero, default=1.0)
         if smallest < 1e-12:
-            raise ValueError(f"{r.name}: 右辺が小さすぎます。単位を変更してください")
+            raise ValueError(f"{r.name}: the right-hand side is too close to 0. Change the unit")
         factor = 2 ** max(0, math.ceil(math.log2(1e-3 / smallest)))
         if max(nonzero, default=0) * factor >= 1e15:
-            raise ValueError(f"{r.name}: 係数の桁差が大きすぎます。単位を変更してください")
+            raise ValueError(
+                f"{r.name}: the coefficients differ too much in size. Change the units"
+            )
         factors.append(factor)
         lower.append(r.rhs * factor if r.op != "<=" else -math.inf)
         upper.append(r.rhs * factor if r.op != ">=" else math.inf)
@@ -67,7 +69,7 @@ def objective_scale(p: Problem) -> int:
     costs = [abs(c) for c in p.objective.values() if c]
     scale = max(0, math.ceil(math.log2(1e-4 / min(costs, default=1.0))))
     if max(costs, default=0) * 2**scale >= 1e15:
-        raise ValueError("目的係数の桁差が大きすぎます。単位を変更してください")
+        raise ValueError("The objective coefficients differ too much in size. Change the units")
     return scale
 
 
@@ -88,7 +90,7 @@ def configure(s, p: Problem, o: Options, lp, **extra):
             raise ValueError(f"HiGHS option rejected: {option}")
     if s.passModel(lp) != h.HighsStatus.kOk:
         raise ValueError(
-            "HiGHS がモデルを受理できませんでした。係数の桁数や単位を確認してください"
+            "HiGHS rejected the model. Check the size and the units of the coefficients"
         )
 
 
@@ -105,7 +107,7 @@ def pass_hessian(s, p: Problem):
         entries[i, j] = entries.get((i, j), 0.0) + q.c * (2 if i == j else 1)
     used = sorted({i for key in entries for i in key})
     if len(used) > 2000:
-        raise ValueError("二次項に含まれる連続変数は 2,000 個までです")
+        raise ValueError("Quadratic terms may contain at most 2,000 continuous variables")
     at = {i: n for n, i in enumerate(used)}
     dense = np.zeros((len(used), len(used)))
     for (i, j), c in entries.items():
@@ -113,7 +115,7 @@ def pass_hessian(s, p: Problem):
     spectrum = np.linalg.eigvalsh(dense)
     if spectrum[0] < -1e-9 * max(1.0, abs(spectrum[-1])):
         raise ValueError(
-            "二次の目的関数が凸ではありません。最小化では下に凸、最大化では上に凸にしてください"
+            "The quadratic objective is not convex. Minimize a convex function or maximize a concave one"
         )
     hessian = h.HighsHessian()
     hessian.dim_ = len(p.variables)
@@ -130,7 +132,7 @@ def pass_hessian(s, p: Problem):
         start.append(len(index))
     hessian.start_, hessian.index_, hessian.value_ = start, index, value
     if s.passHessian(hessian) != h.HighsStatus.kOk:
-        raise ValueError("HiGHS が二次の目的関数を受理できませんでした")
+        raise ValueError("HiGHS rejected the quadratic objective")
 
 
 def sensitivity(s, p: Problem, factors) -> dict:
@@ -229,9 +231,11 @@ def launch(s):
     return box[0]
 
 
-def run(p: Problem, o: Options, deadline: float, *, cancel=None) -> Result:
-
+def run(
+    p: Problem, o: Options, deadline: float, *, cancel=None, emit=None, start=None, on_view=None
+) -> Result:
     s = new_solver()
+    start = perf_counter() if start is None else start
     if p.quadratic and p.sense == "max":
         flipped = p.model_copy(
             update={
@@ -258,11 +262,13 @@ def run(p: Problem, o: Options, deadline: float, *, cancel=None) -> Result:
     configure(s, p, o, lp, threads=max(1, o.threads))
     if p.quadratic:
         if mip:
-            raise ValueError("整数変数を含む場合、連続変数同士の積は扱えません")
+            raise ValueError(
+                "Products of continuous variables are not supported in models with integer variables"
+            )
         pass_hessian(s, p)
     budget = deadline - perf_counter()
     if budget <= 0:
-        return Result(engine="highs", status="limit", message="時間制限に達しました")
+        return Result(engine="highs", status="limit", message="The time limit was reached")
     s.setOptionValue("time_limit", budget)
     if cancel is not None:
 
@@ -272,9 +278,30 @@ def run(p: Problem, o: Options, deadline: float, *, cancel=None) -> Result:
 
         for hook in ("cbSimplexInterrupt", "cbIpmInterrupt", "cbMipInterrupt"):
             getattr(s, hook).subscribe(poll)
+    trace: list[dict] = []
+    if mip:
+        scale = 2.0 ** objective_scale(p)
+
+        def improving(event):
+            value = event.data_out.objective_function_value / scale
+            bound = event.data_out.mip_dual_bound / scale
+            known = math.isfinite(bound)
+            trace.append({
+                "t": round(perf_counter() - start, 4), "objective": value,
+                "bound": bound if known else None,
+                "gap": abs(value - bound) / max(1e-10, abs(value)) if known else None,
+                "source": "highs",
+            })  # fmt: skip
+            if emit:
+                emit(trace[-1])
+
+        s.cbMipImprovingSolution += improving
     s.HandleKeyboardInterrupt = False
     code = launch(s)
-    return interpret(s, p, code, mip, deadline, factors)
+    r = interpret(s, p, code, mip, deadline, factors)
+    if trace:
+        r.details["trace"] = trace
+    return r
 
 
 def conflict(p: Problem, deadline: float) -> dict:
@@ -327,19 +354,23 @@ def interpret(s, p: Problem, code, mip: bool, deadline: float, factors=()) -> Re
     if code == h.HighsStatus.kError:
         return result(
             "error",
-            "HiGHS の実行に失敗しました。既存の HiGHS スレッド設定との競合やモデルの数値を確認してください",
+            "HiGHS failed. Check the numbers in the model and any other HiGHS threads in this process",
         )
     if ms == S.kInfeasible:
         meta.update(conflict(p, deadline))
-        names = "、".join(meta.get("conflict_rows", [])[:3])
+        names = ", ".join(meta.get("conflict_rows", [])[:3])
         return result(
             "infeasible",
-            "実行可能解がありません" + (f"。関連する制約は {names} です" if names else ""),
+            f"No feasible solution exists. Conflicting constraints: {names}"
+            if names
+            else "No feasible solution exists",
         )
     if ms == S.kUnbounded:
-        return result("unbounded", "目的関数が非有界です。変数の上下限を確認してください")
+        return result(
+            "unbounded", "The objective is unbounded. Check the bounds of the variables"
+        )
     if ms == S.kUnboundedOrInfeasible:
-        return result("infeasible_or_unbounded", "実行不可能または非有界です")
+        return result("infeasible_or_unbounded", "The model is infeasible or unbounded")
     if ms not in (
         S.kOptimal,
         S.kTimeLimit,
@@ -350,7 +381,7 @@ def interpret(s, p: Problem, code, mip: bool, deadline: float, factors=()) -> Re
         S.kObjectiveBound,
         S.kObjectiveTarget,
     ):
-        return result("error", f"求解を完了できませんでした ({meta['termination']})")
+        return result("error", f"The solve did not finish ({meta['termination']})")
     solution = s.getSolution()
     bound = (
         info.mip_dual_bound if mip and math.isfinite(info.mip_dual_bound) and info.valid else None
@@ -361,7 +392,7 @@ def interpret(s, p: Problem, code, mip: bool, deadline: float, factors=()) -> Re
     ):
         return result(
             "limit" if ms != S.kOptimal else "error",
-            "実行可能解を取得できませんでした",
+            "No feasible solution was found",
             bound=bound,
         )
     x = {
@@ -379,7 +410,9 @@ def interpret(s, p: Problem, code, mip: bool, deadline: float, factors=()) -> Re
             meta.update(sensitivity(s, p, factors))
     return result(
         "optimal" if closed else "feasible",
-        "最適解を求めました" if closed else "実行可能解があります。最適性は未確定です",
+        "Found the optimal solution"
+        if closed
+        else "Found a feasible solution. Optimality is not proven",
         values=x,
         objective=info.objective_function_value,
         bound=bound,

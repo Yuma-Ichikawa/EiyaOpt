@@ -11,14 +11,17 @@ from .engines import (
     assignment,
     balance,
     cuopt,
+    graphs,
     highs,
     interval,
     knapsack,
+    makespan,
     packing,
     parity,
     qubo,
     race,
     tour,
+    view,
 )
 from .schema import Constraint, Engine, Options, Problem, Product, Result, Variable
 from .verify import dot, verify
@@ -74,14 +77,14 @@ def _solve_packs(p, structure, deadline):
             return Result(
                 status="infeasible",
                 engine="knapsack",
-                message=f"制約 {row} を満たせません",
+                message=f"Constraint {row} cannot be satisfied",
                 details={"conflict_rows": [row]},
             )
         if not items:
             continue
         remaining = deadline - perf_counter()
         if remaining <= 0:
-            return Result(status="limit", engine="knapsack", message="時間制限に達しました")
+            return Result(status="limit", engine="knapsack", message="The time limit was reached")
         gains = [i[2] for i in items]
         selected, optimal, upper, method = knapsack.solve(
             [i[1] for i in items], gains, capacity, remaining
@@ -101,9 +104,9 @@ def _solve_packs(p, structure, deadline):
         objective=obj,
         bound=obj + sign * loss,
         gap=loss / abs(obj) if obj else (None if loss else 0.0),
-        message="ナップサックの最適解を求めました"
+        message="Found the optimal solution of the knapsack problem"
         if not loss
-        else "時間制限内に実行可能解を取得しました",
+        else "Found a feasible solution within the time limit",
         details={"method": ",".join(sorted(methods)), "blocks": len(packs)},
     )
 
@@ -116,6 +119,9 @@ _SPECIAL = {
     "parity": (parity.recognize, parity.run),
     "packing": (packing.recognize, packing.run),
     "tour": (tour.recognize, tour.run),
+    "coloring": (graphs.recognize_coloring, graphs.run_coloring),
+    "makespan": (makespan.recognize, makespan.run),
+    "stable": (graphs.recognize_stable, graphs.run_stable),
 }
 
 
@@ -145,7 +151,7 @@ def _linearize_products(p: Problem):
             continue
         lo, hi = y.lb, y.ub
         if lo is None or hi is None:
-            raise ValueError(f"{y.name}: 二値変数との積には上下限が必要です")
+            raise ValueError(f"{y.name}: a product with a binary variable needs finite bounds")
         z = f"{x.name}·{y.name}"
         while z in taken:
             z += "·"
@@ -234,16 +240,39 @@ def _blocks(p: Problem) -> list[Problem] | None:
     return sorted(parts, key=lambda q: (len(q.constraints), len(q.variables)))
 
 
+def _whole(point: dict, value: float, bound: float) -> dict:
+    """Progress of the last part, stated for the complete model."""
+    out = dict(point)
+    if point["objective"] is not None:
+        out["objective"] = point["objective"] + value
+    if point["bound"] is not None:
+        out["bound"] = point["bound"] + bound if math.isfinite(bound) else None
+    if out["objective"] is None or out["bound"] is None:
+        out["gap"] = None
+    else:
+        out["gap"] = abs(out["objective"] - out["bound"]) / max(1e-10, abs(out["objective"]))
+    return out
+
+
 def _solve_blocks(p: Problem, parts, o: Options, deadline, context):
     """Solve independent parts one by one. The bounds add up exactly."""
     values, engines = {}, {}
+    trace: list[dict] = []
+    found, limit = p.offset, p.offset  # value and bound of the parts that are done
     loss, open_blocks = 0.0, 0
     pending = None
     for i, part in enumerate(parts):
         now = perf_counter()
         # Early finishers leave their share of the time budget to the larger blocks.
         share = now + max(0.0, deadline - now) / min(len(parts) - i, 8)
-        r = _dispatch(part, o, deadline if i == len(parts) - 1 else share, context, split=False)
+        last = i == len(parts) - 1
+        # A plan for the whole model exists only once the last, largest part has one.
+        inner = context | {"emit": None, "on_view": context["on_view"] if last else None}
+        if last and pending is None and context["emit"]:
+            inner["emit"] = lambda q, a=found, b=limit: context["emit"](_whole(q, a, b))
+        r = _dispatch(part, o, deadline if last else share, inner, split=False)
+        if last and pending is None:
+            trace = [_whole(q, found, limit) for q in r.details.get("trace", [])]
         engines[r.engine] = engines.get(r.engine, 0) + 1
         if r.status == "infeasible":
             r.details["blocks"] = len(parts)
@@ -252,10 +281,16 @@ def _solve_blocks(p: Problem, parts, o: Options, deadline, context):
             pending = r
             continue
         values.update(r.values)
+        found += r.objective
+        limit += (
+            r.objective if r.status == "optimal" else math.inf if r.bound is None else r.bound
+        )
         if r.status == "feasible":
             open_blocks += 1
             loss = math.inf if r.bound is None else loss + abs(r.objective - r.bound)
     details = {"blocks": len(parts), "engines": engines}
+    if trace:
+        details["trace"] = trace
     if pending is not None:
         pending.details.update(details)
         return pending
@@ -270,8 +305,9 @@ def _solve_blocks(p: Problem, parts, o: Options, deadline, context):
         objective=objective,
         bound=objective + sign * loss if open_blocks and known else None if loss else objective,
         gap=(loss / abs(objective) if objective and known else None) if loss else 0.0,
-        message=f"独立した {len(parts)} 個の問題に分けて"
-        + ("実行可能解を取得しました" if open_blocks else "最適解を求めました"),
+        message=f"Found a feasible solution by solving {len(parts)} independent parts"
+        if open_blocks
+        else f"Found the optimal solution by solving {len(parts)} independent parts",
         details=details,
     )
 
@@ -305,11 +341,14 @@ def _solve_qubo(p: Problem, structure, o: Options, deadline: float, context) -> 
         if context["emit"]:
             context["emit"](point)
 
+    show = context["on_view"]
+    picture = view.Population(show, context["start"], n) if show else None
     stop = threading.Event()
     with _following(context["cancel"], stop):
         x, details = qubo.search(
-            structure, until, threads=o.threads, seed=o.seed, stop=stop, report=report
-        )
+            structure, until, threads=o.threads, seed=o.seed, stop=stop, report=report,
+            picture=picture,
+        )  # fmt: skip
     r = qubo.heuristic_result(p, x, {"trace": trace, "products": len(edges), **details})
     if not provable or stop.is_set():
         return r
@@ -349,7 +388,7 @@ def _following(source, target):
 
 
 def _dispatch(p: Problem, o: Options, deadline: float, context, *, split=True):
-    fallback = None
+    fallback, begin = None, None
     if not p.quadratic:
         for key, (find, run) in _SPECIAL.items():
             if o.engine not in ("auto", key):
@@ -358,37 +397,41 @@ def _dispatch(p: Problem, o: Options, deadline: float, context, *, split=True):
             if structure is None:
                 if o.engine == key:
                     raise ValueError(
-                        f"このモデルは {key} の適用条件を満たしません。auto を選択してください"
+                        f"This model does not have the structure that {key} needs. Choose auto"
                     )
                 continue
             options = {}
             if key == "tour":
                 options = {k: context[k] for k in ("cancel", "emit")} | {"threads": o.threads}
+            if key == "coloring":
+                options = {"cancel": context["cancel"], "threads": o.threads}
             try:
                 return run(p, structure, deadline, **options)
             except knapsack.Unsupported as e:
                 if o.engine != "auto":
                     raise
-                fallback = str(e)
+                fallback, begin = str(e), e.start
     elif o.engine in _SPECIAL:
-        raise ValueError(f"{o.engine} は二次の目的関数に対応していません")
+        raise ValueError(f"{o.engine} does not support quadratic objectives")
     mip = any(v.kind != "continuous" for v in p.variables)
     if split and o.engine in ("auto", "portfolio") and mip:
         parts = _blocks(p)
         if parts:
             return _solve_blocks(p, parts, o, deadline, context)
     if o.engine == "cuopt" and not cuopt.available():
-        raise ValueError("cuopt には、NVIDIA GPU と cuopt パッケージが必要です")
+        raise ValueError("cuopt needs an NVIDIA GPU and the cuopt package")
     if o.engine == "cpsat":
         r = race.run_cpsat(p, o, deadline, **context)
     elif o.engine != "highs" and mip and not p.quadratic:
-        r = race.run(p, o, deadline, **context)
+        if begin:
+            begin = [begin[v.name] for v in p.variables]
+        r = race.run(p, o, deadline, **context, begin=begin)
     else:
         r = None
         large = sum(len(q.terms) for q in p.constraints) >= _GPU_NONZEROS
         if not mip and not p.quadratic and (o.engine == "cuopt" or o.engine == "auto" and large):
             r = cuopt.solve_lp(p, o, deadline) if cuopt.available() else None
-        r = r or highs.run(p, o, deadline, cancel=context["cancel"])
+        r = r or highs.run(p, o, deadline, **context)
     if fallback:
         r.details["fallback"] = fallback
     return r
@@ -403,11 +446,14 @@ def solve(
     seed: int = 0,
     threads: int = 0,
     on_progress=None,
+    on_view=None,
     cancel=None,
 ) -> Result:
     """Solve a model and independently check every returned incumbent.
 
-    on_progress receives a dictionary for each better solution or bound. Setting the
+    on_progress receives a dictionary for each better solution or bound. on_view receives what
+    a picture of the search needs: nodes of a branch and cut tree if eiyaopt[scip] is
+    installed, and the relaxed variables of QQA on quadratic binary models. Setting the
     threading.Event passed as cancel stops the search and returns the best solution so far.
     """
     start = perf_counter()
@@ -419,20 +465,24 @@ def solve(
         threads=threads,
     )
     p = Problem.model_validate(model)
-    context = {"start": start, "cancel": cancel, "emit": on_progress}
+    context = {"start": start, "cancel": cancel, "emit": on_progress, "on_view": on_view}
     q, lifted = p, False
     structure = qubo.recognize(p) if o.engine in ("auto", "qubo") else None
     if structure is not None and qubo.available():
         r = _solve_qubo(p, structure, o, start + o.time_limit, context)
     elif o.engine == "qubo":
         if structure is not None:
-            raise ValueError(f"qubo には QQA が必要です。{qubo.INSTALL} で導入してください")
-        raise ValueError("qubo には、二値変数の積を含み、制約のないモデルが必要です")
+            raise ValueError(f"qubo needs QQA. Install it with {qubo.INSTALL}")
+        raise ValueError(
+            "qubo needs a model with products of binary variables and no constraints"
+        )
     else:
         q, lifted = _linearize_products(p)
         r = _dispatch(q, o, start + o.time_limit, context)
         if structure is not None and r.status != "optimal":
-            r.details["hint"] = f"この形の大きなモデルは QQA で大きく改善します: {qubo.INSTALL}"
+            r.details["hint"] = (
+                f"QQA finds much better solutions for large models of this kind: {qubo.INSTALL}"
+            )
     if r.status in ("optimal", "feasible"):
         values = r.values
         if lifted:
@@ -453,7 +503,7 @@ def solve(
             r = Result(
                 status="error",
                 engine=r.engine,
-                message="元モデルでの検算に失敗しました。係数の単位を確認してください",
+                message="The solution failed verification on the original model. Check the units of the coefficients",
                 details={"violations": check.violations, "reported_objective": r.objective},
             )
         else:

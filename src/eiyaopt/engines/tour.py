@@ -192,7 +192,7 @@ def _start(cost, deadline, seed):
 
 
 def _none() -> Result:
-    return Result(status="infeasible", engine="tour", message="すべてを巡る経路がありません")
+    return Result(status="infeasible", engine="tour", message="No route visits every stop")
 
 
 def run(p: Problem, data: _Tour, deadline: float, *, threads=0, cancel=None, emit=None) -> Result:
@@ -257,7 +257,7 @@ def run(p: Problem, data: _Tour, deadline: float, *, threads=0, cancel=None, emi
     elif tour is not None:
         following = dict(chosen)
     else:
-        return Result(status="limit", engine="tour", message="時間制限に達しました")
+        return Result(status="limit", engine="tour", message="The time limit was reached")
     values = {v.name: 0 for v in p.variables}
     city = n - 1
     for position in range(n):
@@ -275,8 +275,8 @@ def run(p: Problem, data: _Tour, deadline: float, *, threads=0, cancel=None, emi
         objective=objective,
         bound=bound,
         gap=0.0 if done else abs(objective - bound) / max(1e-10, abs(objective)),
-        message="最短の巡回路を求めました"
+        message="Found the shortest tour"
         if done
-        else "実行可能解があります。最適性は未確定です",
+        else "Found a feasible solution. Optimality is not proven",
         details={"method": "circuit", "cities": n},
     )

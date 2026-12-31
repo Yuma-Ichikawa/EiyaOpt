@@ -45,8 +45,11 @@ def recognize(p: Problem):
     return linear, edges, np.array(weights, dtype=float)
 
 
-def search(structure, deadline, *, threads=0, seed=0, stop, report) -> tuple[np.ndarray, dict]:
-    """Best point found until the deadline. report(energy, source) sees every improvement."""
+def search(
+    structure, deadline, *, threads=0, seed=0, stop, report, picture=None
+) -> tuple[np.ndarray, dict]:
+    """Best point found until the deadline. report(energy, source) sees every improvement, and
+    picture the relaxed variables while QQA anneals them."""
     import qqa
     import torch
     from qqa.compile import SparseQUBO
@@ -58,20 +61,54 @@ def search(structure, deadline, *, threads=0, seed=0, stop, report) -> tuple[np.
     budget = max(0.05, deadline - perf_counter())
     details = {"method": "qqa", "qqa": qqa.__version__}
     if hasattr(qqa, "search_qubo"):
+        starts = []
+        if picture is not None:
+            # A short annealing run gives the search its first start, and something to see.
+            first = perf_counter() + min(2.5, 0.2 * budget)
+            starts = [_anneal(qqa, torch, qubo, first, seed, stop, report, picture)]
+            budget = max(0.05, deadline - perf_counter())
+
+        def improved(energy, x, source):
+            report(energy, source)
+            if picture is not None:
+                picture.show(np.asarray(x), source)
+
         r = qqa.search_qubo(
             qubo,
             budget=budget,
             threads=threads or None,
             seed=seed,
-            on_improvement=lambda energy, _, source: report(energy, source),
+            starts=starts,
+            on_improvement=improved,
             should_stop=stop.is_set,
         )
         details |= {"native": r.native, "gpu": r.accelerated}
         return r.solution.numpy().astype(np.uint8), details
-    return _anneal(qqa, torch, qubo, deadline, seed, stop, report), details
+    return _anneal(qqa, torch, qubo, deadline, seed, stop, report, picture), details
 
 
-def _anneal(qqa, torch, qubo, deadline, seed, stop, report) -> np.ndarray:
+def _watch(qqa, torch, picture):
+    """A QQA callback that shows the best replica and the energies of all of them."""
+
+    class Watch(qqa.Callback):
+        def on_epoch_end(self, state):
+            if not picture.due():
+                return
+            losses = state.losses.detach().reshape(-1)
+            best = int(torch.argmin(losses))
+            some = losses[:: max(1, len(losses) // 96)].cpu().numpy()
+            low, high = float(some.min()), float(some.max())
+            level = (some - low) / (high - low) if high > low else np.zeros(len(some))
+            x = state.x.detach().reshape(len(losses), -1)[best].clamp(0, 1).cpu().numpy()
+            picture.show(
+                x, "qqa", replicas=np.round(level, 3).tolist(), field=round(float(state.bg), 4),
+                step=round(state.epoch / max(1, state.num_epochs), 4),
+            )  # fmt: skip
+
+    return Watch()
+
+
+def _anneal(qqa, torch, qubo, deadline, seed, stop, report, picture=None) -> np.ndarray:
     """Releases without search_qubo: repeat QQA runs with a growing number of steps."""
     from qqa.problems import QUBOProblem
     from qqa.relaxation import BinaryRelaxation
@@ -98,12 +135,15 @@ def _anneal(qqa, torch, qubo, deadline, seed, stop, report) -> np.ndarray:
             time_limit=max(0.05, deadline - began),
             verbose=False,
             record_history=False,
+            callbacks=[_watch(qqa, torch, picture)] if picture is not None else [],
         )
         x = r.best_sol.detach().cpu().reshape(-1).round()
         energy = float(qubo.energy(x.double()))
         if energy < value - 1e-9:
             best, value = x.numpy().astype(np.uint8), energy
             report(energy, "qqa")
+            if picture is not None:
+                picture.show(best, "qqa", force=True)
         if perf_counter() - began < 0.25 * (deadline - perf_counter()):
             steps *= 2
     return best
@@ -116,6 +156,6 @@ def heuristic_result(p: Problem, x, details) -> Result:
         engine="qubo",
         values=values,
         objective=evaluate(p, values),
-        message="良い解を見つけました。最適性は未確定です",
+        message="Found a good solution. Optimality is not proven",
         details=details,
     )

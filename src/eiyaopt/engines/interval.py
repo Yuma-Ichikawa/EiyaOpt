@@ -65,7 +65,7 @@ def run(p: Problem, spans, deadline: float) -> Result:
                 best[0] += gain
     for t in range(1, m + 1):
         if t % 256 == 1 and perf_counter() >= deadline:
-            return Result(status="limit", engine="interval", message="時間制限に達しました")
+            return Result(status="limit", engine="interval", message="The time limit was reached")
         best[t] = best[t - 1]
         for k, s, gain in ending[t]:
             candidate = best[s - 1] + gain
@@ -81,7 +81,9 @@ def run(p: Problem, spans, deadline: float) -> Result:
     prices = [best[i] - best[i - 1] for i in range(1, m + 1)]
     obj = int(p.offset) + sign * best[m]
     if not check_prices(p, prices, obj):
-        return Result(status="error", engine="interval", message="双対上界を確認できませんでした")
+        return Result(
+            status="error", engine="interval", message="The dual bound could not be confirmed"
+        )
     return Result(
         status="optimal",
         engine="interval",
@@ -89,6 +91,6 @@ def run(p: Problem, spans, deadline: float) -> Result:
         objective=obj,
         bound=obj,
         gap=0,
-        message="区間スケジューリングの最適解と双対証明を確認しました",
+        message="Found the optimal interval schedule and checked its dual certificate",
         details={"method": "interval-dp", "row_prices": prices},
     )

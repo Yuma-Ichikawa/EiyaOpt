@@ -5,7 +5,6 @@ import math
 import random
 import threading
 import time
-from types import SimpleNamespace
 
 import pytest
 
@@ -124,6 +123,24 @@ def test_bound_propagation_never_cuts_solutions():
             assert all(a <= v <= b for a, v, b in zip(new_lo, x, new_hi, strict=True))
 
 
+def test_blocks_report_progress_for_the_whole_model():
+    rng = random.Random(3)
+    m = Model()
+    small = [m.integer(f"s{i}", ub=5) for i in range(2)]
+    m.add(2 * small[0] + 3 * small[1] <= 7)
+    x = [m.integer(f"x{i}", ub=3) for i in range(30)]
+    for _ in range(12):
+        m.add(quicksum(rng.randint(1, 40) * v for v in x) <= 300)
+    m.maximize(quicksum(rng.randint(5, 60) * v for v in x) + 4 * small[0] + 5 * small[1] + 100)
+    p, seen = m.problem(), []
+    r = solve(p, time_limit=3, on_progress=seen.append)
+    assert r.engine == "decomposition"
+    assert seen and seen == r.details["trace"]
+    known = [q for q in seen if q["objective"] is not None]
+    assert known[-1]["objective"] == pytest.approx(r.objective)
+    assert all(q["bound"] is None or q["bound"] >= r.objective - 1e-6 for q in seen)
+
+
 def test_blocks():
     m = Model()
     x = [m.integer(f"x{i}", ub=5) for i in range(4)]
@@ -152,7 +169,7 @@ def test_products():
         m.add(a + b + c + z >= rng.randint(-1, 2))
         (m.maximize if rng.random() < 0.5 else m.minimize)(goal)
         assert m.solve().objective == brute(m.problem())
-    with pytest.raises(ValueError, match="上下限"):
+    with pytest.raises(ValueError, match="finite bounds"):
         parsed = parse("max: a * z\nbin a\nc: z <= 4")
         solve(parsed)
 
@@ -163,9 +180,9 @@ def test_convex_quadratic():
     r = solve(parse("max: 4 x - x^2 - y^2 + 7\nc: x + y >= 3"))
     assert r.objective == pytest.approx(10.5, abs=1e-5) and r["x"] == pytest.approx(2.5, abs=1e-4)
     for text in ("max: x^2\nx <= 1", "min: x*y\nx <= 1\ny <= 1"):
-        with pytest.raises(ValueError, match="凸"):
+        with pytest.raises(ValueError, match="convex"):
             solve(parse(text))
-    with pytest.raises(ValueError, match="整数変数"):
+    with pytest.raises(ValueError, match="integer variables"):
         solve(parse("min: x^2 + n\nc: x + n >= 1\nint n"))
 
 
@@ -216,16 +233,46 @@ def test_gap_target_is_reported_as_feasible():
 
 
 def test_roster_uses_every_thread():
-    kinds = [None, SimpleNamespace(machines=[], lifted=False)]
-    kinds += [
-        SimpleNamespace(machines=[], lifted=True),
-        SimpleNamespace(machines=[1], lifted=True),
-    ]
     for threads in range(1, 33):
-        for exact in kinds:
-            roster = race._roster(threads, exact)
-            assert roster["highs"] >= 1 and all(v > 0 for v in roster.values())
+        for kind in (None, "pure", "lifted", "machines"):
+            roster = race._roster(threads, kind)
+            assert roster["highs"] >= 1 and all(v >= 0 for v in roster.values())
             assert threads <= sum(roster.values()) <= threads + max(1, threads // 4)
+
+
+def test_scip_joins_the_race():
+    """SCIP is optional. Its bounds and solutions must agree with the other members."""
+    pytest.importorskip("pyscipopt")
+    rng = random.Random(5)
+    for case in range(6):
+        m = Model()
+        x = [m.integer(f"x{i}", ub=9) if i % 2 else m.var(f"x{i}", ub=9) for i in range(8)]
+        for _ in range(5):
+            m.add(quicksum(rng.randint(0, 9) * v for v in x) <= rng.randint(20, 60))
+        value = quicksum(rng.randint(1, 20) * v for v in x) + 3
+        p = (m.maximize(value) if case % 2 else m.minimize(-1 * value)).problem()
+        start = time.perf_counter()
+        r = race.run(p, Options(), start + 20, start=start, members={"highs": 1, "scip": 5})
+        assert not r.details.get("member_errors")
+        assert r.status == "optimal"
+        assert r.objective == pytest.approx(solve(p, engine="highs").objective, abs=1e-6)
+
+
+def test_scip_alone_reports_proof_and_infeasibility():
+    pytest.importorskip("pyscipopt")
+    from eiyaopt.engines import scip
+
+    for text, status in (
+        ("max: 5 x + 4 y + 3 z\na: 2 x + 3 y + z <= 5\nb: 4 x + y + 2 z <= 11\nint x, y", 1),
+        ("max: x\na: 2 x + 4 y = 7\nx <= 9\ny <= 9\nint x, y", 0),
+    ):
+        p = parse(text)
+        for ident in range(len(scip.SETTINGS)):
+            board = race.Board(Matrix(p), 0.0, time.perf_counter())
+            scip.compete(p, board, ident=ident, seed=1, deadline=time.perf_counter() + 20)
+            assert board.proof == ("optimal" if status else "infeasible"), ident
+            if status:
+                assert -board.value == pytest.approx(solve(p, engine="highs").objective)
 
 
 def test_objective_step():

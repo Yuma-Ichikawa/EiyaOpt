@@ -11,7 +11,7 @@ import numpy as np
 import pytest
 
 from eiyaopt import Model, Problem, parse, quicksum, solve, verify
-from eiyaopt.engines import cpsat, implied, packing, qubo, tour
+from eiyaopt.engines import cpsat, graphs, implied, makespan, packing, qubo, tighten, tour
 from eiyaopt.matrix import Matrix
 
 SOURCE = Path(__file__).resolve().parents[1] / "benchmarks" / "structured.py"
@@ -126,6 +126,67 @@ def test_disjunctions_never_remove_solutions():
         m.minimize(end + quicksum(rng.randint(0, 2) * v for v in s))
         p = m.problem()
         a, b = solve(p, engine="cpsat", threads=2), solve(p, engine="highs")
+        assert (a.status, a.objective) == (b.status, b.objective)
+
+
+# Vehicle routes
+
+
+def small_routes(rng, case):
+    """Loads, sometimes with times, on a depot and five stops."""
+    n, room = 5, 10
+    need = [0, *(rng.randint(1, 5) for _ in range(n))]
+    m = Model()
+    x = {(i, j): m.binary(f"x{i}{j}") for i in range(n + 1) for j in range(n + 1) if i != j}
+    load = [None, *(m.var(f"u{i}", lb=need[i], ub=room) for i in range(1, n + 1))]
+    late = [None, *(m.var(f"t{i}", lb=rng.randint(0, 6), ub=20) for i in range(1, n + 1))]
+    for i in range(1, n + 1):
+        m.add(quicksum(x[i, j] for j in range(n + 1) if j != i) == 1, f"out{i}")
+        m.add(quicksum(x[j, i] for j in range(n + 1) if j != i) == 1, f"in{i}")
+    for i, j in itertools.permutations(range(1, n + 1), 2):
+        m.add(load[i] - load[j] + room * x[i, j] <= room - need[j], f"load{i}{j}")
+        if case % 2:
+            m.add(late[i] + 3 <= late[j] + 23 * (1 - x[i, j]), f"time{i}{j}")
+    if case % 3 == 0:
+        m.add(quicksum(x[0, j] for j in range(1, n + 1)) <= 3)
+    return m.minimize(quicksum(rng.randint(1, 30) * v for v in x.values())).problem()
+
+
+def test_routes_match_plain_branch_and_bound():
+    rng = random.Random(7)
+    for case in range(12):
+        p = small_routes(rng, case)
+        found = cpsat.build(Matrix(p), time.perf_counter() + 5).routes
+        assert found is not None and len(found.arcs) == 30
+        assert len(found.orders) == (40 if case % 2 else 20)
+        a, b = solve(p, engine="cpsat", threads=2), solve(p, engine="highs")
+        assert (a.status, a.objective) == (b.status, b.objective)
+
+
+def test_routes_need_every_row():
+    p = small_routes(random.Random(1), 0)
+
+    def routes(change):
+        built = cpsat.build(Matrix(edited(p, change)), time.perf_counter() + 5)
+        return built.routes
+
+    def without(name):
+        def change(data):
+            data["constraints"] = [r for r in data["constraints"] if r["name"] != name]
+
+        return change
+
+    def slack(data):  # j may come at the same load as i, so a closed tour is possible
+        next(r for r in data["constraints"] if r["name"] == "load12")["rhs"] = 10
+
+    assert routes(lambda data: None) is not None
+    assert routes(without("load12")) is None
+    assert routes(without("out3")) is None
+    assert routes(without("in5")) is None
+    assert routes(slack) is None
+    for change in (without("load12"), without("out3"), slack):
+        q = edited(p, change)
+        a, b = solve(q, engine="cpsat", threads=2), solve(q, engine="highs")
         assert (a.status, a.objective) == (b.status, b.objective)
 
 
@@ -310,6 +371,18 @@ def test_large_cut_reports_a_valid_unproven_solution():
     assert [q["objective"] for q in seen] == sorted(q["objective"] for q in seen)
 
 
+def test_annealing_can_be_watched():
+    """The picture gets relaxed variables, and watching does not change what is returned."""
+    if not qubo.available():
+        pytest.skip("qqa is not installed")
+    p, seen = structured.cut(60, 6, 4), []
+    r = solve(p, time_limit=6, on_view=seen.append)
+    assert r.objective == solve(p, time_limit=20).objective
+    assert seen and all(v["kind"] == "population" for v in seen)
+    for v in seen:
+        assert len(v["x"]) == len(v["index"]) == 60 and all(0 <= x <= 1 for x in v["x"])
+
+
 def test_missing_package_is_explained(monkeypatch):
     monkeypatch.setattr(qubo, "available", lambda: False)
     p = structured.cut(150, 8, 1)
@@ -317,5 +390,187 @@ def test_missing_package_is_explained(monkeypatch):
         solve(p, engine="qubo")
     r = solve(p, time_limit=1)
     assert r.values and "qqa" in r.details["hint"]
-    with pytest.raises(ValueError, match="積"):
+    with pytest.raises(ValueError, match="products"):
         solve(parse("max: x\nc: x <= 1"), engine="qubo")
+
+
+# Graphs
+
+
+def exhaustive(p: Problem):
+    """The best value over all points of a small pure binary model."""
+    m = Matrix(p)
+    n = len(m.names)
+    points = (np.arange(2**n)[:, None] >> np.arange(n) & 1).astype(float)
+    activity = (m.a @ points.T).T
+    valid = ((activity >= m.lower - 1e-9) & (activity <= m.upper + 1e-9)).all(1)
+    values = points[valid] @ m.cost + m.offset
+    return None if not len(values) else values.max() if p.sense == "max" else values.min()
+
+
+def same(a, b):
+    return a is None and b is None or a == pytest.approx(b)
+
+
+def test_clique_kernel_agrees_with_exhaustive_search():
+    rng = np.random.default_rng(3)
+    for _ in range(60):
+        n = int(rng.integers(2, 11))
+        a = np.triu(rng.random((n, n)) < rng.random(), 1)
+        a |= a.T
+        w = rng.integers(0, 9, n)
+        value, members, done = graphs._clique(a, w, 5.0)
+        best = max(
+            sum(w[list(c)])
+            for k in range(n + 1)
+            for c in itertools.combinations(range(n), k)
+            if all(a[i, j] for i, j in itertools.combinations(c, 2))
+        )
+        assert done and value == best == sum(w[members])
+        assert all(a[i, j] for i, j in itertools.combinations(members, 2))
+
+
+def test_independent_sets_and_vertex_covers():
+    rng = random.Random(4)
+    recognized = 0
+    for case in range(40):
+        n, cover = rng.randint(3, 11), case % 3 == 0
+        m = Model()
+        x = [m.binary(f"x{i}") for i in range(n)]
+        for i, j in itertools.combinations(range(n), 2):
+            if rng.random() < 0.4:
+                m.add(x[i] + x[j] >= 1 if cover else x[i] + x[j] <= 1)
+        if case % 4 == 1:
+            m.add(3 * x[0] + 4 * x[1] + 5 * x[2] <= 6)  # any two exceed the limit
+        if case % 4 == 2:
+            m.add(quicksum(x) <= n - 1)  # not a conflict between pairs
+        value = quicksum(rng.choice([rng.randint(-3, 9), 0.5]) * v for v in x) + 2
+        p = (m.minimize(value) if cover else m.maximize(value)).problem()
+        if not p.constraints:
+            continue
+        r = solve(p, engine="auto", time_limit=10)
+        assert r.status == ("optimal" if exhaustive(p) is not None else "infeasible")
+        assert same(r.objective, exhaustive(p))
+        recognized += r.engine == "stable"
+        if case % 4 == 2 and not cover and n > 3:
+            assert graphs.recognize_stable(p) is None
+    assert recognized > 15
+
+
+def test_independent_set_hands_its_plan_to_the_race(monkeypatch):
+    p = structured.independent(60, 0.3, 5)
+    expected = solve(p).objective
+    monkeypatch.setattr(graphs._graph, "clique", lambda n, *_: (0, [], False), raising=True)
+    r = solve(p, time_limit=20)
+    assert r.engine == "portfolio" and r.objective == expected
+    assert "independent set" in r.details["fallback"]
+
+
+def test_coloring():
+    rng = random.Random(9)
+    recognized = 0
+    for case in range(30):
+        n, colors = rng.randint(3, 4), 3
+        m = Model()
+        y = [m.binary(f"y{c}") for c in range(colors)]
+        x = [[m.binary(f"x{v}_{c}") for c in range(colors)] for v in range(n)]
+        for row in x:
+            m.add(quicksum(row) == 1)
+        for u, v in itertools.combinations(range(n), 2):
+            if rng.random() < 0.7:
+                for c in range(colors):
+                    m.add(x[u][c] + x[v][c] <= (y[c] if case % 2 else 1))
+        for v in range(n):
+            for c in range(colors):
+                m.add(x[v][c] <= y[c])
+        if case % 5 == 0:
+            m.add(y[1] <= y[0])
+            m.add(y[2] <= y[1])
+        if case % 5 == 1:
+            m.add(quicksum(row[0] for row in x) <= 1)  # a limit the graph does not know
+        if case % 5 == 2:
+            m.add(x[0][0] + x[1][1] <= 1)  # a conflict between two colors
+        p = m.minimize(rng.choice([2, 0.1, 0.7]) * quicksum(y) + 0.2).problem()
+        r = solve(p, time_limit=10, threads=2)
+        assert same(r.objective, exhaustive(p))
+        assert r.status == ("infeasible" if exhaustive(p) is None else "optimal")
+        recognized += r.engine == "coloring"
+    assert recognized > 12
+
+
+def test_coloring_proves_more_than_the_clique():
+    p = structured.coloring(30, 0.4, 10, 1)
+    r = solve(p, time_limit=30)
+    assert r.engine == "coloring" and r.status == "optimal"
+    assert r.objective > r.details["clique"]
+
+
+# Identical machines
+
+
+def test_makespan():
+    rng = random.Random(12)
+    for case in range(25):
+        n, machines = rng.randint(3, 9), rng.randint(2, 4)
+        lengths = [rng.randint(1, 30) * rng.choice([1, 0.5]) for _ in range(n)]
+        m = Model()
+        x = [[m.binary(f"x{i}_{j}") for j in range(machines)] for i in range(n)]
+        end = m.var("end", lb=40 if case % 5 == 0 else 0)
+        for row in x:
+            m.add(quicksum(row) == 1)
+        for j in range(machines):
+            m.add(quicksum(p * row[j] for p, row in zip(lengths, x, strict=True)) <= end)
+        p = m.minimize(rng.choice([3, 0.1, 1.7]) * end - 0.3).problem()
+        r = solve(p, time_limit=10)
+        assert r.engine == "makespan" and r.status == "optimal"
+        assert r.objective == pytest.approx(solve(p, engine="highs").objective)
+
+        def slower(data):
+            row = next(r for r in data["constraints"] if "end" in r["terms"])
+            row["terms"]["x0_0"] += 1
+
+        assert makespan.recognize(edited(p, slower)) is None  # one machine is slower
+        assert makespan.recognize(edited(p, lambda d: d["objective"].update(x0_0=1.0))) is None
+
+
+def test_makespan_decides_tight_cases():
+    """A bound that no plan reaches: 3 machines, nine jobs, average load 2 below the optimum."""
+    lengths = [7, 7, 6, 6, 5, 5, 4, 4, 4]
+    plan = makespan._exact([7, 6, 5, 4], [2, 2, 2, 3], 16, 3, time.perf_counter() + 10)
+    groups = makespan._balance(lengths, 3, 0, time.perf_counter() + 1)
+    best = min(
+        max(sum(lengths[i] for i in range(9) if pick[i] == j) for j in range(3))
+        for pick in itertools.product(range(3), repeat=9)
+    )
+    assert best == 16 or plan == []
+    assert max(sum(lengths[i] for i in g) for g in groups) >= best
+    assert (plan != []) == (best <= 16)
+
+
+# Implied rows
+
+
+def test_split_links_keep_every_plan():
+    rng = random.Random(2)
+    added = 0
+    for _ in range(25):
+        m = Model()
+        y = [m.binary(f"y{j}") for j in range(3)]
+        x = [[m.binary(f"x{i}_{j}") for j in range(3)] for i in range(3)]
+        for row in x:
+            m.add(quicksum(row) == 1 if rng.random() < 0.6 else quicksum(row) <= 2)
+        for j in range(3):
+            m.add(quicksum(row[j] for row in x) <= rng.choice([2, 3, 5]) * y[j])
+        costs = [rng.randint(1, 9) for _ in range(12)]
+        p = m.minimize(
+            quicksum(c * v for c, v in zip(costs, [*y, *itertools.chain(*x)], strict=True))
+        ).problem()
+        data = Matrix(p)
+        rows = tighten.split_links(data)
+        added += len(rows)
+        for bits in itertools.product((0, 1), repeat=12):
+            point = np.array(bits, float)
+            if data.clean(point) is not None:
+                assert all(point[i] <= u * point[k] + 1e-9 for i, k, u in rows)
+        assert solve(p, engine="portfolio").objective == exhaustive(p)
+    assert added > 50

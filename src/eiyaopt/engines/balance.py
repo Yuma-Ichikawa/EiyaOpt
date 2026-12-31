@@ -103,7 +103,7 @@ def run(p: Problem, structure, deadline):
                         objective=obj,
                         bound=obj,
                         gap=0,
-                        message="資源の未使用量が最小となる組合せを求めました",
+                        message="Found the combination with the least unused capacity",
                         details={"method": "meet-in-the-middle", "unused": total},
                     )
     raise Unsupported("resource balance search exhausted 17 layers")

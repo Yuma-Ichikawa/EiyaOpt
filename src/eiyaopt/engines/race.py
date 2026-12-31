@@ -2,6 +2,7 @@
 
 * HiGHS runs the branch-and-cut tree. It starts first and picks up better incumbents live.
 * CP-SAT joins on models that translate to integers without rounding.
+* SCIP searches a second tree with other cuts and branching (engines/scip.py).
 * Neighbourhood searches re-optimize parts of the best known solution.
 
 Every incumbent is checked against the original rows before it is shared. The search ends
@@ -20,14 +21,16 @@ import numpy as np
 
 from ..matrix import Matrix
 from ..schema import Options, Problem, Result
-from . import cpsat, cuopt, highs
+from . import cpsat, cuopt, highs, scip, tighten
 
 try:
     from eiyaopt import _search
 except ImportError:
     _search = None
 
-_SPRINT = 0.35  # seconds HiGHS gets alone before the helpers spend any core time
+_SPRINT = 0.35  # seconds before the full field spends core time on a model HiGHS may finish
+_SCOUT = 0.03  # seconds before one local search looks for a first solution
+_TRANSLATE_FIRST = 5000  # nonzeros up to which the CP-SAT translation takes a few milliseconds
 _TRACE = 400
 
 
@@ -481,11 +484,13 @@ def run(
     start: float,
     cancel=None,
     emit=None,
+    on_view=None,
     members=None,
     begin=None,
 ) -> Result:
     m = Matrix(p)
     lp, _, _ = highs.build(p)
+    tighten.add_rows(lp, tighten.split_links(m))
     board = Board(m, o.relative_gap, start, emit)
     board.relaxed = None
     if begin is not None:
@@ -516,19 +521,42 @@ def run(
                 return
             board.stop.wait(min(0.02, max(0.0, end - perf_counter())))
 
-    exact = None
-    if threads > 2 or members:
+    def start_tree(roster):
+        return launch(
+            "highs", _tree, p, o, lp, board, deadline, outcome, threads=roster.get("highs", 1)
+        )
+
+    exact, main = None, None
+    translate = threads > 2 or bool(members)
+    if translate and m.a.nnz > _TRANSLATE_FIRST:
+        # HiGHS need not wait for the translation. Its share depends on the integers alone.
+        main = start_tree(members or _roster(threads, "pure" if m.integral.all() else None))
+    if translate:
         exact = cpsat.build(m, min(deadline, perf_counter() + 5))
         if exact == "infeasible":
             board.infeasible("cpsat")
             return _conclude(p, m, board, outcome, ["cpsat"], deadline)
-    roster = members or _roster(threads, exact)
-    main = launch(
-        "highs", _tree, p, o, lp, board, deadline, outcome, threads=roster.get("highs", 1)
-    )
+    kind = None
+    if exact is not None:
+        led = exact.machines or exact.routes
+        kind = "machines" if led else "lifted" if exact.lifted else "pure"
+    roster = members or _roster(threads, kind)
+    main = main or start_tree(roster)
+    searches = roster.get("neighborhood", 0)
+
+    def start_scip(i):
+        launch(
+            "scip", scip.compete, p, board, ident=i, seed=o.seed, deadline=deadline,
+            relative_gap=o.relative_gap,
+        )  # fmt: skip
+
     if len(roster) > 1:
         if o.engine != "portfolio":
-            wait(min(_SPRINT, max(0.0, deadline - perf_counter())))
+            wait(min(_SCOUT, max(0.0, deadline - perf_counter())))
+            if searches and main.is_alive() and not board.stop.is_set():
+                launch("neighborhood", _neighbourhood, p, o, lp, board, deadline, searches)
+                searches -= 1
+            wait(min(_SPRINT - _SCOUT, max(0.0, deadline - perf_counter())))
         if main.is_alive() and not board.stop.is_set() and not (cancel and cancel.is_set()):
             if exact is not None and roster.get("cpsat"):
                 launch(
@@ -543,7 +571,9 @@ def run(
                 )
             if threads > 1 and members is None and cuopt.available():
                 launch("cuopt", cuopt.compete, m, board, seed=o.seed, deadline=deadline)
-            for i in range(roster.get("neighborhood", 0)):
+            for i in range(roster.get("scip", 0)):
+                start_scip(i)
+            for i in range(searches):
                 launch("neighborhood", _neighbourhood, p, o, lp, board, deadline, i)
     while any(t.is_alive() for t in launched) and not board.stop.is_set():
         if (cancel is not None and cancel.is_set()) or perf_counter() >= deadline:
@@ -560,13 +590,15 @@ def run(
 
 
 def run_cpsat(
-    p: Problem, o: Options, deadline: float, *, start, cancel=None, emit=None
+    p: Problem, o: Options, deadline: float, *, start, cancel=None, emit=None, on_view=None
 ) -> Result:
     """CP-SAT alone, for models that translate without rounding."""
     m = Matrix(p)
     exact = cpsat.build(m, deadline)
     if exact is None:
-        raise ValueError("cpsat には、上下限のある整数変数と有限小数の係数だけのモデルが必要です")
+        raise ValueError(
+            "cpsat needs bounded integer variables and coefficients with few decimals"
+        )
     board = Board(m, o.relative_gap, start, emit)
     if exact == "infeasible":
         board.infeasible("cpsat")
@@ -586,26 +618,36 @@ def run_cpsat(
     return _conclude(p, m, board, {}, ["cpsat"], deadline, engine="cpsat")
 
 
-def _roster(threads: int, exact=None) -> dict[str, int]:
-    """Divide the threads between the proof tree, CP-SAT and neighbourhood searches.
+def _roster(threads: int, kind=None) -> dict[str, int]:
+    """Divide the threads between the proof trees, CP-SAT and neighbourhood searches.
 
+    kind describes the CP-SAT translation: machines, lifted, pure, or None without one.
     Neighbourhood searches are extra: they back off when they stop paying for themselves.
     Shares were chosen on the development instances listed in benchmarks/README.md.
     """
     if threads == 1:
         return {"highs": 1}
-    helpers = max(1, 3 * threads // 8)
-    if exact is None or threads == 2:
-        return {"highs": max(1, threads - helpers + threads // 8), "neighborhood": helpers}
-    if exact.machines:
-        # Disjunctive scheduling: relaxations say little, constraint propagation a lot.
+    if kind == "machines" and threads > 2:
+        # Schedules and routes: relaxations say little, constraint propagation a lot.
         return {"highs": 1, "cpsat": threads - 1, "neighborhood": 1}
-    if exact.lifted:
+    second = int(threads > 8 and scip.available())  # no gain on the 8 cores we measured
+    if kind == "pure" and threads > 2:
+        share = max(1, threads // 2)
+        extra = max(1, threads // 8)
+        return {
+            "highs": threads - share - second, "cpsat": share, "scip": second,
+            "neighborhood": extra,
+        }  # fmt: skip
+    if kind == "lifted" and threads > 2:
         # Flows with fixed charges: cuts matter most, CP-SAT mainly finds solutions.
-        cpsat = max(1, threads // 4)
-        return {"highs": threads - cpsat, "cpsat": cpsat, "neighborhood": max(1, threads // 4)}
-    cpsat = max(1, threads // 2)
-    return {"highs": threads - cpsat, "cpsat": cpsat, "neighborhood": max(1, threads // 8)}
+        share = max(1, threads // 4)
+        return {
+            "highs": threads - share - second, "cpsat": share, "scip": second,
+            "neighborhood": max(1, threads // 4),
+        }  # fmt: skip
+    helpers = max(1, 3 * threads // 8)
+    tree = max(1, threads - helpers + threads // 8 - second)
+    return {"highs": tree, "scip": second, "neighborhood": helpers}
 
 
 def _terminal(s) -> bool:
@@ -642,13 +684,13 @@ def _conclude(p, m, board: Board, outcome, names, deadline, engine=None) -> Resu
             return Result(
                 engine=engine,
                 status="infeasible",
-                message="実行可能解がありません",
+                message="No feasible solution exists",
                 details=details,
             )
         return Result(
             engine=engine,
             status="limit",
-            message="制限時間内に実行可能解が見つかりませんでした",
+            message="No feasible solution was found within the time limit",
             bound=m.sign * board.bound if math.isfinite(board.bound) else None,
             details=details,
         )
@@ -663,6 +705,8 @@ def _conclude(p, m, board: Board, outcome, names, deadline, engine=None) -> Resu
         if done or math.isfinite(board.bound)
         else None,
         gap=gap if math.isfinite(gap) else None,
-        message="最適解を求めました" if done else "実行可能解があります。最適性は未確定です",
+        message="Found the optimal solution"
+        if done
+        else "Found a feasible solution. Optimality is not proven",
         details=details,
     )

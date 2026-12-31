@@ -60,6 +60,7 @@ class Exact:
         self.cost, self.scale, self.gcd = cost, scale, objective_gcd
         self.lifted = lifted  # some columns are continuous in the user's model
         self.machines = _machines(rows, lo, hi)
+        self.routes = _routes(rows, lo, hi)
 
 
 def _machines(rows, lo, hi) -> list[list[tuple[int, int]]]:
@@ -119,6 +120,106 @@ def _machines(rows, lo, hi) -> list[list[tuple[int, int]]]:
             lengths.append((a, min(pauses)))
         machines.append(lengths)
     return machines
+
+
+class Routes:
+    """Stops that vehicles visit from a common depot, which is number 0."""
+
+    def __init__(self, arcs, orders):
+        self.arcs = arcs  # variable -> (from, to)
+        self.orders = orders  # (arc variable, u, v, pause): the arc forces v >= u + pause
+
+
+def _routes(rows, lo, hi) -> Routes | None:
+    """Vehicle routes, read from rows of the Miller, Tucker and Zemlin kind.
+
+        u_i - u_j + M x_ij <= M - p      (x_ij = 1: j comes at least p after i)
+        sum_j x_ij = 1,  sum_i x_ij = 1  for every stop
+
+    u may be a load, a time or a position. If p > 0 for every arc between two stops, no closed
+    tour can avoid the depot, so the arcs form routes through it. CP-SAT gets this as a routing
+    constraint. The rows above already imply it.
+    """
+
+    def binary(j):
+        return lo[j] == 0 and hi[j] == 1
+
+    found: dict[tuple[int, int, int], int] = {}  # (arc, u, v) -> pause
+    degree = []
+    for index, coef, low, high in rows:
+        if low == high == 1 and len(index) > 1 and all(c == 1 for c in coef):
+            if all(map(binary, index)):
+                degree.append(index)
+            continue
+        if not 3 <= len(index) <= 4:
+            continue
+        for sign, limit in ((1, high), (-1, None if low is None else -low)):
+            if limit is None:
+                continue
+            terms = {j: c * sign for j, c in zip(index, coef, strict=True)}
+            ends = [j for j in terms if not binary(j)]
+            if len(ends) != 2 or terms[ends[0]] != -terms[ends[1]]:
+                continue
+            first, second = sorted(ends, key=lambda j: -terms[j])
+            scale = terms[first]
+            for x in terms.keys() - set(ends):
+                others = sum(min(0, c) for j, c in terms.items() if j not in (*ends, x))
+                pause = terms[x] + others - limit  # scale * (second - first) >= pause
+                if pause > 0:
+                    key = x, first, second
+                    found[key] = max(-(-pause // scale), found.get(key, 0))
+    # Loads and times are separate chains of variables. Any of them can number the stops.
+    parent: dict[int, int] = {}
+
+    def root(v):
+        while parent.setdefault(v, v) != v:
+            v = parent[v]
+        return v
+
+    for _, first, second in found:
+        parent[root(first)] = root(second)
+    orders = [(*key, pause) for key, pause in found.items()]
+    for chain in sorted({root(first) for _, first, _ in found}):
+        order = {x: (u, v) for x, u, v, _ in orders if root(u) == chain}
+        if len(order) == sum(root(u) == chain for _, u, _, _ in orders) >= 6:
+            arcs = _circuits(order, degree)
+            if arcs:
+                return Routes(arcs, orders)
+    return None
+
+
+def _circuits(order, degree) -> dict[int, tuple[int, int]] | None:
+    """Name the stops and check that every one is entered and left exactly once."""
+    leaves: dict[int, int] = {}  # row -> the stop that all its arcs leave
+    enters: dict[int, int] = {}
+    for r, index in enumerate(degree):
+        arcs = [order[x] for x in index if x in order]
+        tails, heads = {a[0] for a in arcs}, {a[1] for a in arcs}
+        if len(tails) == 1 and len(heads) > 1:
+            leaves[r] = tails.pop()
+        elif len(heads) == 1 and len(tails) > 1:
+            enters[r] = heads.pop()
+    stops = sorted({s for a in order.values() for s in a[:2]})
+    if sorted(leaves.values()) != stops or sorted(enters.values()) != stops:
+        return None
+    number = {s: i + 1 for i, s in enumerate(stops)}
+    start: dict[int, int] = {}
+    end: dict[int, int] = {}
+    for table, role in ((leaves, start), (enters, end)):
+        for r, stop in table.items():
+            for x in degree[r]:
+                if x in role:
+                    return None
+                role[x] = number[stop]
+    arcs = {}
+    for x in start.keys() | end.keys():
+        arc = start.get(x, 0), end.get(x, 0)
+        if 0 not in arc and (x not in order or arc != (number[order[x][0]], number[order[x][1]])):
+            return None  # two stops without an order between them could close a tour
+        arcs[x] = arc
+    if len(set(arcs.values())) != len(arcs):
+        return None
+    return arcs
 
 
 def _tighten(rows, lo, hi, deadline):
@@ -246,6 +347,10 @@ def compete(m: Matrix, exact: Exact, board, *, threads: int, seed: int, deadline
         model.add_no_overlap(
             [model.new_fixed_size_interval_var(x[j], length, "") for j, length in tasks]
         )
+    if exact.routes:
+        model.add_multiple_circuit([(i, j, x[k]) for k, (i, j) in exact.routes.arcs.items()])
+        for k, before, after, pause in exact.routes.orders:
+            model.add(x[after] - x[before] >= pause).only_enforce_if(x[k])
     used = [j for j, c in enumerate(exact.cost) if c]
     if used:
         model.minimize(expression([x[j] for j in used], [exact.cost[j] for j in used]))

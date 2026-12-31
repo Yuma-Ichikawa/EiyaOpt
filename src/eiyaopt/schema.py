@@ -12,13 +12,15 @@ from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validat
 
 def _name(s: str) -> str:
     if not s.strip() or not s.isprintable() or s != s.strip():
-        raise ValueError("名前に空白だけの文字列、前後の空白、制御文字は使えません")
+        raise ValueError(
+            "Names cannot be blank, start or end with spaces, or contain control characters"
+        )
     return s
 
 
 def _coefficient(x: float) -> float:
     if x and abs(x) <= 1e-12:
-        raise ValueError("係数の絶対値が小さすぎます。単位を変更してください")
+        raise ValueError("A coefficient is too close to 0. Change the unit")
     return x
 
 
@@ -38,6 +40,9 @@ Engine = Literal[
     "parity",
     "packing",
     "tour",
+    "coloring",
+    "makespan",
+    "stable",
     "qubo",
     "cuopt",
 ]
@@ -63,11 +68,11 @@ class Variable(Strict):
     def bounds(self) -> Self:
         if self.kind == "binary":
             if self.lb not in (0, 1) or self.ub not in (0, 1, None):
-                raise ValueError("binary の上下限には 0 または 1 を指定してください")
+                raise ValueError("Bounds of a binary variable must be 0 or 1")
             if self.ub is None:
                 object.__setattr__(self, "ub", 1.0)
         if self.lb is not None and self.ub is not None and self.lb > self.ub:
-            raise ValueError(f"{self.name}: 下限が上限を超えています")
+            raise ValueError(f"{self.name}: the lower bound exceeds the upper bound")
         return self
 
 
@@ -99,22 +104,22 @@ class Problem(Strict):
     def check_symbols(self) -> Self:
         variables = {v.name for v in self.variables}
         if len(variables) != len(self.variables):
-            raise ValueError("変数名が重複しています")
+            raise ValueError("Duplicate variable name")
         rows: set[str] = set()
         for r in self.constraints:
             if r.name in rows:
-                raise ValueError(f"制約名が重複しています ({r.name})")
+                raise ValueError(f"Duplicate constraint name: {r.name}")
             rows.add(r.name)
             for k in r.terms:
                 if k not in variables:
-                    raise ValueError(f"制約 {r.name} に未定義の変数 {k} があります")
+                    raise ValueError(f"Constraint {r.name} uses the undefined variable {k}")
         for k in self.objective:
             if k not in variables:
-                raise ValueError(f"目的関数に未定義の変数 {k} があります")
+                raise ValueError(f"The objective uses the undefined variable {k}")
         for q in self.quadratic:
             for k in (q.a, q.b):
                 if k not in variables:
-                    raise ValueError(f"目的関数の二次項に未定義の変数 {k} があります")
+                    raise ValueError(f"A quadratic term uses the undefined variable {k}")
         return self
 
 
@@ -180,14 +185,14 @@ def loads(data: str | bytes):
         result = {}
         for k, v in pairs:
             if k in result:
-                raise ValueError(f"JSON キーが重複しています ({k[:64]})")
+                raise ValueError(f"Duplicate JSON key: {k[:64]}")
             result[k] = v
         return result
 
     def number(s):
         x = float(s)
         if not math.isfinite(x):
-            raise ValueError("有限の数値を指定してください")
+            raise ValueError("Numbers must be finite")
         return x
 
     return json.loads(data, object_pairs_hook=unique, parse_constant=number, parse_float=number)

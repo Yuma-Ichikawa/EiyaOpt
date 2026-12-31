@@ -95,6 +95,37 @@ def tour(n, seed) -> Problem:
     return m.minimize(quicksum(c * x[k] for k, c in cost.items())).problem()
 
 
+def routes(n, vehicles, seed, windows=False) -> Problem:
+    """Deliveries with a load limit, and optionally time windows. Node 0 is the depot."""
+    rng = random.Random(seed)
+    at = [(50, 50), *((rng.random() * 100, rng.random() * 100) for _ in range(n))]
+    demand = [0, *(rng.randint(5, 25) for _ in range(n))]
+    room = -(-sum(demand) * 6 // (5 * vehicles))
+    far = [[round(((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2) ** 0.5) for b in at] for a in at]
+    m = Model("routes")
+    nodes, stops = range(n + 1), range(1, n + 1)
+    x = {(i, j): m.binary(f"x{i}_{j}") for i in nodes for j in nodes if i != j}
+    load = [None, *(m.var(f"load{i}", lb=demand[i], ub=room) for i in stops)]
+    for i in stops:
+        m.add(quicksum(x[i, j] for j in nodes if j != i) == 1)
+        m.add(quicksum(x[j, i] for j in nodes if j != i) == 1)
+    m.add(quicksum(x[0, j] for j in stops) <= vehicles)
+    for i in stops:
+        for j in stops:
+            if i != j:
+                m.add(load[i] - load[j] + room * x[i, j] <= room - demand[j])
+    if windows:
+        opens = [rng.randint(0, 200) for _ in nodes]
+        time_ = [None, *(m.var(f"t{i}", lb=opens[i], ub=opens[i] + 90) for i in stops)]
+        for i in stops:
+            m.add(time_[i] >= far[0][i] * x[0, i])
+            for j in stops:
+                if i != j:
+                    big = opens[i] + 90 + far[i][j] + 10
+                    m.add(time_[i] + far[i][j] + 10 <= time_[j] + big * (1 - x[i, j]))
+    return m.minimize(quicksum(far[i][j] * v for (i, j), v in x.items())).problem()
+
+
 def cut(n, degree, seed) -> Problem:
     """Maximum cut as a quadratic objective. Linear solvers get the standard linearization."""
     rng = random.Random(seed)
@@ -102,6 +133,75 @@ def cut(n, degree, seed) -> Problem:
     x = [m.binary(f"x{i}") for i in range(n)]
     edges = {tuple(sorted(rng.sample(range(n), 2))) for _ in range(n * degree // 2)}
     return m.maximize(quicksum(x[i] + x[j] - 2 * x[i] * x[j] for i, j in sorted(edges))).problem()
+
+
+def coloring(n, density, colors, seed) -> Problem:
+    """Timetable: exams with a student in common need different slots."""
+    rng = random.Random(seed)
+    m = Model("coloring")
+    use = [m.binary(f"y{c}") for c in range(colors)]
+    x = [[m.binary(f"x{v}_{c}") for c in range(colors)] for v in range(n)]
+    for row in x:
+        m.add(quicksum(row) == 1)
+    for u in range(n):
+        for v in range(u):
+            if rng.random() < density:
+                for c in range(colors):
+                    m.add(x[u][c] + x[v][c] <= use[c])
+    for v in range(n):  # exams without a conflict still need an open slot
+        for c in range(colors):
+            m.add(x[v][c] <= use[c])
+    return m.minimize(quicksum(use)).problem()
+
+
+def balance(jobs, machines, seed, low=20, high=100) -> Problem:
+    """Identical machines: finish the last job as early as possible."""
+    rng = random.Random(seed)
+    m = Model("balance")
+    end = m.var("end")
+    x = [[m.binary(f"x{i}_{j}") for j in range(machines)] for i in range(jobs)]
+    length = [rng.randint(low, high) for _ in range(jobs)]
+    for row in x:
+        m.add(quicksum(row) == 1)
+    for j in range(machines):
+        m.add(quicksum(p * x[i][j] for i, p in enumerate(length)) <= end)
+    return m.minimize(end).problem()
+
+
+def independent(n, density, seed) -> Problem:
+    """Choose the most valuable projects when some pairs exclude each other."""
+    rng = random.Random(seed)
+    m = Model("independent")
+    x = [m.binary(f"x{i}") for i in range(n)]
+    for i in range(n):
+        for j in range(i):
+            if rng.random() < density:
+                m.add(x[i] + x[j] <= 1)
+    return m.maximize(quicksum(rng.randint(1, 50) * v for v in x)).problem()
+
+
+def location(customers, sites, seed) -> Problem:
+    """Open sites and serve customers, with one linking row per site."""
+    rng = random.Random(seed)
+
+    def place():
+        return rng.random() * 100, rng.random() * 100
+
+    where = [place() for _ in range(sites)]
+    who = [(place(), rng.randint(5, 30)) for _ in range(customers)]
+    m = Model("location")
+    y = [m.binary(f"y{j}") for j in range(sites)]
+    x = [[m.var(f"x{i}_{j}") for j in range(sites)] for i in range(customers)]
+    for row in x:
+        m.add(quicksum(row) == 1)
+    for j in range(sites):
+        m.add(quicksum(x[i][j] for i in range(customers)) <= customers * y[j])
+    freight = quicksum(
+        round(d * ((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2) ** 0.5 / 4) * x[i][j]
+        for i, (a, d) in enumerate(who)
+        for j, b in enumerate(where)
+    )
+    return m.minimize(400 * quicksum(y) + freight).problem()
 
 
 def suite() -> dict[str, tuple[str, callable]]:
@@ -118,6 +218,21 @@ def suite() -> dict[str, tuple[str, callable]]:
         "tour-25": ("tour", lambda: tour(25, 1)),
         "tour-50": ("tour", lambda: tour(50, 2)),
         "tour-100": ("tour", lambda: tour(100, 3)),
+        "routes-12": ("routes", lambda: routes(12, 3, 1)),
+        "routes-20": ("routes", lambda: routes(20, 4, 2)),
+        "routes-25-windows": ("routes", lambda: routes(25, 6, 3, windows=True)),
+        "coloring-30": ("coloring", lambda: coloring(30, 0.4, 10, 1)),
+        "coloring-50": ("coloring", lambda: coloring(50, 0.4, 13, 2)),
+        "coloring-70": ("coloring", lambda: coloring(70, 0.5, 18, 3)),
+        "balance-20x4": ("balance", lambda: balance(20, 4, 1)),
+        "balance-40x12": ("balance", lambda: balance(40, 12, 2)),
+        "balance-100x30": ("balance", lambda: balance(100, 30, 3)),
+        "independent-80": ("independent", lambda: independent(80, 0.3, 1)),
+        "independent-150": ("independent", lambda: independent(150, 0.4, 2)),
+        "independent-300": ("independent", lambda: independent(300, 0.5, 3)),
+        "location-80": ("location", lambda: location(80, 40, 1)),
+        "location-200": ("location", lambda: location(200, 80, 2)),
+        "location-400": ("location", lambda: location(400, 100, 3)),
         "cut-60": ("cut", lambda: cut(60, 6, 1)),
         "cut-200": ("cut", lambda: cut(200, 6, 2)),
         "cut-1000": ("cut", lambda: cut(1000, 10, 3)),
