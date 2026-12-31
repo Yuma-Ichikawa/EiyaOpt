@@ -117,31 +117,36 @@ class Film:
 
 
 def hero(browser):
-    """From the first screen to a proven plan, then a changed limit."""
-    film = Film(browser, 1440, 900)
+    """Files and a sentence in, a proven plan out. Uses the AI chosen in the running Studio."""
+    film = Film(browser, 1360, 850)
     film.open()
     page = film.page
-    film.shoot(3.0)
-    film.click(page.locator(".tile", has_text="Production plan"))
-    page.wait_for_selector(".hero-value")
-    film.shoot(1.6)
-    limit = page.get_by_label("wood: Limit")
-    film.click(limit, 0.6)
-    page.keyboard.press("ControlOrMeta+a")
-    film.type("260")
-    page.keyboard.press("Tab")
-    film.shoot(1.8)
-    film.click(page.locator(".what-if summary"), 0.6)
-    film.shoot(0.3)
-    slider = page.locator(".what-if input[type=range]").first
-    film.move(slider, 0.4)
-    slider.focus()
-    for _ in range(14):
-        page.keyboard.press("ArrowRight")
-        film.shoot(0.06)
-    film.shoot(0.8)
+    film.shoot(2.6)
+    film.click(page.locator(".composer ~ .row button", has_text="Shift plan"))
     film.shoot(1.6, frozen=True)
-    film.save("hero.gif", 1200)
+    film.click(page.locator("#plan"))
+    started = page.evaluate("performance.now()")
+    # The AI needs a minute or two. Show it in fast motion.
+    while not page.locator(".plan-page").count():
+        path = film.folder / f"{len(film.frames):05}.png"
+        page.screenshot(path=path)
+        film.frames.append((path, 0.09))
+        page.wait_for_timeout(1500)
+        if page.locator(".notice.bad").count():
+            raise SystemExit(page.locator(".notice.bad").inner_text())
+    print(
+        f"thinking and solving took {(page.evaluate('performance.now()') - started) / 1000:.0f} s"
+    )
+    film.shoot(1.4)
+    film.click(page.locator("#by-hand"), 0.6)
+    film.type("90", 0.12)
+    film.shoot(0.6)
+    page.mouse.move(600, 500)
+    for _ in range(18):
+        page.mouse.wheel(0, 16)
+        film.shoot(0.04)
+    film.shoot(2.4, frozen=True)
+    film.save("hero.gif", 1100)
 
 
 def hard(browser):
@@ -183,7 +188,7 @@ def stills(browser):
         page = context.new_page()
         page.goto(URL)
         page.locator(".tile", has_text="Production plan").click()
-        page.wait_for_selector(".seal")
+        page.wait_for_selector(".verdict .seal")
         page.wait_for_timeout(1200)
         page.screenshot(path=IMAGES / f"studio-{scheme}.png")
         context.close()

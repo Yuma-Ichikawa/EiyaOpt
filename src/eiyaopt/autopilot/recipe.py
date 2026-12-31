@@ -210,6 +210,8 @@ class Kitchen:
         if not relation.expr.terms and not relation.expr.quad:
             x = relation.expr.constant
             held = {"<=": x <= 1e-9, ">=": x >= -1e-9, "==": abs(x) <= 1e-9}[relation.op]
+            if held:  # both sides cancel out, so the rule says nothing
+                self.effect.setdefault(self.line, []).append((str(name), True))
             return self.limit(name, held)
         label = self._label(name)
         self.model.add(relation, label)
@@ -219,6 +221,14 @@ class Kitchen:
         self.effect.setdefault(self.line, []).append((label, loose))
 
     def when(self, switch, relation, name="condition"):
+        if relation is True:
+            return
+        if relation is False:
+            relation = 1 * switch <= 0  # what can never hold rules the choice out
+            self.model.add(relation, self._label(name))
+            return
+        if not isinstance(relation, Relation) or not isinstance(switch, Var):
+            raise TypeError("Write when(yes_or_no_decision, left <= right)")
         self.model.indicator(switch, relation, self._label(name))
 
     def maximize(self, x):
@@ -322,7 +332,7 @@ class Cook:
             raise fail(text if told else f"The key {text!r} is missing") from None
         except StopIteration:
             raise fail("next() found nothing") from None
-        except (TypeError, ValueError, ArithmeticError, LookupError) as exc:
+        except (TypeError, ValueError, ArithmeticError, LookupError, AttributeError) as exc:
             raise fail(exc) from None
         except (RecursionError, MemoryError):
             raise fail("The recipe is nested too deeply") from None

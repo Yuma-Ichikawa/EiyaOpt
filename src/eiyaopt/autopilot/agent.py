@@ -60,9 +60,16 @@ class Reading(BaseModel):
     unit: str = Field(description="Unit of the goal, such as yen, USD, hours or km. May be empty")
 
     @property
+    def stated(self) -> list[str]:
+        """Rules that the person wrote down. The recipe has to carry each of them."""
+        found = [x.meaning.strip() for x in self.lines if x.kind == "rule"]
+        return list(dict.fromkeys(x for x in found if x))
+
+    @property
     def rules(self) -> list[str]:
-        found = [x.meaning for x in self.lines if x.kind == "rule"]
-        found += [x for x in self.table_rules if not re.search(r"\n|\w\(|\w\[", x)]  # no code
+        found = self.stated + [
+            x for x in self.table_rules if not re.search(r"\n|\w\(|\w\[", x)
+        ]  # no code
         return list(dict.fromkeys(x.strip() for x in found if x.strip()))
 
     @property
@@ -414,10 +421,10 @@ def unmarked(recipe: str, words: Reading) -> list[int]:
     """Numbers of the rules without a comment in the recipe."""
     marked = {
         int(x)
-        for comment in re.findall(r"#(.*)", recipe) if "rule" in comment.lower()
+        for comment in re.findall(r"#(.*)", recipe) if re.search(r"rule|ルール|条件|規則|制約", comment, re.IGNORECASE)
         for x in re.findall(r"\d+", comment)
     }  # fmt: skip
-    return [i for i in range(1, len(words.rules) + 1) if i not in marked]
+    return [i for i in range(1, len(words.stated) + 1) if i not in marked]
 
 
 def lacking(recipe: str, words: Reading) -> str:

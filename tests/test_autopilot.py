@@ -108,6 +108,7 @@ def test_recipe_uses_every_row(factory):
         ("products = [{'product': 'Chair', 'profit': 9}]", "never type them again"),
         ("x = choice('a')\nx = integer('a')", "another type"),
         ("limit('a', choice('b', p) <= 1 for p in products)", "inside a for loop"),
+        ("x = choice('a')\nwhen(x, 1)", "Write when"),
     ],
 )
 def test_mistakes_are_explained(factory, code, said):
@@ -288,6 +289,8 @@ def test_typical_slips_are_caught(factory):
     assert solve(recipe.build(open_end, factory.tables).problem).objective == 3
     weak = "x = integer('a', max=5)\nlimit('b', x <= 7)\nlimit('c', x <= 3)\nmaximize(x)"
     assert recipe.build(weak, factory.tables).hollow == ["b"]
+    same = "x = integer('a', max=5)\nlimit('b', 2 * x <= 2 * x)\nlimit('c', x <= 3)\nmaximize(x)"
+    assert recipe.build(same, factory.tables).hollow == ["b"]
 
 
 def test_a_reversed_link_is_questioned(factory):
@@ -326,6 +329,9 @@ def test_a_negative_cost_is_turned_around(factory):
 
 
 def test_rules_that_stay_unmarked_are_shown(factory):
+    japanese = FACTORY_RECIPE.replace("# rule 1", "# 条件1: 木材")
+    out, events, _ = _run(reading(table_rules=["Demand is a maximum"]), japanese, files=factory)
+    assert not out["missed"] and "repair" not in events
     read = reading(lines=[line(1, meaning="Wood is limited"), line(1, meaning="Few desks")])
     out, events, _ = _run(read, *[FACTORY_RECIPE] * 3, files=factory)
     assert out["missed"] == ["Few desks"] and events.count("repair") == 2

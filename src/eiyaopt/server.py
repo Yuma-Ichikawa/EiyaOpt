@@ -179,7 +179,7 @@ def create_app(
                 yield
             finally:
                 await workers.close()
-                await asyncio.to_thread(local_ai.release)
+                local_ai.release()  # at the very end there are no threads to hand this to
 
     app = FastAPI(
         title="EiyaOpt",

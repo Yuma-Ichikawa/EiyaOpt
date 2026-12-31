@@ -51,6 +51,13 @@ _RUNTIMES = {
 }
 # Apache 2.0 licensed. Memory is what the whole computer should have.
 CATALOG = {
+    "gpt-oss-20b-Q4_K_M.gguf": {
+        "title": "gpt-oss 20B",
+        "size": 11624759488,
+        "memory": 24,
+        "url": "https://huggingface.co/unsloth/gpt-oss-20b-GGUF/resolve/d449b42d93e1c2c7bda5312f5c25c8fb91dfa9b4/gpt-oss-20b-Q4_K_M.gguf",
+        "sha256": "c27536640e410032865dc68781d80a08b98f8db5e93575919af8ccc0568aeb4f",
+    },
     "Qwen3.5-9B-Q4_K_M.gguf": {
         "title": "Qwen3.5 9B",
         "size": 5680522464,

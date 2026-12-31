@@ -200,7 +200,7 @@ def _probe(host: Host, report: Path):
         read = "document.querySelector('.hero-value')?.textContent || ''"
         for _ in range(600):
             out["objective"] = host.ask(read)
-            if out["objective"] and out["objective"] != "—":
+            if out["objective"] == "1,760":  # numbers count up on the screen
                 break
             time.sleep(0.1)
         if out["objective"] != "1,760":
