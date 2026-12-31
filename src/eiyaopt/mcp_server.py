@@ -74,44 +74,41 @@ def _view() -> str:
     return page.replace("/*TOKENS*/", tokens).replace("<!--SEAL-->", seal.strip())
 
 
-def create_server(workers: Workers | None = None, max_seconds: float = 86400) -> MCPServer:
-    pool = workers or Workers(limit=4)
-    apps = Apps()
-    apps.add_html_resource(
-        VIEW,
-        _view(),
-        title="EiyaOpt",
-        description="Interactive view of an optimization result",
-        prefers_border=True,
-    )
+class _Desk:
+    """What every tool needs: reading models and asking a worker."""
 
-    async def ask(request: dict, **options) -> Any:
+    def __init__(self, workers: Workers | None, max_seconds: float):
+        self.pool, self.max_seconds = workers or Workers(limit=4), max_seconds
+
+    async def ask(self, request: dict, **options) -> Any:
         """Tell the assistant what was wrong, so that it can correct the model itself."""
         try:
-            return await pool.call(request, **options)
+            return await self.pool.call(request, **options)
         except TimeoutError as exc:
             raise ToolError("The solver exceeded its time limit") from exc
         except (ValueError, Busy, WorkerFailed) as exc:
             raise ToolError(str(exc)) from exc
 
-    async def read(model: str) -> dict:
+    async def read(self, model: str) -> dict:
         stripped = model.lstrip()
         form = "json" if stripped.startswith("{") else "text"
         if stripped[:9].lower().startswith(("maximize", "minimize")) and "subject to" in (
             stripped.lower()
         ):
             form = "lp"
-        return await ask({"op": "convert", "content": model, "from": form}, timeout=60)
+        return await self.ask({"op": "convert", "content": model, "from": form}, timeout=60)
 
-    def budget(seconds: float) -> float:
-        return max(0.1, min(seconds, max_seconds))
+    def budget(self, seconds: float) -> float:
+        return max(0.1, min(seconds, self.max_seconds))
 
+
+def _solving(apps: Apps, desk: _Desk):
     @apps.tool(
         resource_uri=VIEW,
         name="solve_optimization",
         title="Solve an optimization model",
         annotations=_READ,
-        description="Find the best plan under limits (LP, MILP, convex QP). Returns a verified"
+        description="Find the best plan under limits (linear, integer, quadratic and nonlinear models). Returns a verified"
         " solution, the binding constraints and a plain-language explanation. Ask the user for"
         " missing numbers before calling. For solves over a minute use submit_job.",
     )
@@ -122,8 +119,8 @@ def create_server(workers: Workers | None = None, max_seconds: float = 86400) ->
         relative_gap: Annotated[float, Field(ge=0, le=1)] = 0,
         language: Lang = "en",
     ) -> Solution:
-        problem = (await read(model))["model"]
-        limit = budget(time_limit)
+        problem = (await desk.read(model))["model"]
+        limit = desk.budget(time_limit)
 
         async def progress(point):
             text = f"best {number(point['objective'])}, bound {number(point['bound'])}"
@@ -131,7 +128,7 @@ def create_server(workers: Workers | None = None, max_seconds: float = 86400) ->
 
         job = {"model": problem, "time_limit": limit, "relative_gap": relative_gap}
         request = {"op": "solve", "job": job, "lang": language}
-        r = await ask(request, timeout=limit + 30, on_progress=progress)
+        r = await desk.ask(request, timeout=limit + 30, on_progress=progress)
         values = {k: v for k, v in r["values"].items() if abs(v) > 1e-9}
         shown = dict(sorted(values.items(), key=lambda kv: -abs(kv[1]))[:500])
         rows = sorted(r["constraints"], key=lambda q: not q["binding"])[:200]
@@ -153,24 +150,15 @@ def create_server(workers: Workers | None = None, max_seconds: float = 86400) ->
             sense=problem["sense"],
         )
 
-    server = MCPServer(
-        "eiyaopt",
-        title="EiyaOpt",
-        version=__version__,
-        description="Optimization solver with verified answers",
-        website_url="https://github.com/Yuma-Ichikawa/EiyaOpt",
-        instructions=(_HERE / "assistant.md").read_text(encoding="utf8"),
-        extensions=[apps],
-        log_level="WARNING",
-    )
 
+def _helping(server: MCPServer, desk: _Desk):
     @server.tool(title="Check a model without solving", annotations=_READ)
     async def check_model(model: Text) -> dict[str, Any]:
         """Parse a model and report its size, class and variables. Use it to catch mistakes and
         to show the user what was understood. Also returns a link that opens it in the Studio."""
-        out = await read(model)
+        out = await desk.read(model)
         problem = out["model"]
-        content = await ask({"op": "export", "model": problem, "to": "text"}, timeout=30)
+        content = await desk.ask({"op": "export", "model": problem, "to": "text"}, timeout=30)
         return {
             "summary": out["summary"],
             "normalized": content["content"][:20000],
@@ -181,8 +169,8 @@ def create_server(workers: Workers | None = None, max_seconds: float = 86400) ->
     async def suggest_relaxation(model: Text) -> dict[str, Any]:
         """For an infeasible model, find the smallest change of the constraint limits that makes
         a plan possible. Present the changes as options for the user to approve."""
-        problem = (await read(model))["model"]
-        return await ask({"op": "relax", "model": problem}, timeout=40)
+        problem = (await desk.read(model))["model"]
+        return await desk.ask({"op": "relax", "model": problem}, timeout=40)
 
     @server.tool(title="Suggest different plans of similar value", annotations=_READ)
     async def suggest_alternatives(
@@ -194,14 +182,14 @@ def create_server(workers: Workers | None = None, max_seconds: float = 86400) ->
     ) -> list[dict[str, Any]]:
         """Find clearly different plans that are nearly as good as the best one. Use it when
         the best plan has drawbacks that the model does not know about."""
-        problem = (await read(model))["model"]
-        job = {"model": problem, "time_limit": budget(20)}
-        r = await ask({"op": "solve", "job": job}, timeout=60)
+        problem = (await desk.read(model))["model"]
+        job = {"model": problem, "time_limit": desk.budget(20)}
+        r = await desk.ask({"op": "solve", "job": job}, timeout=60)
         if not r["values"]:
             raise ToolError(f"There is no plan to vary: {r['status']}")
         r = {k: v for k, v in r.items() if k not in ("explanation", "constraints")}
         request = {"op": "alternatives", "model": problem, "result": r}
-        return await ask(request | {"within": within, "count": count}, timeout=90)
+        return await desk.ask(request | {"within": within, "count": count}, timeout=90)
 
     @server.tool(title="Compare scenarios", annotations=_READ)
     async def compare_scenarios(
@@ -218,10 +206,10 @@ def create_server(workers: Workers | None = None, max_seconds: float = 86400) ->
         """Answer what-if questions by solving named variations of one model."""
         if not 1 <= len(scenarios) <= 50:
             raise ToolError("Pass between 1 and 50 scenarios")
-        problem = (await read(model))["model"]
-        limit = budget(time_limit)
+        problem = (await desk.read(model))["model"]
+        limit = desk.budget(time_limit)
         request = {"op": "compare", "model": problem, "scenarios": scenarios, "time_limit": limit}
-        return await ask(request, timeout=limit * len(scenarios) + 30)
+        return await desk.ask(request, timeout=limit * len(scenarios) + 30)
 
     @server.tool(title="Convert a model", annotations=_READ)
     async def convert_model(
@@ -231,7 +219,7 @@ def create_server(workers: Workers | None = None, max_seconds: float = 86400) ->
     ) -> str:
         """Convert between the text format, JSON, LP, MPS and Python code."""
         request = {"op": "convert", "content": content, "from": source, "to": target}
-        return (await ask(request, timeout=60))["content"]
+        return (await desk.ask(request, timeout=60))["content"]
 
     @server.tool(title="Example models", annotations=_READ)
     async def list_examples(language: Lang = "en") -> list[dict[str, str]]:
@@ -248,46 +236,50 @@ def create_server(workers: Workers | None = None, max_seconds: float = 86400) ->
             for t in catalog(language)
         ]
 
-    if max_seconds > 60:  # queued jobs write to this computer and need a personal deployment
 
-        @server.tool(
-            title="Queue a long solve",
-            annotations=ToolAnnotations(read_only_hint=False, destructive_hint=False),
-        )
-        async def submit_job(
-            model: Text,
-            name: str = "mcp",
-            time_limit: Annotated[float, Field(gt=0, le=604800, description="Seconds")] = 600,
-            threads: Annotated[int, Field(ge=1, le=256)] = 4,
-        ) -> dict[str, Any]:
-            """Queue a solve that may take minutes or hours. Poll it with job_status."""
-            problem = Problem.model_validate((await read(model))["model"])
-            threads = min(threads, os.cpu_count() or 1)
-            ident = jobs.submit_model(problem, name=name, seconds=time_limit, cpus=threads)
-            return {"job_id": ident, "state": "PENDING"}
+def _queueing(server: MCPServer, desk: _Desk):
+    """Queued jobs write to this computer, so only a personal deployment offers them."""
 
-        @server.tool(title="Status of a queued solve", annotations=_READ)
-        def job_status(job_id: int) -> dict[str, Any]:
-            """State of a queued solve, with its result once it has finished."""
-            try:
-                job = jobs.show(job_id)
-            except ValueError as exc:
-                raise ToolError(str(exc)) from exc
-            return {k: job[k] for k in ("id", "name", "state", "elapsed", "reason")} | {
-                "result": jobs.result(job_id)
-            }
+    @server.tool(
+        title="Queue a long solve",
+        annotations=ToolAnnotations(read_only_hint=False, destructive_hint=False),
+    )
+    async def submit_job(
+        model: Text,
+        name: str = "mcp",
+        time_limit: Annotated[float, Field(gt=0, le=604800, description="Seconds")] = 600,
+        threads: Annotated[int, Field(ge=1, le=256)] = 4,
+    ) -> dict[str, Any]:
+        """Queue a solve that may take minutes or hours. Poll it with job_status."""
+        problem = Problem.model_validate((await desk.read(model))["model"])
+        threads = min(threads, os.cpu_count() or 1)
+        ident = jobs.submit_model(problem, name=name, seconds=time_limit, cpus=threads)
+        return {"job_id": ident, "state": "PENDING"}
 
-        @server.tool(
-            title="Cancel a queued solve",
-            annotations=ToolAnnotations(read_only_hint=False, destructive_hint=True),
-        )
-        def cancel_job(job_id: int) -> dict[str, Any]:
-            """Cancel a pending or running job."""
-            try:
-                return {"cancelled": jobs.cancel([str(job_id)])}
-            except ValueError as exc:
-                raise ToolError(str(exc)) from exc
+    @server.tool(title="Status of a queued solve", annotations=_READ)
+    def job_status(job_id: int) -> dict[str, Any]:
+        """State of a queued solve, with its result once it has finished."""
+        try:
+            job = jobs.show(job_id)
+        except ValueError as exc:
+            raise ToolError(str(exc)) from exc
+        return {k: job[k] for k in ("id", "name", "state", "elapsed", "reason")} | {
+            "result": jobs.result(job_id)
+        }
 
+    @server.tool(
+        title="Cancel a queued solve",
+        annotations=ToolAnnotations(read_only_hint=False, destructive_hint=True),
+    )
+    def cancel_job(job_id: int) -> dict[str, Any]:
+        """Cancel a pending or running job."""
+        try:
+            return {"cancelled": jobs.cancel([str(job_id)])}
+        except ValueError as exc:
+            raise ToolError(str(exc)) from exc
+
+
+def _guiding(server: MCPServer):
     @server.resource("eiyaopt://guide", mime_type="text/markdown", title="Modelling guide")
     def guide() -> str:
         return (_HERE / "assistant.md").read_text(encoding="utf8")
@@ -310,6 +302,31 @@ def create_server(workers: Workers | None = None, max_seconds: float = 86400) ->
             "4. Offer one or two useful what-if comparisons."
         )
 
+
+def create_server(workers: Workers | None = None, max_seconds: float = 86400) -> MCPServer:
+    desk, apps = _Desk(workers, max_seconds), Apps()
+    apps.add_html_resource(
+        VIEW,
+        _view(),
+        title="EiyaOpt",
+        description="Interactive view of an optimization result",
+        prefers_border=True,
+    )
+    _solving(apps, desk)
+    server = MCPServer(
+        "eiyaopt",
+        title="EiyaOpt",
+        version=__version__,
+        description="Optimization solver with verified answers",
+        website_url="https://github.com/Yuma-Ichikawa/EiyaOpt",
+        instructions=(_HERE / "assistant.md").read_text(encoding="utf8"),
+        extensions=[apps],
+        log_level="WARNING",
+    )
+    _helping(server, desk)
+    if max_seconds > 60:
+        _queueing(server, desk)
+    _guiding(server)
     return server
 
 

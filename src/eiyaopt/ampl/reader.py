@@ -12,6 +12,7 @@ from ..model import Model
 from ..schema import Problem
 from .binary import unpack
 
+_MOST = 1_000_000  # variables or rows
 _FAR = 1e12  # larger limits mean none
 _LOG10 = math.log(10)
 
@@ -82,106 +83,125 @@ class _Reader:
         low, high = {
             0: lambda: values, 1: lambda: (None, values[0]), 2: lambda: (values[0], None),
             3: lambda: (None, None), 4: lambda: values * 2,
-        }.get(int(kind), lambda: self._unknown("complementarity"))()  # fmt: skip
+        }.get(int(kind), lambda: self.unknown("complementarity"))()  # fmt: skip
         return None if low is None or low <= -_FAR else low, None if (
             high is None or high >= _FAR
         ) else high
 
     @staticmethod
-    def _unknown(what):
+    def unknown(what):
         raise ValueError(f"The nl file uses {what}, which is not supported")
 
 
-def _whole(n: int, header: list[list[int]]) -> set[int]:
-    """Positions of the integer variables, which follow from counts in the header."""
-    in_rows, in_goals, in_both = (*header[4], 0, 0)[:3]
-    binaries, integers, both, rows, goals = (*header[6], 0, 0, 0, 0, 0)[:5]
-    out = set(range(n - binaries - integers, n))
-    out.update(range(in_both - both, in_both))
-    out.update(range(in_rows - rows, in_rows))
-    last = max(in_rows, in_goals)
-    out.update(range(last - goals, last))
-    return out
+class _Header:
+    """Ten lines of counts at the top of the file."""
+
+    def __init__(self, lines: list[str]):
+        rows = [[int(x) for x in line.split() if re.fullmatch(r"-?\d+", x)] for line in lines]
+        self.columns, self.rows, *rest = rows[0]
+        self.logical = len(rest) > 3 and rest[3] > 0
+        self.curved, self.discrete = rows[3], rows[5]
+        if not (0 < self.columns <= _MOST and 0 <= self.rows <= _MOST):
+            raise ValueError("The size of the nl file is not supported")
+
+    def whole(self) -> set[int]:
+        """Positions of the integer variables. They close each group of variables."""
+        in_rows, in_goals, in_both = (*self.curved, 0, 0)[:3]
+        binaries, integers, both, rows, goals = (*self.discrete, 0, 0, 0, 0, 0)[:5]
+        last = max(in_rows, in_goals)
+        out: set[int] = set()
+        for end, count in ((self.columns, binaries + integers), (in_both, both),
+                           (in_rows, rows), (last, goals)):  # fmt: skip
+            out.update(range(end - count, end))
+        return out
+
+
+class _File:
+    """The segments of an nl file, collected until the model can be built."""
+
+    def __init__(self, text: str, name: str, columns, rows):
+        self.read = read = _Reader(text)
+        read.next()
+        head = _Header([read.next() for _ in range(9)])
+        if head.logical:
+            read.unknown("logical constraints")
+        n, m, whole = head.columns, head.rows, head.whole()
+        self.model = Model(name)
+        self.columns = columns if columns and len(columns) == n else [f"x{i}" for i in range(n)]
+        self.rows = rows if rows and len(rows) >= m else [f"c{i}" for i in range(m)]
+        # Variables come first, since expressions need them. Their limits stand further below.
+        read.known = [
+            self.model.var(k, "integer" if i in whole else "continuous", lb=None)
+            for i, k in enumerate(self.columns)
+        ]
+        self.curved, self.straight = [0.0] * m, [0.0] * m
+        self.goal, self.sense, self.gradient = 0.0, 0, 0.0
+        self.sides: list = [(None, None)] * m
+        self.bounds: list = [(None, None)] * n
+
+    def segment(self, line: str):
+        read, kind, arguments = self.read, line[0], line[1:].split()
+        first = int(arguments[0]) if arguments and re.fullmatch(r"-?\d+", arguments[0]) else 0
+        if kind == "C":
+            self.curved[first] = read.expression()
+        elif kind == "O":
+            value = read.expression()
+            if first == 0:
+                self.goal, self.sense = value, int(arguments[1])
+        elif kind == "V":
+            read.known += [0.0] * (first + 1 - len(read.known))
+            part = read.linear(int(arguments[1]))
+            read.known[first] = part + read.expression()
+        elif kind == "J":
+            self.straight[first] = read.linear(int(arguments[1]))
+        elif kind == "G":
+            part = read.linear(int(arguments[1]))
+            self.gradient = part if first == 0 else self.gradient
+        elif kind == "r":
+            self.sides = [read.limits() for _ in self.sides]
+        elif kind == "b":
+            self.bounds = [read.limits() for _ in self.bounds]
+        elif kind in "xdk":  # starting points and column lengths
+            read.at += first
+        elif kind == "S":
+            read.at += int(arguments[1])
+        else:
+            read.unknown(f"the segment “{kind}”")
+
+    def limit(self, name: str, body, low: float | None, high: float | None):
+        if body.is_number:
+            x = body.constant
+            if (low is not None and x < low - 1e-9) or (high is not None and x > high + 1e-9):
+                raise ValueError(f"The constraint {name} can never hold")
+        elif low is not None and low == high:
+            self.model.add(Relation(body - low, "=="), name)
+        else:
+            if high is not None:
+                self.model.add(Relation(body - high, "<="), name)
+            if low is not None:
+                self.model.add(Relation(body - low, ">="), name if high is None else name + "'")
+
+    def problem(self) -> Problem:
+        model = self.model
+        for k, (low, high) in zip(self.columns, self.bounds, strict=True):
+            model.limit(k, low, high)
+        for name, curved, straight, (low, high) in zip(
+            self.rows, self.curved, self.straight, self.sides, strict=False
+        ):
+            self.limit(name, quicksum([curved, straight]), low, high)
+        total = quicksum([self.goal, self.gradient])
+        return (model.maximize if self.sense else model.minimize)(total).problem()
 
 
 def loads(text: str, name: str = "model", columns=None, rows=None) -> Problem:
     """Read the text form of an nl file. Names of variables and rows are optional."""
     if text[:1] != "g":
         raise ValueError("This is not an nl file")
-    read = _Reader(text)
-    read.next()
-    header = [[], *(
-        [int(x) for x in read.next().split() if re.fullmatch(r"-?\d+", x)] for _ in range(9)
-    )]  # fmt: skip
-    n, m = header[1][:2]
-    if n < 1 or n > 1_000_000 or m > 1_000_000:
-        raise ValueError("The size of the nl file is not supported")
-    if len(header[1]) > 5 and header[1][5]:
-        read._unknown("logical constraints")
-    whole = _whole(n, header)
-    model = Model(name)
-    names = columns if columns and len(columns) == n else [f"x{i}" for i in range(n)]
-    labels = rows if rows and len(rows) >= m else [f"c{i}" for i in range(m)]
-    # Variables come first, since expressions need them. Their limits stand further below.
-    read.known = [model.var(k, "integer" if i in whole else "continuous", lb=None)
-                  for i, k in enumerate(names)]  # fmt: skip
-    curved, straight = [0.0] * m, [0.0] * m
-    goal, sense, gradient = 0.0, 0, 0.0
-    limits: list = [(None, None)] * m
-    bounds: list = [(None, None)] * n
-    while read.at < len(read.lines):
-        line = read.next()
-        if not line:
-            continue
-        kind, arguments = line[0], line[1:].split()
-        first = int(arguments[0]) if arguments and re.fullmatch(r"-?\d+", arguments[0]) else 0
-        if kind == "C":
-            curved[first] = read.expression()
-        elif kind == "O":
-            value = read.expression()
-            if first == 0:
-                goal, sense = value, int(arguments[1])
-        elif kind == "V":
-            while len(read.known) <= first:
-                read.known.append(0.0)
-            part = read.linear(int(arguments[1]))
-            read.known[first] = part + read.expression()
-        elif kind == "J":
-            straight[first] = read.linear(int(arguments[1]))
-        elif kind == "G":
-            part = read.linear(int(arguments[1]))
-            gradient = part if first == 0 else gradient
-        elif kind == "r":
-            limits = [read.limits() for _ in range(m)]
-        elif kind == "b":
-            bounds = [read.limits() for _ in range(n)]
-        elif kind in "xdk":
-            read.at += first
-        elif kind == "S":
-            read.at += int(arguments[1])
-        else:
-            read._unknown(f"the segment “{kind}”")
-    for k, (low, high) in zip(names, bounds, strict=True):
-        v = model._vars[k]
-        if v.kind == "integer" and (low, high) == (0, 1):
-            v = v.model_copy(update={"kind": "binary"})
-        model._vars[k] = v.model_copy(update={"lb": low, "ub": high})
-    for i, (low, high) in enumerate(limits):
-        body = quicksum([curved[i], straight[i]])
-        if body.is_number:
-            if (low is not None and body.constant < low - 1e-9) or (
-                high is not None and body.constant > high + 1e-9
-            ):
-                raise ValueError(f"The constraint {labels[i]} can never hold")
-            continue
-        if low is not None and low == high:
-            model.add(Relation(body - low, "=="), labels[i])
-            continue
-        for limit, op, mark in ((high, "<=", ""), (low, ">=", "'" if high is not None else "")):
-            if limit is not None:
-                model.add(Relation(body - limit, op), labels[i] + mark)
-    total = quicksum([goal, gradient])
-    return (model.maximize if sense else model.minimize)(total).problem()
+    file = _File(text, name, columns, rows)
+    while file.read.at < len(file.read.lines):
+        if line := file.read.next():
+            file.segment(line)
+    return file.problem()
 
 
 def _names(path: Path) -> list[str] | None:

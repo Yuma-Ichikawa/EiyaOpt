@@ -36,6 +36,15 @@ class Model(Definitions):
         self._vars[name] = Variable(name=name, kind=kind, lb=lb, ub=ub)
         return Var(self, name)
 
+    def limit(self, x: Var | str, lb: float | None, ub: float | None):
+        """New limits for a variable. A whole number between 0 and 1 becomes binary."""
+        name = x if isinstance(x, str) else x.name
+        kind = self._vars[name].kind
+        if kind == "integer" and (lb, ub) == (0, 1):
+            kind = "binary"
+        self._vars[name] = Variable(name=name, kind=kind, lb=lb, ub=ub)
+        return self
+
     def binary(self, name: str) -> Var:
         return self.var(name, "binary")
 

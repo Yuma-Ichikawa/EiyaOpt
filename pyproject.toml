@@ -5,12 +5,13 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "eiyaopt"
 dynamic = ["version"]
-description = "Optimization for everyone: LP, MILP, QP and QUBO with proofs, a beautiful Studio, desktop apps and MCP tools for AI assistants"
+description = "Optimization for everyone: linear, integer, quadratic and nonlinear models with proofs, a beautiful Studio, desktop apps and MCP tools for AI assistants"
 readme = "README.md"
 requires-python = ">=3.11"
 authors = [{ name = "Yuma Ichikawa" }]
 keywords = [
   "optimization", "solver", "milp", "linear programming", "integer programming", "qubo",
+  "nonlinear programming", "global optimization", "minlp",
   "scheduling", "operations research", "mcp", "ai",
 ]
 classifiers = [
