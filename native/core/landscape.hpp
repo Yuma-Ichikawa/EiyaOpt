@@ -71,8 +71,10 @@ struct Landscape {
     }
     // Sum of what is broken, and whether every limit holds within its tolerance.
     double broken(const std::vector<double>& x, bool& fine) const {
+        return broken(x, fine, share->load(std::memory_order_relaxed));
+    }
+    double broken(const std::vector<double>& x, bool& fine, double allowed) const {
         double sum = 0;
-        const double allowed = share->load(std::memory_order_relaxed);
         fine = true;
         for (int i = 0; i < base.m; ++i) {
             if (defines[i]) continue;

@@ -408,7 +408,16 @@ struct Spatial::Worker {
             lp.load(work);
             if (!status.empty()) lp.install(status);
             const long before = lp.iterations;
-            const LpStatus state = lp.solve(s.cutoff(), 3000 + 20L * work.m, s.stop);
+            LpStatus state = lp.solve(s.cutoff(), 3000 + 20L * work.m, s.stop);
+            const auto unsure = [&] {
+                return state == LpStatus::trouble ||
+                       (state == LpStatus::infeasible &&
+                        !(rigor.excludes(work, lp.ray(), used, s.cutoff()) && !leans(n.b)));
+            };
+            if (!status.empty() && unsure()) {  // once more, without the old basis
+                lp.load(work);
+                state = lp.solve(s.cutoff(), 3000 + 20L * work.m, s.stop);
+            }
             s.pivots += lp.iterations - before;
             if (state == LpStatus::infeasible) {
                 if (rigor.excludes(work, lp.ray(), used, s.cutoff()) && !leans(n.b)) return false;
@@ -602,20 +611,21 @@ struct Spatial::Worker {
     }
     Bounds root;
 
-    // A box that is a single point is decided by looking at the point.
+    // A box in which no function has room left is decided by one point: that of the relaxation,
+    // which is exact here, or the box itself if it is a point.
     bool settled(const Box& n) {
-        std::vector<double> z = middle(n.b);
+        std::vector<double> z = odd ? middle(n.b) : x;
+        bool point = true, fine = false;
         for (int j : land.free) {
-            if (!(n.b.ub[j] - n.b.lb[j] <= 1e-9 * (1 + std::fabs(z[j])))) return false;
+            point = point && n.b.ub[j] - n.b.lb[j] <= 1e-9 * (1 + std::fabs(z[j]));
             if (land.base.integral[j]) z[j] = std::round(z[j]);
         }
-        if (!land.complete(z)) return true;
-        bool fine = false;
-        const double sum = land.broken(z, fine);
+        if (!land.complete(z)) return point;
+        land.broken(z, fine, 1);
         if (fine) s.offer(z);
-        double allowed = 0;
-        for (double v : land.base.allowed) allowed = std::max(allowed, v);
-        return fine || sum > 2 * allowed;
+        if (fine && (point || land.cost(z) <= n.bound + s.room(s.best.load()))) return true;
+        land.broken(z, fine, 2);
+        return point && !fine;
     }
 
     // Fix one integer variable after the other and let the rows react. False if that fails.

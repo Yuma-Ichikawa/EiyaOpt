@@ -238,8 +238,8 @@ Eighty problems with products, powers, logarithms and more from [MINLPLib](https
 <!-- NONLINEAR -->
 | | Proven optimal | Best known value found | Total time |
 | --- | ---: | ---: | ---: |
-| EiyaOpt | 67 of 80 | 75 of 80 | 137 s |
-| EiyaOpt (1 thread) | 68 of 80 | 73 of 80 | 150 s |
+| EiyaOpt | 67 of 80 | 74 of 80 | 137 s |
+| EiyaOpt (1 thread) | 68 of 80 | 75 of 80 | 151 s |
 | SCIP (1 thread) | 69 of 80 | 76 of 80 | 153 s |
 <!-- /NONLINEAR -->
 
