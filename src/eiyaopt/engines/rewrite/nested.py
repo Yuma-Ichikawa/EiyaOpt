@@ -1,4 +1,4 @@
-"""Logarithms of products and quotients as sums of logarithms.
+"""Functions of functions in a simpler form, above all logarithms of products and quotients.
 
 x log(x / (x + y)) becomes x log x - x log(x + y). Terms with the same logarithm are then
 collected, so that s log s with s = x + y appears wherever it can. Such terms are convex or
@@ -11,6 +11,7 @@ import math
 
 from ...expressions import Definitions, Expr, quicksum
 from ...schema import Constraint, Definition, Problem, Product
+from .convexify import needed
 
 
 class _Work:
@@ -72,6 +73,20 @@ class _Work:
             return a + math.log(scale)
         return self.define("log", x)
 
+    def power(self, x: Expr, exponent: float) -> Expr | None:
+        """sqrt(a)^2 is a, and |a|^2 is a^2."""
+        lone = next(iter(x.terms)) if len(x.terms) == 1 and not x.constant else None
+        d = self.origin.get(lone)
+        if d is None or x.terms[lone] <= 0:
+            return None
+        a, scale = Expr(self.made, d.terms, d.constant), x.terms[lone] ** exponent
+        if d.function == "abs" and exponent % 2 == 0:
+            return self.define("power", a, exponent) * scale
+        if d.function == "power" and self.least(a) >= 0:
+            both = d.exponent * exponent
+            return (a if both == 1 else self.define("power", a, both)) * scale
+        return None
+
     def is_log(self, k: str) -> bool:
         return k in self.origin and self.origin[k].function == "log"
 
@@ -101,6 +116,8 @@ class _Work:
             out = self.product(x, self.sum(d.by, d.by_constant))
             self.refresh()
             return out
+        if d.function == "power" and (simple := self.power(x, d.exponent)) is not None:
+            return simple
         by = self.sum(d.by, d.by_constant) if d.function == "max" else None
         return self.define(d.function, x, d.exponent, by)
 
@@ -144,8 +161,13 @@ class _Work:
         return quicksum(parts)
 
 
-def separate(p: Problem) -> Problem:
-    if not any(d.function == "log" for d in p.definitions):
+def simplify(p: Problem) -> Problem:
+    kinds = {d.variable: d.function for d in p.definitions}
+    nested = any(
+        d.function == "power" and any(kinds.get(k) in ("power", "abs") for k in d.terms)
+        for d in p.definitions
+    )
+    if "log" not in kinds.values() and not nested:
         return p
     work = _Work(p)
     for d in p.definitions:
@@ -170,9 +192,19 @@ def separate(p: Problem) -> Problem:
                 x = work.made.lower(work.value[v.name] - edge)
                 name = f"{v.name} {op}"
                 rows.append(Constraint(name=name, terms=x.terms, op=op, rhs=0.0 - x.constant))
+    terms, quadratic = dict(goal.terms), []
+    for (a, b), c in goal.quad.items():
+        same = work.made.find("power", {a: 1.0}, 2.0) if a == b else None
+        if same is None:
+            quadratic.append(Product(a=a, b=b, c=c))
+        else:  # x^2 may cancel with an x^2 that came out of another function
+            terms[same] = terms.get(same, 0.0) + c
+    terms = {k: c for k, c in terms.items() if c}
+    names = [*terms, *(k for q in quadratic for k in (q.a, q.b))]
+    definitions = needed(work.made.made.values(), rows, names)
+    kept = {d.variable for d in definitions}
+    variables = [*p.decisions, *(v for v in work.made.variables() if v.name in kept)]
     return Problem(
-        name=p.name, sense=p.sense, variables=[*p.decisions, *work.made.variables()],
-        constraints=rows, objective=goal.terms, offset=goal.constant,
-        quadratic=[Product(a=a, b=b, c=c) for (a, b), c in goal.quad.items()],
-        definitions=list(work.made.made.values()),
+        name=p.name, sense=p.sense, variables=variables, constraints=rows, objective=terms,
+        offset=goal.constant, quadratic=quadratic, definitions=definitions,
     )  # fmt: skip

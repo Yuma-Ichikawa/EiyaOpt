@@ -7,6 +7,9 @@
 | Claude, Cursor, VS Code, Codex | [Use EiyaOpt from an AI assistant](ai.md) |
 | Jupyter, pandas | A result shows itself as a table. `result.to_frame()` returns a DataFrame. |
 | PuLP | `problem.solve(EiyaOptSolver())` |
+| Pyomo | `SolverFactory("asl:eiyaopt").solve(model)` |
+| AMPL, JuMP | Choose the solver `eiyaopt`. They exchange nl and sol files with it. |
+| NumPy | `minimize(f, bounds)` reads a formula from your function and proves the answer. |
 | Gurobi, CPLEX, HiGHS, SCIP, CBC | Read and write LP and MPS files. |
 | QQA | `pip install "eiyaopt[qqa]"`. Matching models are passed on automatically ([details](gpu.md)). |
 | n8n, Zapier, Make, Power Automate | Call `POST /api/solve`. `/openapi.json` describes it. A cloud service needs a [shared server](operations.md). |
@@ -40,6 +43,18 @@ from eiyaopt.pulp_solver import EiyaOptSolver  # pip install "eiyaopt[pulp]"
 
 problem.solve(EiyaOptSolver(timeLimit=60))
 ```
+
+## Pyomo and AMPL
+
+Pyomo finds the command `eiyaopt` on your path. Nothing else is needed, and nonlinear models work too:
+
+```python
+from pyomo.environ import SolverFactory
+
+SolverFactory("asl:eiyaopt").solve(model, options={"time_limit": 60})
+```
+
+Options are `time_limit`, `relative_gap`, `threads`, `seed` and `engine`. In AMPL, write `option solver eiyaopt; option eiyaopt_options "time_limit=60";`. A single file is solved by `eiyaopt solve model.nl`.
 
 ## HTTP
 

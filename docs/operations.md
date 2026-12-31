@@ -84,9 +84,9 @@ Jobs start in order of arrival as cores become free, and use the model and scrip
 
 **Python package.** Pushing a tag such as `v0.2.0` runs [publish.yml](../.github/workflows/publish.yml). It builds one wheel per platform with the native kernels, tests each of them, and uploads to PyPI through [trusted publishing](https://docs.pypi.org/trusted-publishers/), so no password is stored. Before the first release, register a pending publisher on PyPI with owner `Yuma-Ichikawa`, repository `EiyaOpt`, workflow `publish.yml` and environment `pypi`. Started by hand, the workflow uploads to TestPyPI unless you choose otherwise.
 
-After the first release on PyPI, remove the note about it under “Get started” in the README, add the version badge, and change `plugins/eiyaopt/.mcp.json` from the repository to `eiyaopt[mcp]`.
+After the first release on PyPI, remove the note about it under “Get started” in the README, and change `plugins/eiyaopt/.mcp.json` from the repository to `eiyaopt[mcp]`.
 
-**Desktop apps.** The same tag runs [release.yml](../.github/workflows/release.yml), which builds the apps for macOS (Apple silicon and Intel) and Windows and attaches them to a GitHub release with their checksums. To build one locally:
+**Desktop apps.** The same tag runs [release.yml](../.github/workflows/release.yml), which builds the apps for macOS (Apple silicon and Intel) and Windows and attaches them to a GitHub release with their checksums. The files have no version in their names, so the download buttons in the README always lead to the latest release. To build one locally:
 
 ```bash
 python -m pip install ".[desktop,package]"

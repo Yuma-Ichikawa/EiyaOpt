@@ -143,14 +143,15 @@ def main():
          "--distpath", dist, "--workpath", work / "pyinstaller", "packaging/eiyaopt.spec"],
         cwd=ROOT, check=True,
     )  # fmt: skip
-    label = f"EiyaOpt-{version()}-{sys.platform}-{platform.machine().lower()}"
+    # Names without a version, so that a link to the latest release never changes.
     mac = sys.platform == "darwin"
+    chip = "apple-silicon" if platform.machine() == "arm64" else "intel"
+    label = f"EiyaOpt-mac-{chip}" if mac else "EiyaOpt-windows"
     programs = dist / ("EiyaOpt.app/Contents/MacOS" if mac else "EiyaOpt")
     suffix = ".exe" if os.name == "nt" else ""
     if not args.no_test:
         self_test(programs / f"EiyaOpt{suffix}", programs / f"eiyaopt-cli{suffix}", work)
     if mac:
-        label = label.replace("darwin", "macos")
         stage = work / "dmg"
         shutil.rmtree(stage, ignore_errors=True)
         stage.mkdir(parents=True)
@@ -163,7 +164,6 @@ def main():
         )  # fmt: skip
         shutil.rmtree(stage)
     elif os.name == "nt":
-        label = label.replace("win32", "windows")
         with zipfile.ZipFile(dist / f"{label}-portable.zip", "w", zipfile.ZIP_DEFLATED) as z:
             for path in (dist / "EiyaOpt").rglob("*"):
                 z.write(path, path.relative_to(dist))

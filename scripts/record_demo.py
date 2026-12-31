@@ -3,10 +3,11 @@
     eiyaopt serve &
     python scripts/record_demo.py            # needs playwright, ffmpeg and a token-free Studio
 
-Writes docs/images/{hero,tree,cloud}.gif. hero uses the AI chosen in the running Studio.
+Writes docs/images/{hero,ground,tree,cloud}.gif. hero uses the AI chosen in the running Studio.
 """
 
 import argparse
+import math
 import os
 import subprocess
 import sys
@@ -150,6 +151,29 @@ def hero(browser):
     film.save("hero.gif", 1100)
 
 
+def ground(browser):
+    """Two prices, one goal: the landscape of a nonlinear model, turned by hand."""
+    film = Film(browser, 1240, 760)
+    film.open()
+    page = film.page
+    page.locator(".tile", has_text="Set prices").scroll_into_view_if_needed()
+    film.shoot(0.5)
+    film.click(page.locator(".tile", has_text="Set prices"))
+    page.locator(".surface canvas").wait_for(timeout=20000)
+    film.shoot(2.2)
+    box = page.locator(".surface").bounding_box()
+    x, y = box["x"] + box["width"] * 0.75, box["y"] + box["height"] * 0.55
+    page.mouse.move(x, y)
+    page.mouse.down()
+    for i in range(70):
+        swing = math.sin(i / 70 * math.pi)
+        page.mouse.move(x - 260 * swing, y - 50 * swing)
+        film.shoot(0.04)
+    page.mouse.up()
+    film.shoot(1.6, frozen=True)
+    film.save("ground.gif", 1000, colors=140, fps=16)
+
+
 def watch(browser, name, model, seconds, limit, proof=True):
     """A running search in the full-window 3D view."""
     import eiyaopt
@@ -201,7 +225,7 @@ def cloud(browser):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("only", nargs="*", default=["hero", "tree", "cloud"])
+    parser.add_argument("only", nargs="*", default=["hero", "ground", "tree", "cloud"])
     wanted = parser.parse_args().only
     IMAGES.mkdir(parents=True, exist_ok=True)
     with sync_playwright() as p:
@@ -209,7 +233,7 @@ def main():
         browser = p.chromium.launch(
             args=["--enable-gpu", "--use-angle=metal"] if sys.platform == "darwin" else []
         )
-        for scene in (hero, tree, cloud):
+        for scene in (hero, ground, tree, cloud):
             if scene.__name__ in wanted:
                 scene(browser)
         browser.close()

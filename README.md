@@ -4,7 +4,17 @@
 
 <p align="center">
   <b>Drop your spreadsheets. Get the best plan, and the proof.</b><br>
-  Shifts, deliveries, budgets, production, timetables. No mathematics needed.
+  Shifts, deliveries, budgets, prices, production. No mathematics needed.
+</p>
+
+<p align="center">
+  <a href="https://github.com/Yuma-Ichikawa/EiyaOpt/releases/latest/download/EiyaOpt-mac-apple-silicon.dmg"><img src="https://raw.githubusercontent.com/Yuma-Ichikawa/EiyaOpt/main/docs/images/download-mac.svg" height="60" alt="Download for Mac with Apple silicon"></a>&nbsp;
+  <a href="https://github.com/Yuma-Ichikawa/EiyaOpt/releases/latest/download/EiyaOpt-windows-setup.exe"><img src="https://raw.githubusercontent.com/Yuma-Ichikawa/EiyaOpt/main/docs/images/download-windows.svg" height="60" alt="Download for Windows"></a>&nbsp;
+  <a href="https://github.com/Yuma-Ichikawa/EiyaOpt/releases/latest/download/EiyaOpt-mac-intel.dmg"><img src="https://raw.githubusercontent.com/Yuma-Ichikawa/EiyaOpt/main/docs/images/download-mac-intel.svg" height="60" alt="Download for Mac with Intel"></a>
+</p>
+
+<p align="center">
+  or <code>pip install "eiyaopt[studio]"</code>
 </p>
 
 <p align="center">
@@ -18,8 +28,10 @@
   <a href="#get-started">Get started</a> ·
   <a href="#hand-it-over">Hand it over</a> ·
   <a href="#write-a-model">Write a model</a> ·
+  <a href="#almost-any-goal">Almost any goal</a> ·
   <a href="#performance">Performance</a> ·
-  <a href="#documentation">Documentation</a>
+  <a href="#documentation">Documentation</a> ·
+  <a href="#cite">Cite</a>
 </p>
 
 ![Staff lists are dropped into the Studio, an AI on the same computer reads them, and a proven shift plan appears next to today’s plan](https://raw.githubusercontent.com/Yuma-Ichikawa/EiyaOpt/main/docs/images/hero.gif)
@@ -48,16 +60,24 @@ Next week, drop the new files. The same plan runs again in seconds, without an A
 
 - **It proves its answers.** You always see whether a plan is *proven best* or *the best found so far*, and how far it can be from perfect.
 - **It has a solver of its own.** Small, hard integer programs go to a branch and cut written for speed, whose bounds hold in spite of rounding errors. HiGHS, CP-SAT and a neighborhood search race beside it.
+- **It takes almost any goal.** Linear or curved, smooth or not, with whole numbers or without. If a formula exists, it looks for the global optimum and a proof.
 - **It recognizes your problem.** Schedules, packing, routes and timetables are hard for general solvers in their usual form. EiyaOpt spots the structure and switches to a method made for it.
 - **It says what to change.** If no plan fits, it finds the smallest change that makes one possible.
-- **It works where you work.** Mac and Windows apps, browser, Python, command line, Excel, PuLP, HTTP, and AI assistants through MCP.
+- **It works where you work.** Mac and Windows apps, browser, Python, command line, Excel, PuLP, Pyomo, HTTP, and AI assistants through MCP.
 
 ## Get started
+
+**As an app.** Download it with the buttons at the top, or pick a file from the [latest release](https://github.com/Yuma-Ichikawa/EiyaOpt/releases/latest). Everything is included. The apps are not signed yet, so your system asks once whether to open them: on a Mac under System Settings, Privacy & Security, “Open Anyway”; on Windows under “More info”, “Run anyway”.
+
+**With Python 3.11 or later:**
 
 ```bash
 pip install "eiyaopt[studio]"
 eiyaopt serve --open
 ```
+
+> [!NOTE]
+> If PyPI does not know the name yet, use `pip install "eiyaopt[studio] @ git+https://github.com/Yuma-Ichikawa/EiyaOpt"`.
 
 The Studio opens in your browser. Press **Choose an AI** once, then drop your files. In a terminal:
 
@@ -66,12 +86,6 @@ eiya plan staff.csv need.csv -g "Cover every day at the lowest wages" -o plan.xl
 ```
 
 For Python only, `pip install eiyaopt` is enough.
-
-> [!NOTE]
-> Version 0.2.0 is being prepared for PyPI. Until it is there, install it with
-> `pip install "eiyaopt[studio] @ git+https://github.com/Yuma-Ichikawa/EiyaOpt"`.
-
-**Prefer an app?** Get the `.dmg` for Mac or the `-setup.exe` for Windows from the [releases](https://github.com/Yuma-Ichikawa/EiyaOpt/releases). Before the first release, the latest successful run under [Actions](https://github.com/Yuma-Ichikawa/EiyaOpt/actions) has them too (sign in to GitHub first). The apps are not signed yet, so your system asks once whether to open them: on a Mac under System Settings, Privacy & Security, “Open Anyway”; on Windows under “More info”, “Run anyway”.
 
 ## Write a model
 
@@ -120,13 +134,44 @@ print(plan.status, plan.objective)  # optimal 1760
 print(plan.values)  # {'chair': 22, 'desk': 11, 'rush': 0}
 ```
 
-Conditions, absolute values, maxima, piecewise-linear costs and products of decisions work too. If you already use PuLP, change one line:
+If you already use PuLP or Pyomo, change one line:
 
 ```python
-from eiyaopt.pulp_solver import EiyaOptSolver  # pip install "eiyaopt[pulp]"
-
-problem.solve(EiyaOptSolver(timeLimit=60))
+problem.solve(EiyaOptSolver(timeLimit=60))  # PuLP, from eiyaopt.pulp_solver
+SolverFactory("asl:eiyaopt").solve(model)  # Pyomo
 ```
+
+## Almost any goal
+
+Write `exp`, `log`, `sqrt`, `sin`, `cos`, `tanh`, `abs`, `max`, `min`, products, quotients and powers wherever you like, in the goal and in the limits:
+
+```
+# Two prices that influence each other
+max: (red - 12) * 900 exp(0.01 blue - 0.05 red) + (blue - 20) * 1400 exp(0.01 red - 0.05 blue)
+stock: 900 exp(0.01 blue - 0.05 red) + 1400 exp(0.01 red - 0.05 blue) <= 420
+red <= 90
+blue <= 90
+```
+
+![The Studio solves a pricing model and shows its landscape: a hill in 3D whose dim part breaks the stock limit, with a pin on the best prices](https://raw.githubusercontent.com/Yuma-Ichikawa/EiyaOpt/main/docs/images/ground.gif)
+
+Such goals have hills and valleys, and most methods stop in the first valley. EiyaOpt divides the whole range into boxes, bounds each of them, and stops when no box can hold anything better.
+
+A Python function works as well. If it only calculates, EiyaOpt reads its formula and proves the answer:
+
+```python
+import numpy as np
+from eiyaopt import minimize
+
+
+def valley(x):  # Rosenbrock's function, a classic trap
+    return np.sum(100 * (x[1:] - x[:-1] ** 2) ** 2 + (1 - x[:-1]) ** 2)
+
+
+minimize(valley, [(-5, 5)] * 100)  # optimal 0, at (1, 1, ..., 1)
+```
+
+A function that calls a simulation or branches on its arguments cannot be read. It is sampled instead, and the result says that nothing is proven.
 
 ## Inside your AI assistant
 
@@ -186,6 +231,20 @@ A few dozen rows can keep a solver busy for a long time. This is what our own br
 
 We used these four while building the solver, so read them as its strong side and not as an average.
 
+### Curved goals and limits
+
+Eighty problems with products, powers, logarithms and more from [MINLPLib](https://www.minlplib.org/), set aside before any tuning, 10 seconds each:
+
+<!-- NONLINEAR -->
+| | Proven optimal | Best known value found | Total time |
+| --- | ---: | ---: | ---: |
+| EiyaOpt | 67 of 80 | 75 of 80 | 137 s |
+| EiyaOpt (1 thread) | 68 of 80 | 73 of 80 | 150 s |
+| SCIP (1 thread) | 69 of 80 | 76 of 80 | 153 s |
+<!-- /NONLINEAR -->
+
+SCIP is among the strongest open solvers for this class. On these small problems, with one thread each, the two are level: each proves a few that the other does not.
+
 ### General integer programs
 
 Eighteen instances of [MIPLIB 2017](https://miplib.zib.de/), set aside before any tuning, 20 seconds each:
@@ -209,7 +268,7 @@ Measured once on an Apple M2. All results, the conditions and the scripts are in
 | | |
 | --- | --- |
 | **Spreadsheets** | Open and save Excel files. Paste cells from Excel, Numbers or Google Sheets |
-| **Solvers** | Read and write LP and MPS. Use it from PuLP |
+| **Solvers** | Read and write LP and MPS. Use it from PuLP, and from Pyomo, JuMP or AMPL through nl files |
 | **Notebooks** | Results show as tables in Jupyter and convert to pandas |
 | **AI assistants** | MCP over stdio and HTTP, with an interactive result inside the chat |
 | **Automation** | HTTP API with OpenAPI, command line with JSON output |
@@ -229,6 +288,51 @@ Measured once on an Apple M2. All results, the conditions and the scripts are in
 | see the measurements | [Benchmarks](https://github.com/Yuma-Ichikawa/EiyaOpt/blob/main/benchmarks/README.md) |
 | know the rules of the interface | [Studio design system](https://github.com/Yuma-Ichikawa/EiyaOpt/blob/main/docs/design-system.md) |
 | contribute | [Contributing](https://github.com/Yuma-Ichikawa/EiyaOpt/blob/main/CONTRIBUTING.md), [Changelog](https://github.com/Yuma-Ichikawa/EiyaOpt/blob/main/CHANGELOG.md) |
+
+## Cite
+
+If EiyaOpt helps your research, please cite it. `eiya cite` prints the same entries, and GitHub shows them under “Cite this repository”.
+
+```bibtex
+@software{ichikawa2026eiyaopt,
+  author  = {Ichikawa, Yuma},
+  title   = {{EiyaOpt}: Optimization with proofs},
+  year    = {2026},
+  version = {0.2.0},
+  url     = {https://github.com/Yuma-Ichikawa/EiyaOpt}
+}
+```
+
+Quadratic binary models are searched by quasi-quantum annealing ([QQA](https://github.com/Yuma-Ichikawa/QQA4CO)). If a result names the engine `qubo`, please cite the first paper too. The other two introduce the continuous relaxations that it builds on.
+
+```bibtex
+@inproceedings{ichikawa2025optimization,
+  title     = {Optimization by Parallel Quasi-Quantum Annealing with Gradient-Based Sampling},
+  author    = {Ichikawa, Yuma and Arai, Yamato},
+  booktitle = {The Thirteenth International Conference on Learning Representations},
+  year      = {2025},
+  url       = {https://openreview.net/forum?id=9EfBeXaXf0}
+}
+
+@inproceedings{ichikawa2024controlling,
+  title     = {Controlling Continuous Relaxation for Combinatorial Optimization},
+  author    = {Ichikawa, Yuma},
+  booktitle = {Advances in Neural Information Processing Systems},
+  volume    = {37},
+  pages     = {47189--47216},
+  year      = {2024},
+  doi       = {10.52202/079017-1495}
+}
+
+@article{ichikawa2025continuous,
+  title   = {Continuous Parallel Relaxation for Finding Diverse Solutions in Combinatorial Optimization Problems},
+  author  = {Ichikawa, Yuma and Iwashita, Hiroaki},
+  journal = {Transactions on Machine Learning Research},
+  issn    = {2835-8856},
+  year    = {2025},
+  url     = {https://openreview.net/forum?id=ix33zd5zCw}
+}
+```
 
 ## License
 

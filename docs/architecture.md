@@ -7,7 +7,9 @@ flowchart LR
   A[Formula, Excel,<br>LP, MPS, Python] --> B[One validated model]
   B --> C{Known structure?}
   C -- yes --> D[Specialized method]
-  C -- no --> E[Race of solvers<br>sharing one board]
+  C -- linear --> E[Race of solvers<br>sharing one board]
+  C -- curved --> H[Search over boxes]
+  H --> F
   D --> F[Check against<br>the original model]
   E --> F
   F --> G[Plan, bound<br>and explanation]
@@ -52,6 +54,7 @@ int A
 
 - Names are unique, 1 to 256 characters long, in any language. A variable is continuous, at least 0 and unbounded above unless you say otherwise. An explicit `null` removes a bound.
 - `sense` is `min` or `max`. `op` is `<=`, `>=` or `==`. Terms are sparse: a variable that is not listed has coefficient 0. `quadratic` entries such as `{"a": "x", "b": "y", "c": 3}` add 3xy to the objective. Repeat a name to square it.
+- `definitions` hold nonlinear functions. Each one is a variable that equals a function of the others, such as `{"variable": "exp#1", "function": "exp", "terms": {"x": 2}, "constant": 1}` for exp(2x + 1). You rarely write them yourself: formulas such as `min: exp(2 x + 1) / y` and expressions in Python create them. Functions are `product`, `max`, `power`, `exp`, `log`, `sin`, `cos`, `tanh` and `abs`. The others are built from these.
 - Infinite numbers, unknown fields, undefined variables, duplicate keys and crossed bounds are rejected with the place and the reason.
 
 ## Choosing a method
@@ -73,6 +76,7 @@ int A
 | `qubo` | Unconstrained binary quadratic models, including maximum cut. [QQA](https://github.com/Yuma-Ichikawa/QQA4CO) searches ([details](gpu.md)). Up to 300 variables, a proof is attempted as well. |
 | `decomposition` | Models that fall into independent parts. Each part is solved on its own and the bounds add up. |
 | `highs` | LPs and convex QPs. As an explicit choice it is the baseline for comparisons and uses one thread unless you set `threads`. |
+| `spatial` | Everything curved: nonconvex products and nonlinear functions, with or without whole numbers. See below. |
 | `eiya` | Small and hard mixed-integer models. Our own branch and cut, see below. |
 | `portfolio` | Every other mixed-integer model. See below. |
 
@@ -104,7 +108,7 @@ Three translations make CP-SAT useful more often:
 
 - **Routes.** Rows of the Miller–Tucker–Zemlin kind, for loads, times or positions, together with one arrival and one departure per stop, describe vehicle routes through a depot. CP-SAT then gets a routing constraint, with the loads and times attached. Again the rows already imply it. If a single row is missing, nothing is added.
 
-Products with a binary variable are replaced by four exact inequalities. Products of continuous variables go to HiGHS if an eigenvalue test shows that the objective is convex, and are refused with an explanation if it does not.
+Products with a binary variable, absolute values and maxima with known limits are replaced by exact inequalities. If nothing curved is left after that, the race takes the model.
 
 With `threads=1`, only HiGHS runs and the same input and seed repeat the same steps. With more threads, the order of arrival can change which of several equally good solutions you get.
 
@@ -118,6 +122,23 @@ With `threads=1`, only HiGHS runs and the same input and seed repeat the same st
 - **Threads.** Every worker dives on its own and hands out its oldest nodes, so nobody waits.
 - **Rounding.** A branch is cut off only if its bound survives a worst-case analysis of the rounding errors ([Neumaier and Shcherbina, 2004](https://doi.org/10.1007/s10107-003-0433-3)). The result then says `rigorous`.
 - **Guidance.** While it runs, HiGHS presolves the model and collects cuts. If its root bound is clearly better, the search starts again from there.
+
+## Curved models
+
+A curved goal can have many valleys. A local method reports the first one it falls into. [`spatial.hpp`](../native/core/spatial.hpp) looks at all of them, and at the end it knows which one is deepest.
+
+- **Boxes.** The ranges of all decisions form a box. On a box, every function lies between straight lines, so a linear program bounds the goal. Where the bound is not good enough, the box is divided, until no box can hold anything better than the best plan. This is spatial branch and bound, as in BARON, SCIP and others.
+- **The best lines.** For a line with slope s, all that matters is the smallest and largest value of f(x) − s x on an interval. Every function here has a closed form for it, so every line is valid by construction, and the best slope at a point is that of the convex envelope.
+- **Convexity as a whole.** Norms, softmax and x²/y are convex although their parts are not. They get tangent planes. Quadratic forms are written as sums of squares where that shows convexity. Close to the best plan, second derivatives are bounded with interval arithmetic, and once the goal, together with the limits at their prices, is known to be convex on a box, one plane finishes it.
+- **Shorter ranges.** Limits spread through sums and functions in both directions, reduced costs cut off what costs too much, and linear programs shorten ranges for all boxes at once.
+- **Rewriting.** log(x/y) becomes log x − log y, terms with the same logarithm are collected, equations with few terms remove decisions, and equations are multiplied by variables where the products exist already ([Sherali and Adams](https://doi.org/10.1137/0403036)).
+- **Good plans early.** Sequential linear programs and L-BFGS start from many points, and from the solutions of the relaxations.
+
+The answer is `optimal` if the bound is within a millionth of the value, or within 1e-7 for values near zero. Decisions without limits are fine if the goal itself keeps them from running away. Otherwise EiyaOpt returns the best plan found and asks for limits.
+
+The relaxations use dense linear algebra. Up to a few hundred functions the search is fast. Beyond a few thousand it still improves a plan, but rarely proves it. Models that fall into independent parts are solved part by part, whatever their size.
+
+`minimize(f, bounds)` calls your Python function with decisions instead of numbers. If that yields a formula, all of the above applies. If not, adaptive differential evolution and local searches sample the function, and the result is never called optimal.
 
 ## Checking the answer
 
@@ -142,7 +163,8 @@ $$\sum_i y_i + \sum_j \max\{0, c_j - (A^T y)_j\}.$$
 
 ## Limits
 
-- One objective and linear constraints. Quadratic constraints, general nonlinear functions, SOS and semicontinuous variables are out of scope. Conditions, absolute values, maxima and piecewise-linear functions are available through helpers in `Model`, which make them linear exactly.
+- One objective. SOS and semicontinuous variables are out of scope. Conditions and piecewise-linear functions are available through helpers in `Model`, which make them linear exactly.
+- LP and MPS files cannot hold nonlinear functions. Save such models as formula text, JSON or Python.
 - Coefficients and bounds up to 1e12 in absolute value, and nonzero coefficients above 1e-12. Mixed units can still cause numerical trouble. Choose units so that typical numbers are neither tiny nor huge.
 - LP and MPS files are read by HiGHS. After importing a file with unusual extensions, compare the direction, constant and number of rows. MPS files that maximize should say so with OBJSENSE.
 - The time limit is cooperative. Conversion, some native code and the final check can run a little over.

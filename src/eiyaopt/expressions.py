@@ -204,9 +204,9 @@ def _product(a: Expr, b: Expr) -> Expr:
         # Multiplying out would hide what belongs together, and bounds would suffer.
         owner = _owner(a, b)
         a, b = owner.lower(a), owner.lower(b)
+        if (a.terms, a.constant) == (b.terms, b.constant):
+            return owner.define("power", a, 2.0)
         if not (_single(a) and _single(b)):
-            if (a.terms, a.constant) == (b.terms, b.constant):
-                return owner.define("power", a, 2.0)
             return owner.define("product", a, by=b)
     elif (a.terms, a.constant) == (b.terms, b.constant):
         return a**2
@@ -275,6 +275,11 @@ class Definitions:
     def _key(function, terms, constant, exponent, by, by_constant):
         return (function, tuple(sorted(terms.items())), constant, exponent,
                 tuple(sorted(by.items())), by_constant)  # fmt: skip
+
+    def find(self, function: str, terms, exponent=None) -> str | None:
+        """The variable of a function that exists already."""
+        d = self.made.get(self._key(function, terms, 0.0, exponent, {}, 0.0))
+        return d and d.variable
 
     def taken(self, name: str) -> bool:
         return False

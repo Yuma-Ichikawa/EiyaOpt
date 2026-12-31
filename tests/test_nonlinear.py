@@ -26,6 +26,7 @@ from eiyaopt import (
 )
 from eiyaopt.definitions import complete
 from eiyaopt.engines.rewrite import blocks, functions, squares
+from eiyaopt.engines.rewrite.nested import simplify
 from eiyaopt.engines.solvers import spatial
 from eiyaopt.export import export
 from eiyaopt.landscape import survey
@@ -240,6 +241,24 @@ def test_quadratic_forms_become_squares():
         total += sum(d * (sum(a * at[k] for k, a in f.items()) + s) ** 2 for d, f, s in found)
         x, y = at["x"], at["y"]
         assert total == pytest.approx((x - y) ** 2 - 2 * x + y + at["u"] * at["v"])
+
+
+def test_nested_functions_become_simpler():
+    p = parse(
+        "min: x log(x / (x + y)) + y log(y / (x + y)) + sqrt(x^2 + 1)^2 - x^2 + abs(x - y)^2"
+        "\nx + y >= 1\nx <= 4\ny <= 4"
+    )
+    q = simplify(p)
+    assert {d.function for d in q.definitions} == {"power", "product", "log"}
+    assert all(len(d.by) == 1 for d in q.definitions if d.function == "product")
+    for x, y in ((0.5, 0.7), (3, 1)):
+        at = {"x": x, "y": y}
+        assert evaluate(q, at) == pytest.approx(evaluate(p, at))
+    r = solve(p)
+    assert r.status == "optimal"
+    assert solve(parse("max: x^2 - sqrt(x^2 + 0.1)^2\n-5 <= x <= 5")).objective == pytest.approx(
+        -0.1
+    )
 
 
 def test_independent_functions_are_solved_apart():

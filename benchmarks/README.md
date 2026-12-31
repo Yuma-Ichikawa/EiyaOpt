@@ -1,6 +1,6 @@
 # Benchmarks
 
-Three scripts measure three different things. [structured.py](structured.py) uses combinatorial problems written the way a textbook would. [compare.py](compare.py) uses general mixed-integer programs from MIPLIB. Both compare EiyaOpt with HiGHS and SCIP, and with Gurobi if you have a license. [run.py](run.py) measures what the specialized methods gain on small synthetic problems.
+Four scripts measure four different things. [structured.py](structured.py) uses combinatorial problems written the way a textbook would. [compare.py](compare.py) uses general mixed-integer programs from MIPLIB. Both compare EiyaOpt with HiGHS and SCIP, and with Gurobi if you have a license. [nonlinear.py](nonlinear.py) uses nonlinear and nonconvex problems from MINLPLib. [run.py](run.py) measures what the specialized methods gain on small synthetic problems.
 
 **Conditions.** Apple M2 with 8 cores and 24 GB of memory. 20 seconds per problem, one run each, target gap 0. EiyaOpt and HiGHS use 8 threads. SCIP uses one, because the packaged version searches a single tree. Every returned point is checked against the original rows.
 
@@ -48,6 +48,20 @@ Every solver gets the same linear model. For maximum cut, EiyaOpt gets the quadr
 These problems were chosen because they suit the specialized methods. They do not describe the speed on arbitrary models.
 
 The EiyaOpt rows were measured again after its last change. HiGHS and SCIP keep their earlier runs on the same machine.
+
+## Curved goals and limits
+
+160 solved nonlinear problems of [MINLPLib](https://www.minlplib.org) with at most 100 variables and 100 rows, chosen by the hash of their names and split into a development and a holdout half ([list](nonlinear.json)). This is the holdout half, with 10 seconds per problem. SCIP searches a single tree here. A proof counts only if its value agrees with the best known one.
+
+<!-- NONLINEAR -->
+| | Proven optimal | Best known value found | Total time |
+| --- | ---: | ---: | ---: |
+| EiyaOpt | 67 of 80 | 75 of 80 | 137 s |
+| EiyaOpt (1 thread) | 68 of 80 | 73 of 80 | 150 s |
+| SCIP (1 thread) | 69 of 80 | 76 of 80 | 153 s |
+<!-- /NONLINEAR -->
+
+Six problems ran at the same time on one thread each, and one at a time with eight threads. The rows of single problems are in [reports/nonlinear.json](reports/nonlinear.json). Repeat it with `python benchmarks/nonlinear.py --set holdout`.
 
 ## Small and hard
 

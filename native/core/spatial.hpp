@@ -24,7 +24,7 @@ namespace eiya {
 struct Box {
     Bounds b;
     double bound = -inf;
-    int depth = 0;
+    int depth = 0, split = -1;  // the variable whose division made this box
     std::int64_t id = 0, parent = 0;
     std::shared_ptr<const std::vector<Line>> lines;
     std::shared_ptr<const std::vector<Plane>> planes;
@@ -52,7 +52,7 @@ public:
     std::atomic<double> best{inf}, bound{-inf};
     std::atomic<bool> finished{false}, exhausted{false}, endless{false}, unlimited{false};
 
-    Spatial(Landscape l, Settings s) : land(std::move(l)), settings(s) { trace(), lattice(); }
+    Spatial(Landscape l, Settings s) : land(std::move(l)), settings(s) { trace(), lattice(), records_.resize(land.base.n); }
     ~Spatial() { halt(); }
     void start() { main_ = std::thread([this] { run(); }); }
     void halt() {
@@ -103,6 +103,19 @@ private:
             if (lost || all.size() > few) all.clear();
             behind_[c.out] = std::move(all);
         }
+    }
+    // How much of the open gap the division of a variable has closed so far.
+    struct Record { double sum = 0; int count = 0; };
+    std::mutex record_mutex_;
+    std::vector<Record> records_;
+    void learn(int j, double share) {
+        std::lock_guard<std::mutex> lock(record_mutex_);
+        records_[j].sum += std::min(1.0, std::max(0.0, share));
+        ++records_[j].count;
+    }
+    Record record(int j) {
+        std::lock_guard<std::mutex> lock(record_mutex_);
+        return records_[j];
     }
     struct Later {
         bool operator()(const Box& a, const Box& b) const { return a.bound > b.bound; }
@@ -510,8 +523,15 @@ struct Spatial::Worker {
             for (int j : decisions)
                 if (wide(j)) scores[j] += score * width(j) / (all + 1e-300);
         }
+        ranking.clear();
         for (int j = 0; j < p.n; ++j)
-            if (scores[j] > most) most = scores[j], best = j;
+            if (scores[j] > 0) ranking.push_back(j);
+        const std::size_t top = std::min<std::size_t>(ranking.size(), 6);
+        std::partial_sort(ranking.begin(), ranking.begin() + top, ranking.end(),
+                          [&](int i, int j) { return scores[i] > scores[j]; });
+        ranking.resize(top);
+        if (top) best = ranking[0];
+        if (top > 1 && std::isfinite(s.best.load())) best = experienced(n, scores);
         if (best < 0) {  // the relaxation is exact here, or nothing is left to divide
             double widest = 1e-9;
             for (const Curve& c : land.curves) {
@@ -524,19 +544,79 @@ struct Spatial::Worker {
             if (best >= 0) at = middle(n.b)[best];
             return best;
         }
+        at = place(n, best);
+        return best;
+    }
+    std::vector<int> ranking;
+
+    // Where to divide the range of a variable.
+    double place(const Box& n, int best) const {
         const double l = n.b.lb[best], u = n.b.ub[best], w = u - l;
         if (!std::isfinite(w)) {  // outwards in growing steps
             const double near = std::min(std::max(x[best], -1e5), 1e5);
-            at = std::isfinite(l)   ? l + std::max({1.0, std::fabs(l), near - l})
-                 : std::isfinite(u) ? u - std::max({1.0, std::fabs(u), u - near})
-                                    : near;
-            return best;
+            return std::isfinite(l)   ? l + std::max({1.0, std::fabs(l), near - l})
+                   : std::isfinite(u) ? u - std::max({1.0, std::fabs(u), u - near})
+                                      : near;
         }
-        at = 0.7 * x[best] + 0.3 * (0.5 * (l + u));
-        at = std::min(std::max(at, l + 0.12 * w), u - 0.12 * w);
-        return best;
+        const double at = 0.7 * x[best] + 0.3 * (0.5 * (l + u));
+        return std::min(std::max(at, l + 0.12 * w), u - 0.12 * w);
+    }
+
+    // Among promising variables, take the one whose division has closed most of the gap. Without
+    // experience, try both halves: a poor choice high up in the tree multiplies all work below.
+    int experienced(const Box& n, const std::vector<double>& scores) {
+        double most = -1;
+        int choice = ranking[0];
+        const std::vector<int> candidates = ranking;
+        for (int j : candidates) {
+            if (scores[j] < 0.02 * scores[candidates[0]]) break;
+            Record r = s.record(j);
+            if (r.count < 8 && n.depth < 30) {
+                attempt(n, j);
+                r = s.record(j);
+            }
+            const double value = (r.count ? r.sum / r.count : 0) + 1e-3 * scores[j] / scores[candidates[0]];
+            if (value > most) most = value, choice = j;
+        }
+        return choice;
+    }
+    void attempt(const Box& n, int j) {
+        const std::vector<Line> lines_before = lines;
+        const std::vector<Plane> planes_before = planes;
+        const std::vector<double> x_before = x;
+        const long odd_before = odd;
+        const double at = place(n, j), gap = s.cutoff() - n.bound;
+        const bool integer = land.base.integral[j];
+        for (bool up : {false, true}) {
+            Box child;
+            child.b = n.b;
+            child.bound = n.bound;
+            child.depth = n.depth + 1;
+            if (up) child.b.lb[j] = integer ? std::floor(at) + 1 : at;
+            else child.b.ub[j] = integer ? std::floor(at) : at;
+            lines = lines_before, planes = planes_before, x = x_before;
+            const bool open = child.b.lb[j] <= child.b.ub[j] && shrink(child.b, 4) && relax(child, 1);
+            if (gap > 0) s.learn(j, open ? (child.bound - n.bound) / gap : 1);
+        }
+        lines = lines_before, planes = planes_before, x = x_before, odd = odd_before;
     }
     Bounds root;
+
+    // A box that is a single point is decided by looking at the point.
+    bool settled(const Box& n) {
+        std::vector<double> z = middle(n.b);
+        for (int j : land.free) {
+            if (!(n.b.ub[j] - n.b.lb[j] <= 1e-9 * (1 + std::fabs(z[j])))) return false;
+            if (land.base.integral[j]) z[j] = std::round(z[j]);
+        }
+        if (!land.complete(z)) return true;
+        bool fine = false;
+        const double sum = land.broken(z, fine);
+        if (fine) s.offer(z);
+        double allowed = 0;
+        for (double v : land.base.allowed) allowed = std::max(allowed, v);
+        return fine || sum > 2 * allowed;
+    }
 
     // Fix one integer variable after the other and let the rows react. False if that fails.
     bool settle_integers(Bounds b) {
@@ -569,6 +649,16 @@ struct Spatial::Worker {
 
     // Work on one box. True if `next` holds a child to go on with at once.
     bool handle(Box n, Box& next, bool dive) {
+        const double before = n.bound, limit = s.cutoff();
+        divided = false;
+        const bool more = process(n, next, dive);
+        if (n.split >= 0 && std::isfinite(limit) && limit > before && std::isfinite(before))
+            s.learn(n.split, divided ? (n.bound - before) / (limit - before) : 1);
+        return more;
+    }
+    bool divided = false;
+
+    bool process(Box& n, Box& next, bool dive) {
         ++s.nodes;
         if (!std::isfinite(s.best.load()) && *land.share < 1 &&
             (s.nodes > 20000 || seconds_since(s.began_) > 0.3 * s.settings.seconds))
@@ -594,6 +684,7 @@ struct Spatial::Worker {
         double at = 0;
         if (odd) x = middle(n.b);
         const int j = choose(n, at);
+        if (j < 0 && settled(n)) { s.draw(n, 2); return false; }
         if (j < 0) {
             // Too small to divide. Its bound stays part of the answer.
             ++s.unproven;
@@ -601,6 +692,7 @@ struct Spatial::Worker {
             s.lost_ = std::min(s.lost_, n.bound);
             return false;
         }
+        divided = true;
         s.draw(n, 1);
         auto shared = std::make_shared<const std::vector<Line>>(lines);
         auto flat = planes.empty() ? nullptr : std::make_shared<const std::vector<Plane>>(planes);
@@ -612,6 +704,7 @@ struct Spatial::Worker {
             child.bound = n.bound;
             child.depth = n.depth + 1;
             child.parent = n.id;
+            child.split = j;
             child.lines = shared;
             child.planes = flat;
             child.convex = n.convex;

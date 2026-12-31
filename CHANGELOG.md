@@ -12,6 +12,8 @@
 **Solving**
 
 - Added a branch and cut of our own in C++ (engine `eiya`): dual simplex with exact steepest edge, mixed-integer rounding and flow cover cuts, strong branching, parallel search, and bounds that hold in spite of rounding. It runs alone or in the race.
+- Added global optimization of nonlinear and nonconvex models (engine `spatial`), our own spatial branch and bound in C++. Products, quotients, powers, `exp`, `log`, `sqrt`, `sin`, `cos`, `tan`, `tanh`, `abs`, `max` and `min` work in the objective and in constraints, with continuous and whole numbers.
+- Added `minimize(f, bounds)` and `maximize(f, bounds)` for Python functions. NumPy formulas are read and proven, everything else is sampled.
 - Added `portfolio`: HiGHS, CP-SAT and neighborhood search run together and share solutions and bounds. SCIP can join on larger machines (`eiyaopt[scip]`).
 - Added recognizers that find scheduling, bin packing, cutting stock, traveling salesman, graph coloring, machine balancing, independent sets, vertex cover and maximum cut inside textbook formulations and switch to a method made for them.
 - Vehicle routes with loads or time windows are recognized, and CP-SAT gets a routing constraint for them.
@@ -30,10 +32,13 @@
 
 - The search is shown live in 3D: branch and cut as a growing tree, QQA as a cloud that decides. Computers without a graphics processor get a chart.
 - Rebuilt the Studio on one [design system](docs/design-system.md), in English and Japanese, with dark mode and phone layouts. A red えいや！ seal marks proven answers.
+- Models with two or more curved decisions show their landscape in 3D, with contour lines, limits and the best point.
 - Added desktop apps for macOS and Windows.
 - Added the `.eiya` text format and export to LP, MPS and Python.
 - Added what-if sliders, other plans of similar value, Excel files and HTML reports.
 - Added `EiyaOptSolver` for PuLP.
+- Added nl files, in text and binary form, and the AMPL calling convention, so Pyomo, JuMP and AMPL can use EiyaOpt as a solver.
+- Added `CITATION.cff`, `cite()` and `eiya cite`.
 - Added a job queue with the commands of Slurm: `sbatch`, `squeue`, `scancel`, `sacct`, `srun`, `scontrol`.
 
 **AI**

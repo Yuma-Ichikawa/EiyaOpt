@@ -142,11 +142,11 @@ class _Work:
         return out
 
 
-def _needed(definitions, rows, goal):
+def needed(definitions, rows, goal):
     """Definitions that something refers to, or whose variable has limits of its own."""
-    used = {k for r in rows for k in r.terms} | goal.keys()
+    used = {k for r in rows for k in r.terms} | set(goal)
     out = []
-    for d in reversed(definitions):
+    for d in reversed(list(definitions)):
         # Functions with a domain say something even if nobody uses their value.
         partial = d.function == "log" or d.function == "power" and d.exponent != 2
         if d.variable in used or partial:
@@ -165,7 +165,7 @@ def convexify(p: Problem) -> Problem:
     } & {d.variable for d in p.definitions}  # fmt: skip
     definitions = list(work.made.made.values())
     if not limited:
-        definitions = _needed(definitions, rows, goal)
+        definitions = needed(definitions, rows, goal)
     kept = {d.variable for d in definitions}
     variables = [*p.decisions, *(v for v in work.made.variables() if v.name in kept)]
     if limited:

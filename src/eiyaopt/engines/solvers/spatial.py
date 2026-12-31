@@ -18,7 +18,7 @@ from ...verify import evaluate, verify
 from .. import view
 from ..rewrite.convexify import convexify
 from ..rewrite.eliminate import eliminate
-from ..rewrite.logs import separate
+from ..rewrite.nested import simplify
 
 try:
     from eiyaopt import _spatial
@@ -175,7 +175,7 @@ def run(p: Problem, o: Options, deadline: float, *, start, cancel=None, emit=Non
         raise ValueError(
             "Nonlinear models need the native kernels. Install a C++ compiler or a wheel"
         )
-    small, restore = eliminate(separate(p))
+    small, restore = eliminate(simplify(p))
     flat = Flat(convexify(small))
     threads = o.threads or min(8, os.cpu_count() or 1)
     gap = max(TOLERANCE, o.relative_gap)
