@@ -116,7 +116,7 @@ export function supported() {
 }
 
 export class Scene {
-  constructor(canvas, onslow = () => {}) {
+  constructor(canvas, onslow = () => false) {
     this.canvas = canvas;
     this.onslow = onslow;
     this.gl = canvas.getContext("webgl2", { alpha: false, antialias: true, powerPreference: "low-power" });
@@ -390,7 +390,7 @@ export class Scene {
     const frame = now => {
       if (!this.canvas.isConnected || document.hidden) { this.running = false; return; }
       this.slow = now - this.last > 300 ? this.slow + 1 : 0;
-      if (this.slow > 5) { this.running = false; this.onslow(); return; }
+      if (this.slow > 5 && this.onslow()) { this.running = false; return; }
       const dt = Math.min(0.05, (now - this.last) / 1000);
       this.last = now;
       this.idle += dt;

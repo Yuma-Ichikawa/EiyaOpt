@@ -108,26 +108,29 @@ def test_stops_on_request_and_keeps_the_best_plan():
 
 
 def test_the_tree_can_be_drawn():
-    rng = random.Random(2)
-    m = Model()
-    x = [m.integer(f"x{i}", ub=9) for i in range(20)]
-    for _ in range(8):
-        m.add(quicksum(rng.randint(10, 60) * v for v in x) <= 900)
-    p = m.maximize(quicksum(rng.randint(20, 60) * v for v in x)).problem()
-    seen = []
-    r = solve(p, engine="eiya", time_limit=30, on_view=seen.append)
-    assert r.status == "optimal"
-    known = {}
-    for message in seen:
-        assert message["kind"] == "tree"
-        for number, parent, depth, bound, state in message["nodes"]:
-            assert state in range(4)
-            bound = np.inf if bound is None else bound
-            if parent:
-                assert known[parent][0] == depth - 1
-                assert bound <= known[parent][1] + 1e-6  # a part is never better than the whole
-            known[number] = depth, bound
-    assert len(known) > 10
+    largest = 0
+    for seed in range(4):  # some models are finished before a tree begins
+        rng = random.Random(seed)
+        m = Model()
+        x = [m.integer(f"x{i}", ub=9) for i in range(30)]
+        for _ in range(8):
+            m.add(quicksum(rng.randint(100, 600) * v for v in x) <= 9000)
+        p = m.maximize(quicksum(rng.randint(200, 600) * v for v in x)).problem()
+        seen = []
+        r = solve(p, engine="eiya", time_limit=30, on_view=seen.append)
+        assert r.status == "optimal"
+        known = {}
+        for message in seen:
+            assert message["kind"] == "tree"
+            for number, parent, depth, bound, state in message["nodes"]:
+                assert state in range(4)
+                bound = np.inf if bound is None else bound
+                if parent:
+                    assert known[parent][0] == depth - 1
+                    assert bound <= known[parent][1] + 1e-6  # a part never beats the whole
+                known[number] = depth, bound
+        largest = max(largest, len(known))
+    assert largest > 10
 
 
 def test_refuses_models_it_is_not_made_for():

@@ -32,9 +32,11 @@ function build() {
         iconButton("chart", t("asChart"), () => { state.settings.picture = "chart"; persist(); dialog?.close(); document.dispatchEvent(new CustomEvent("refresh-result")); }))),
     h("div", { class: "stage-foot" }, parts.text, parts.legend, parts.numbers));
   scene = new Scene(canvas, () => {
+    if (state.settings.picture === "3d") return false; // the person asked for it
     power = "";
     dialog?.close();
     document.dispatchEvent(new CustomEvent("refresh-result"));
+    return true;
   });
   if (model) { clear(); film.forEach(play); }
 }
