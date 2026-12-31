@@ -249,7 +249,8 @@ input[role="switch"]:checked::before { translate: var(--icon) 0; }
 .gauge circle { fill: none; stroke-width: 5; }
 .gauge-track { stroke: var(--fill); }
 .gauge-value { stroke: var(--chart-1); stroke-linecap: round; }
-.verdict { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); }
+.verdict {
+  container-type: inline-size; display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); }
 .notice {
   display: flex; gap: var(--space-3); align-items: flex-start; padding: var(--space-3);
   border-radius: var(--radius-m); background: var(--fill); font: var(--text-footnote);
@@ -313,6 +314,7 @@ th[scope="row"] { font-weight: inherit; }
   font: var(--text-hero); letter-spacing: var(--tracking); overflow-wrap: anywhere;
   font-variant-numeric: tabular-nums;
 }
+.hero-value.wide { font-size: var(--hero-wide); }
 .hero-value.long { font: var(--text-title1); }
 .points { display: grid; gap: var(--space-2); }
 .points li { display: flex; gap: var(--space-2); }

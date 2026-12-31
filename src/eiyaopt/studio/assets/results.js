@@ -14,7 +14,7 @@ const TONES = {
 };
 const large = (x, className = "") => {
   const brief = value => format(value, Math.abs(x) >= 1000 ? 2 : 4); // the sentence below has all digits
-  return countTo(h("p", { class: `hero-value ${brief(x).length > 11 ? "long" : ""} ${className}` }), x, brief);
+  return countTo(h("p", { class: `hero-value ${brief(x).length > 11 ? "long" : brief(x).length > 7 ? "wide" : ""} ${className}` }), x, brief);
 };
 // Stamp a proof once, not on every repaint of the same result.
 let stamped = null;

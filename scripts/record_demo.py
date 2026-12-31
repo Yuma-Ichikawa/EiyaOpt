@@ -153,9 +153,10 @@ def hero(browser):
 
 def ground(browser):
     """Two prices, one goal: the landscape of a nonlinear model, turned by hand."""
-    film = Film(browser, 1240, 760)
+    film = Film(browser, 1200, 760)
     film.open()
     page = film.page
+    page.get_by_role("button", name="sidebar").first.click()
     page.locator(".tile", has_text="Set prices").scroll_into_view_if_needed()
     film.shoot(0.5)
     film.click(page.locator(".tile", has_text="Set prices"))

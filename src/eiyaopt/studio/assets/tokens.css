@@ -26,6 +26,7 @@
   --text-title1: 700 2rem/2.5rem var(--font); /* 32/40 */
   --text-display: 700 3.25rem/3.75rem var(--font); /* 52/60 */
   --text-hero: 700 4rem/4.5rem var(--font); /* 64/72 */
+  --hero-wide: clamp(2rem, 13cqi, 4rem); /* a number of eight digits stays on one line */
   --text-code: 0.875rem/1.5rem var(--mono); /* 14/24 */
   --tracking: -0.022em; /* large text sets tighter, as SF Pro Display does */
   --strong: 600;
