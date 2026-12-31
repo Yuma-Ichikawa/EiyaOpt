@@ -27,6 +27,7 @@ const PATHS = {
   busy: "M12 3a9 9 0 1 0 9 9",
   trash: "M5 7h14M10 4h4M7 7l1 13h8l1-13M10 11v5M14 11v5",
   camera: "M4 8h4l2-3h4l2 3h4v11H4zM12 16.5a3 3 0 1 0 0-6 3 3 0 0 0 0 6",
+  globe: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18M3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18",
   expand: "M14 5h5v5M19 5l-6 6M10 19H5v-5M5 19l6-6",
   more: "M6 12v.01M12 12v.01M18 12v.01",
   factory: "M4 20V10l5 3v-3l5 3V5h5v15zM8 16.5v.01M12 16.5v.01M16 16.5v.01",

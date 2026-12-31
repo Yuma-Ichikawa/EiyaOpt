@@ -79,6 +79,6 @@ export function travel(back) {
   return true;
 }
 export const isSmall = m => m.variables.length * (m.constraints.length + 4) <= 2500;
-export const initialLanguage = () =>
-  state.settings.lang || (navigator.language?.startsWith("ja") ? "ja" : "en");
+// English unless the person has chosen Japanese.
+export const initialLanguage = () => state.settings.lang || "en";
 export const currentLanguage = language;

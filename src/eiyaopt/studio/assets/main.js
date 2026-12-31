@@ -91,11 +91,13 @@ function render() {
   const focus = keep ? document.activeElement?.dataset?.cell : null;
   document.title = state.route === "model" && state.current ? `${state.current.name} · EiyaOpt` : `${t(state.route)} · EiyaOpt`;
   app.className = `shell ${state.collapsed ? "collapsed" : ""}`;
+  const other = document.documentElement.lang === "ja" ? ["en", "English"] : ["ja", "日本語"];
   app.replaceChildren(
     h("aside", { class: "sidebar glass" }, h("div", { class: "brand" }, logo(), "EiyaOpt"),
       h("nav", { class: "nav", "aria-label": "EiyaOpt" }, nav()),
       state.recents.length > 0 && h("div", { class: "nav" }, h("h2", { class: "nav-title" }, t("recent")),
-        state.recents.map(x => h("button", { type: "button", title: x.model.name, onclick: () => load(x.model) }, h("span", null, x.model.name))))),
+        state.recents.map(x => h("button", { type: "button", title: x.model.name, onclick: () => load(x.model) }, h("span", null, x.model.name)))),
+      h("div", { class: "nav sidebar-foot" }, h("button", { type: "button", lang: other[0], onclick: () => { state.settings.lang = other[0]; persist(); applySettings(); render(); } }, icon("globe"), h("span", null, other[1])))),
     h("div", { class: "main" }, toolbar(),
       h("main", { class: "content", id: "content", tabindex: -1, "data-route": state.route, onscroll: float }, page()),
       h("nav", { class: "tabbar glass", "aria-label": "EiyaOpt" }, nav())));

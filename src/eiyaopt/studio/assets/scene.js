@@ -10,12 +10,13 @@
 
 const VERTEX = `#version 300 es
 in vec3 at; in vec4 color; in float size;
-uniform mat4 camera; uniform float zoom;
+uniform mat4 camera; uniform float zoom; uniform float middle;
 out vec4 tint;
 void main() {
   gl_Position = camera * vec4(at, 1.0);
   gl_PointSize = clamp(size * zoom / gl_Position.w, 1.5, 160.0);
-  tint = color;
+  // What is far away is dimmer. Without this, lines alone do not look deep.
+  tint = vec4(color.rgb, color.a * clamp(1.0 + 0.32 * (middle - gl_Position.w), 0.22, 1.5));
 }`;
 const DOT = `#version 300 es
 precision highp float;
@@ -203,6 +204,7 @@ export class Scene {
     this.planY = HEIGHT; this.limitY = 0; this.planGlow = 0; this.limitGlow = 0;
     this.dirty = false; this.arranged = 0; this.done = null; this.doneAt = 0; this.idle = 0;
     this.pairs = [];
+    this.arrive = calm() ? 1 : 1.5; // the camera moves in at the start
     if (model?.quadratic?.length) {
       const at = new Map(model.variables.map((v, i) => [v.name, i]));
       const step = Math.max(1, Math.ceil(model.quadratic.length / 6000));
@@ -249,7 +251,8 @@ export class Scene {
     this.wake();
   }
 
-  grow({ nodes, focus }) {
+  grow({ nodes, focus, restart }) {
+    if (restart) { this.nodes.clear(); this.focus = null; this.dirty = true; }
     this.points = null; // after the annealing comes the proof
     for (const [number, parent, depth, raw, state] of nodes) {
       const bound = raw === null ? null : this.sign * raw;
@@ -405,7 +408,8 @@ export class Scene {
     this.sparks = this.sparks.filter(s => s.life > 0);
 
     const wide = width / height;
-    const distance = (this.points ? 5.1 : 5.6) * Math.max(1, 1.25 / wide);
+    this.arrive = mix(this.arrive, 1, ease(1.5));
+    const distance = (this.points ? 5.1 : 5.6) * Math.max(1, 1.25 / wide) * this.arrive;
     const camera = this.camera(wide, distance, this.points ? 0 : HEIGHT * 0.42);
     gl.viewport(0, 0, width, height);
     gl.disable(gl.DEPTH_TEST);
@@ -423,7 +427,8 @@ export class Scene {
       if (!batch.count) return;
       gl.useProgram(p);
       gl.uniformMatrix4fv(uniforms.camera, false, camera);
-      if (uniforms.zoom) gl.uniform1f(uniforms.zoom, height * 1.5);
+      gl.uniform1f(uniforms.zoom, height * 1.5);
+      gl.uniform1f(uniforms.middle, distance);
       gl.bindVertexArray(this.stream[name].array);
       gl.bindBuffer(gl.ARRAY_BUFFER, this.stream[name].buffer);
       gl.bufferData(gl.ARRAY_BUFFER, batch.data.subarray(0, 8 * batch.count), gl.DYNAMIC_DRAW);

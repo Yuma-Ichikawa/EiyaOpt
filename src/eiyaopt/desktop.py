@@ -3,14 +3,11 @@
 from __future__ import annotations
 
 import base64
-import contextlib
 import json
-import locale
 import os
 import queue
 import secrets
 import socket
-import subprocess
 import sys
 import threading
 import time
@@ -60,16 +57,6 @@ class Host:
             return self.answers.get(timeout=timeout)
         except queue.Empty:
             return None
-
-
-def _japanese() -> bool:
-    """Whether the person reads Japanese. Applications started from the Finder have no LANG."""
-    if sys.platform == "darwin":
-        with contextlib.suppress(OSError, subprocess.SubprocessError):
-            command = ["/usr/bin/defaults", "read", "-g", "AppleLanguages"]
-            found = subprocess.run(command, capture_output=True, text=True, timeout=5, check=True)
-            return "ja" in found.stdout[:8]
-    return (locale.getlocale()[0] or "").startswith(("ja", "Japanese"))
 
 
 def _serve(token: str, host: Host) -> tuple[object, int]:
@@ -160,26 +147,21 @@ def _run(file: str | None, probe: str | None) -> int:
             f"{{key:{json.dumps(key)},{flags},bubbles:true}}))"
         )
 
-    japanese = _japanese()
-
-    def t(english, translated):
-        return translated if japanese else english
-
     menus = [
         Menu(
-            t("File", "ファイル"),
+            "File",
             [
-                MenuAction(t("Open…", "開く…"), choose),
-                MenuAction(t("Search Commands", "コマンドを検索"), lambda: press("k")),
+                MenuAction("Open…", choose),
+                MenuAction("Search Commands", lambda: press("k")),
             ],
         ),
         Menu(
-            t("Model", "モデル"),
+            "Model",
             [
-                MenuAction(t("Solve", "計算する"), lambda: press("Enter")),
+                MenuAction("Solve", lambda: press("Enter")),
                 MenuSeparator(),
-                MenuAction(t("Undo", "取り消す"), lambda: press("z")),
-                MenuAction(t("Redo", "やり直す"), lambda: press("z", True)),
+                MenuAction("Undo", lambda: press("z")),
+                MenuAction("Redo", lambda: press("z", True)),
             ],
         ),
     ]

@@ -1,5 +1,6 @@
 """Browser acceptance test. Start a local, token-free Studio before running this file."""
 
+import json
 import os
 import random
 import re
@@ -14,10 +15,10 @@ AXE = os.getenv("AXE_PATH")  # axe.min.js from the axe-core package, for accessi
 problems: list[str] = []
 
 
-def open_page(browser, *, width=1366, height=900, locale="en-US", **options):
+def open_page(browser, *, width=1366, height=900, language=None, **options):
     context = browser.new_context(
         viewport={"width": width, "height": height},
-        locale=locale,
+        locale="ja-JP",  # the interface stays English until the person chooses otherwise
         bypass_csp=bool(AXE),
         **options,
     )
@@ -30,6 +31,9 @@ def open_page(browser, *, width=1366, height=900, locale="en-US", **options):
             problems.append(message.text)
 
     page.on("console", console)
+    if language:
+        saved = json.dumps({"settings": {"lang": language}})
+        page.add_init_script(f"localStorage.setItem('eiyaopt-studio', {json.dumps(saved)})")
     page.goto(URL)
     expect(page.locator(".span-tile .tile")).to_have_count(12, timeout=15000)
     return page
@@ -216,7 +220,7 @@ def guided(browser):
 
 
 def assistant(browser):
-    page = open_page(browser, locale="en-US")
+    page = open_page(browser)
     page.locator(".tile", has_text="Create with AI").click()
     page.locator("#ai-reply").fill("Here you go:\n```\nmax: 2 x\nlimit: x <= 4\n```\nEnjoy!")
     page.get_by_role("button", name="Create model").click()
@@ -229,11 +233,9 @@ def assistant(browser):
 def every_page(browser):
     for width, scheme in ((375, "light"), (700, "dark"), (1000, "light"), (1440, "dark")):
         touch = width < 840
-        locale, tile = (
-            ("ja-JP", "配送計画") if width in (375, 1440) else ("en-US", "Transport plan")
-        )
+        language, tile = ("ja", "配送計画") if width in (375, 1440) else (None, "Transport plan")
         page = open_page(
-            browser, width=width, color_scheme=scheme, has_touch=touch, locale=locale
+            browser, width=width, color_scheme=scheme, has_touch=touch, language=language
         )
         audit(page, f"home {width}")
         page.locator(".tile", has_text=tile).click()
