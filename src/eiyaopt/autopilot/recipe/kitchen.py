@@ -1,0 +1,324 @@
+"""The functions a recipe may call, bound to one model."""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass
+from itertools import product
+
+from ...model import Expr, Model, Relation, Var, quicksum
+from ..material import Table
+
+MAX_LENGTH = 2_000_000
+
+
+class RecipeError(ValueError):
+    """A mistake in a recipe, with the line for the assistant that has to repair it."""
+
+
+@dataclass
+class _Above:
+    """amount > 0, which is no limit but a question: is there anything at all?"""
+
+    amount: Expr
+
+
+@dataclass
+class _Off:
+    """not choice"""
+
+    choice: Var
+
+
+class Kitchen:
+    """The functions a recipe may call, bound to one model."""
+
+    def __init__(self, title: str, tables: list[Table]):
+        self.model = Model(title[:200] or "Plan")
+        self.groups: dict[str, dict] = {}
+        self.today: dict[str, float] = {}
+        self.names: set[str] = set()
+        self.decisions: dict[str, tuple] = {}
+        self.line = 0
+        self.links: list[tuple[int, Var, Expr, str]] = []
+        self.conditions: list[tuple[int, Var, Relation, str, bool]] = []
+        self.effect: dict[int, list] = {}  # per line: limits and whether they can bind
+        self.values = {t.name: t.records() for t in tables}
+        self.columns = {id(self.values[t.name]): t.columns for t in tables}
+        self.values |= {"inf": math.inf, "pi": math.pi, "tables": dict(self.values)}
+        self.functions = {
+            "number": self.number, "integer": self.integer, "choice": self.choice, "used": self.used,
+            "total": self.total, "sum": self.total, "limit": self.limit, "when": self.when,
+            "largest": self.largest, "smallest": self.smallest, "absolute": self.absolute,
+            "maximize": self.maximize, "minimize": self.minimize, "today": self.now,
+            "columns": self.heads, "len": len, "abs": self.size, "round": round, "int": int,
+            "float": float, "str": self.text, "bool": bool, "min": self.least, "max": self.most,
+            "range": self.count, "list": list, "set": set, "dict": dict, "tuple": tuple,
+            "sorted": sorted, "reversed": lambda x: list(reversed(x)), "enumerate": enumerate,
+            "zip": zip, "any": any, "all": all, "ceil": math.ceil, "floor": math.floor,
+            "sqrt": math.sqrt, "product": self.pairs, "next": self.first,
+        }  # fmt: skip
+
+    # Decisions
+
+    def _decide(self, kind, what, keys, low, high):
+        if not isinstance(what, str) or not what.strip():
+            raise TypeError("The first argument of a decision is its name in quotes")
+        what = what.strip()
+        keys = [str(k) for k in keys]
+        name = f"{what}[{','.join(keys)}]" if keys else what
+        for side in (low, high):
+            if isinstance(side, Expr):
+                raise TypeError(f"{name}: min and max must be numbers. Use limit(...) instead")
+        if high is not None and math.isinf(high):
+            high = None
+        if low is None or math.isinf(low):
+            low = None
+        if kind == "integer":
+            low = None if low is None else math.ceil(low - 1e-9)
+            high = None if high is None else math.floor(high + 1e-9)
+        if name in self.decisions:
+            # Asking for the same decision again is a common way to refer to it.
+            old_kind, v = self.decisions[name]
+            if old_kind != kind:
+                raise ValueError(f"The decision {name} already exists with another type")
+            return v
+        v = self.model.var(name, kind, lb=low, ub=high)
+        self.decisions[name] = kind, v
+        group = self.groups.setdefault(
+            what, {"name": what, "kind": kind, "keys": [], "names": []}
+        )
+        group["keys"].append(keys)
+        group["names"].append(name)
+        return v
+
+    def number(self, what, *keys, min=0, max=None):
+        return self._decide("continuous", what, keys, min, max)
+
+    def integer(self, what, *keys, min=0, max=None):
+        return self._decide("integer", what, keys, min, max)
+
+    def choice(self, what, *keys):
+        return self._decide("binary", what, keys, 0, 1)
+
+    def used(self, what, *rest, amount=None):
+        """A choice that is 1 as soon as an amount is above 0, as fixed costs need it."""
+        keys = list(rest)
+        if amount is None:
+            amount = keys.pop() if keys else None
+        if isinstance(amount, Relation) and amount.op == ">=":
+            amount = _Above(amount.expr)  # "at least 1" asks the same question
+        if not isinstance(amount, (Expr, _Above)):
+            raise TypeError('Write used("what", key, amount) with an amount made of decisions')
+        known = len(self.decisions)
+        y = self.choice(what, *keys)
+        if len(self.decisions) > known:
+            self.tie(y, amount)
+        return y
+
+    def tie(self, y, amount):
+        if isinstance(amount, _Above):
+            amount = amount.amount
+        if amount.quad or any(c < 0 for c in amount.terms.values()):
+            raise ValueError("used(...) needs a plain sum of amounts")
+        self.links.append((self.line, y, amount, self._label(f"{y.name} if used")))
+
+    def connect(self):
+        """Write used(...) and when(...) as limits, with bounds that the other limits imply."""
+        if not self.links and not self.conditions:
+            return
+        variables = self.model._vars
+        top = {k: math.inf if v.ub is None else v.ub for k, v in variables.items()}
+        rows = [
+            r for r in self.model._rows.values()
+            if r.op != ">=" and all(
+                c > 0 and variables[k].lb is not None and variables[k].lb >= 0
+                for k, c in r.terms.items()
+            )
+        ]  # fmt: skip
+        for r in rows:
+            for k, c in r.terms.items():
+                top[k] = min(top[k], r.rhs / c)
+        for line, y, relation, label, off in self.conditions:
+            terms = relation.expr.terms
+            if (
+                off
+                and relation.op == "<="
+                and relation.expr.constant == 0
+                and all(c > 0 for c in terms.values())
+            ):
+                self.links.append((line, y, relation.expr, label))  # nothing unless chosen
+                continue
+            for k in terms:
+                if variables[k].ub is None and math.isfinite(top[k]):
+                    variables[k] = variables[k].model_copy(update={"ub": top[k]})
+            try:
+                self.model.indicator(y, relation, label, active=not off)
+            except (ValueError, TypeError) as exc:
+                raise RecipeError(f"Line {line}: {exc}") from None
+        for line, y, amount, label in self.links:
+            most = sum(c * top[k] for k, c in amount.terms.items())
+            for r in rows:  # a capacity on the same sum gives the best bound
+                if all(r.terms.get(k, 0) >= c for k, c in amount.terms.items()):
+                    most = min(most, r.rhs)
+            if math.isinf(most):
+                raise RecipeError(
+                    f"Line {line}: This needs a limit on the amount. Give the decisions a "
+                    "max, or add the limit on the capacity"
+                )
+            self.model.add(amount - amount.constant <= max(0.0, most) * y, label)
+
+    # Expressions
+
+    @staticmethod
+    def total(items, start=0):
+        items = list(items)
+        for x in items:
+            if x is None:
+                raise TypeError("total() met an empty cell")
+            if isinstance(x, (Relation, _Above)):
+                raise TypeError("total() adds amounts, not comparisons")
+        if any(isinstance(x, Expr) for x in items):
+            return quicksum([start, *items])
+        return (
+            math.fsum(items) + start
+            if any(isinstance(x, float) for x in items)
+            else sum(items, start)
+        )
+
+    def largest(self, items):
+        return self.model.max_of(list(items))
+
+    def smallest(self, items):
+        return self.model.min_of(list(items))
+
+    def absolute(self, x):
+        return self.model.abs_of(x) if isinstance(x, Expr) else abs(x)
+
+    def size(self, x):
+        return self.absolute(x)
+
+    def _pick(self, choose, linear, items, options):
+        items = list(items[0]) if len(items) == 1 else list(items)
+        if any(isinstance(x, Expr) for x in items):
+            raise TypeError(f"Use {linear}([...]) when decisions are involved")
+        return choose(items, **options)
+
+    def least(self, *items, **options):
+        return self._pick(min, "smallest", items, options)
+
+    def most(self, *items, **options):
+        return self._pick(max, "largest", items, options)
+
+    # Limits and the goal
+
+    def _label(self, name):
+        name = " ".join(str(name).split())[:200] or "limit"
+        base, k = name, 2
+        while name in self.names:
+            name, k = f"{base} ({k})", k + 1
+        self.names.add(name)
+        return name
+
+    def limit(self, name, relation):
+        if isinstance(name, Relation) and isinstance(relation, str):
+            name, relation = relation, name
+        if isinstance(relation, _Above):
+            raise TypeError(f"The limit {name!r} needs a smallest amount, such as >= 1")
+        if relation is True:
+            return
+        if relation is False:
+            raise ValueError(f"The limit {name!r} contains no decision and can never hold")
+        if not isinstance(relation, Relation):
+            raise TypeError(f"The limit {name!r} needs a comparison such as a <= b")
+        if not relation.expr.terms and not relation.expr.quad:
+            x = relation.expr.constant
+            held = {"<=": x <= 1e-9, ">=": x >= -1e-9, "==": abs(x) <= 1e-9}[relation.op]
+            if held:  # both sides cancel out, so the rule says nothing
+                self.effect.setdefault(self.line, []).append((str(name), True))
+            return self.limit(name, held)
+        label = self._label(name)
+        self.model.add(relation, label)
+        low, high = self.model.bounds(relation.expr)
+        room = 1e-9 * (1 + abs(relation.expr.constant))
+        loose = {"<=": high <= room, ">=": low >= -room, "==": low == high}[relation.op]
+        self.effect.setdefault(self.line, []).append((label, loose))
+
+    def when(self, switch, relation, name="condition"):
+        off = isinstance(switch, _Off)
+        y = switch.choice if off else switch
+        if not isinstance(y, Var):
+            raise TypeError("Write when(yes_or_no_decision, left <= right)")
+        v = self.model._vars[y.name]
+        if v.kind == "integer" and v.lb == 0 and v.ub == 1:
+            self.model._vars[y.name] = v.model_copy(update={"kind": "binary"})
+        if relation is True:
+            return
+        if relation is False:  # what can never hold rules this case out
+            self.model.add(1 * y >= 1 if off else 1 * y <= 0, self._label(name))
+            return
+        if isinstance(relation, _Above):
+            terms = relation.amount.terms
+            if any(
+                self.model._vars[k].kind == "continuous" or c != int(c) for k, c in terms.items()
+            ):
+                raise TypeError("when(..., amount > 0) needs a smallest amount, such as >= 1")
+            relation = relation.amount >= 1
+        if not isinstance(relation, Relation):
+            raise TypeError("Write when(yes_or_no_decision, left <= right)")
+        self.conditions.append((self.line, y, relation, self._label(name), off))
+
+    def maximize(self, x):
+        self._aim(x, self.model.maximize, self.model.minimize)
+
+    def minimize(self, x):
+        self._aim(x, self.model.minimize, self.model.maximize)
+
+    @staticmethod
+    def _aim(x, wanted, opposite):
+        """The largest negative cost is the lowest cost. People expect to read the latter."""
+        x = quicksum([x])
+        values = [*x.terms.values(), *x.quad.values()]
+        if values and x.constant <= 0 and all(c < 0 for c in values):
+            opposite(-x)
+        else:
+            wanted(x)
+
+    def now(self, decision, amount):
+        if not isinstance(decision, Var):
+            raise TypeError("today(decision, amount) needs one decision")
+        self.today[decision.name] = float(amount or 0)
+
+    # Data
+
+    def heads(self, table):
+        known = self.columns.get(id(table))
+        if known is None:
+            raise TypeError("columns() needs one of the tables")
+        return list(known)
+
+    @staticmethod
+    def first(items, *default):
+        return next(iter(items), *default) if default else next(iter(items))
+
+    @staticmethod
+    def count(*limits):
+        out = range(*limits)
+        if len(out) > MAX_LENGTH:
+            raise ValueError("The range is too long")
+        return out
+
+    @staticmethod
+    def pairs(*lists):
+        lists = [list(x) for x in lists]
+        if math.prod(map(len, lists)) > MAX_LENGTH:
+            raise ValueError("product() would be too long")
+        return list(product(*lists))
+
+    @staticmethod
+    def text(x=""):
+        if isinstance(x, (Expr, Relation, _Above)):
+            raise TypeError("A decision has no text")
+        if isinstance(x, (list, dict, set, tuple)):
+            raise TypeError("Only single values can be turned into text")
+        return str(x)

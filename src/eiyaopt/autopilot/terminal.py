@@ -9,7 +9,7 @@ import threading
 from .. import _worker
 from ..schema import Problem, Result
 from ..text import number
-from . import brains, documents
+from . import brains, documents, material
 from .agent import Autopilot, Task
 
 
@@ -55,7 +55,7 @@ def plan(args) -> int:
     def run(request, on_progress=None):
         return _worker.handle(request, on_progress, threading.Event())
 
-    goal, tables = documents.pasted(args.goal)
+    goal, tables = material.pasted(args.goal)
     dossier = documents.read([(f.name, f.read_bytes()) for f in args.files])
     dossier.tables += tables
     choice, answers = _choice(args), []

@@ -17,7 +17,7 @@ from pathlib import Path
 
 from . import insights, report, text, workbook
 from .autopilot import impact, recipe
-from .autopilot.documents import Table
+from .autopilot.material import Table
 from .export import export
 from .io import read_problem
 from .schema import Problem, Request, Result, loads

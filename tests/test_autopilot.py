@@ -14,9 +14,11 @@ from fake_ai import Fake, reading, review
 
 from eiyaopt import solve, verify
 from eiyaopt._worker import handle
-from eiyaopt.autopilot import brains, documents, impact, local, recipe
-from eiyaopt.autopilot.agent import Autopilot, Reading, Task, present
+from eiyaopt.autopilot import brains, documents, impact, local, material, recipe
+from eiyaopt.autopilot.agent import Autopilot, Task
 from eiyaopt.autopilot.brains import BrainError, Server
+from eiyaopt.autopilot.checks import present
+from eiyaopt.autopilot.forms import Reading
 
 PRODUCTS = b'product,profit,demand\nChair,45,40\nDesk,"70",\nShelf,30,25\n'
 USE = b"product,resource,hours\nChair,wood,2\nChair,labour,3\nDesk,wood,5\nDesk,labour,2\nShelf,wood,1\n"
@@ -39,7 +41,7 @@ def test_tables_are_read_as_people_write_them(factory):
     assert (products.name, use.name, stock.name) == ("products", "use", "stock")
     assert products.rows[1] == ["Desk", 70, None]
     assert stock.rows[1] == ["labour", 1000]
-    text = documents.describe(factory)
+    text = material.describe(factory)
     assert "numbers from 30 to 70" in text and "1 empty cells" in text
 
 
@@ -49,13 +51,13 @@ def test_tables_are_read_as_people_write_them(factory):
      ("2026-01-05", "2026-01-05"), ("3人", "3人"), ("", None), ("1,200円", 1200), ("1e3", 1000)],
 )  # fmt: skip
 def test_cells(text, number):
-    assert documents.value(text) == number
+    assert material.value(text) == number
 
 
 def test_titles_and_several_tables_on_one_sheet():
     grid = [["Shift plan", None, None], ["name", "wage", "max"], ["Ann", 12, 5], ["Bob", 11, 4],
             [None, None, None], ["day", "need", None], ["Mon", 2, None]]  # fmt: skip
-    found = documents.tabulate("sheet", grid, "a.xlsx")
+    found = material.tabulate("sheet", grid, "a.xlsx")
     assert [t.columns for t in found if t.columns] == [["name", "wage", "max"], ["day", "need"]]
     assert [t.rows for t in found if not t.columns] == [[["Shift plan"]]]
 
@@ -73,7 +75,7 @@ def test_word_document():
 
 
 def test_pasted_cells_become_a_table():
-    prose, tables = documents.pasted("Send goods.\nshop\tneed\nA\t30\nB\t20\nCheaply.")
+    prose, tables = material.pasted("Send goods.\nshop\tneed\nA\t30\nB\t20\nCheaply.")
     assert prose == "Send goods.\nCheaply." and tables[0].rows == [["A", 30], ["B", 20]]
 
 
@@ -156,7 +158,7 @@ def test_mistakes_are_explained(factory, code, said):
     ],
 )
 def test_recipes_cannot_escape(factory, code, monkeypatch):
-    monkeypatch.setattr(recipe, "MAX_STEPS", 300_000)
+    monkeypatch.setattr(recipe.interpreter, "MAX_STEPS", 300_000)
     with pytest.raises(recipe.RecipeError):
         recipe.build(code, factory.tables)
 
@@ -174,7 +176,7 @@ def test_impact_against_a_plan_made_by_hand(factory):
 
 
 def test_a_person_can_open_a_site():
-    sites = documents.Table("sites", ["site", "size", "fixed"], [["A", 50, 90], ["B", 60, 20]])
+    sites = material.Table("sites", ["site", "size", "fixed"], [["A", 50, 90], ["B", 60, 20]])
     code = """
 x = {s["site"]: integer("send", s["site"], max=s["size"]) for s in sites}
 y = {s["site"]: choice("open", s["site"]) for s in sites}
@@ -199,15 +201,15 @@ def test_plans_by_hand_are_valid_and_never_better():
             {"site": f"S{i}", "shop": f"T{j}", "cost": rng.randint(2, 30)}
             for i in range(sites) for j in range(shops)
         ]  # fmt: skip
-        lanes = documents.Table(
+        lanes = material.Table(
             "lanes", ["site", "shop", "cost"], [list(r.values()) for r in rows]
         )
-        size = documents.Table(
+        size = material.Table(
             "sites",
             ["site", "size", "fixed"],
             [[f"S{i}", 60, rng.randint(10, 200)] for i in range(sites)],
         )
-        need = documents.Table(
+        need = material.Table(
             "shops", ["shop", "need"], [[f"T{j}", rng.randint(5, 20)] for j in range(shops)]
         )
         p = recipe.build(
@@ -375,10 +377,10 @@ maximize(total(p["profit"] * x[p["product"]] - 30 * y[p["product"]] for p in pro
 
 
 def test_fixed_costs_are_tied_exactly():
-    sites = documents.Table(
+    sites = material.Table(
         "sites", ["site", "size", "fixed"], [["A", 50, 90], ["B", 60, 20], ["C", 40, 70]]
     )
-    shops = documents.Table(
+    shops = material.Table(
         "shops", ["shop", "need", "A", "B", "C"], [["x", 30, 1, 4, 2], ["y", 25, 3, 3, 1]]
     )
     code = """
@@ -629,7 +631,7 @@ def claude(monkeypatch, tmp_path):
     threading.Thread(target=server.serve_forever, daemon=True).start()
     monkeypatch.setenv("ANTHROPIC_BASE_URL", f"http://127.0.0.1:{server.server_port}")
     monkeypatch.setenv("EIYAOPT_HOME", str(tmp_path))
-    monkeypatch.setitem(brains._session_keys, "claude", "sk-test")
+    monkeypatch.setitem(brains.settings._session_keys, "claude", "sk-test")
     _Messages.replies, _Messages.seen = [], []
     yield brains.Claude(brains.Choice("claude", "claude-opus-5-6"))
     server.shutdown()
@@ -676,7 +678,7 @@ def test_keys_stay_out_of_files(monkeypatch, tmp_path):
         get_password=lambda s, a: kept.get((s, a)),
     )
     monkeypatch.setitem(sys.modules, "keyring", fake)
-    monkeypatch.setattr(brains, "_session_keys", {})
+    monkeypatch.setattr(brains.settings, "_session_keys", {})
     choice = brains.Choice("server", "m", "https://ai.example/v1")
     assert brains.save_key(choice, "secret-key") and not choice.private
     brains.save_choice(choice)
@@ -705,10 +707,10 @@ def test_downloads_are_checked_and_resumed(tmp_path):
     url, target = f"http://127.0.0.1:{server.server_port}/m", tmp_path / "m.gguf"
     (tmp_path / "m.gguf.part").write_bytes(data[:5000])
     stop, right = threading.Event(), hashlib.sha256(data).hexdigest()
-    assert local._fetch(url, target, right, lambda n: None, stop).read_bytes() == data
+    assert local.install._fetch(url, target, right, lambda n: None, stop).read_bytes() == data
     assert asked == ["bytes=5000-"]
     with pytest.raises(BrainError, match="damaged"):
-        local._fetch(url, tmp_path / "n.gguf", "0" * 64, lambda n: None, stop)
+        local.install._fetch(url, tmp_path / "n.gguf", "0" * 64, lambda n: None, stop)
     assert not list(tmp_path.glob("n.gguf*"))
     server.shutdown()
 

@@ -17,7 +17,7 @@ from pydantic import Field
 
 from ..schema import Strict
 from ..workers import Busy, WorkerFailed, Workers
-from . import brains, documents, local
+from . import brains, documents, local, material
 from .agent import GUIDE, Autopilot, Stopped, Task
 
 _END = object()
@@ -95,14 +95,14 @@ def status() -> dict:
     }  # fmt: skip
 
 
-def material(job: PlanRequest) -> tuple[str, documents.Dossier]:
+def received(job: PlanRequest) -> tuple[str, material.Dossier]:
     files = []
     for f in job.files:
         try:
             files.append((f.name, base64.b64decode(f.content, validate=True)))
         except (binascii.Error, ValueError) as exc:
             raise ValueError(f"{f.name} arrived damaged") from exc
-    goal, tables = documents.pasted(job.goal)
+    goal, tables = material.pasted(job.goal)
     dossier = documents.read(files)
     dossier.tables += tables
     if not goal and not dossier.tables and not dossier.texts and not dossier.images:
@@ -225,7 +225,7 @@ def mount(app: FastAPI, *, accept, guard, workers: Workers, limits, documented):
         if job.time_limit > limits.seconds:
             raise HTTPException(422, f"The time limit must not exceed {limits.seconds} seconds")
         try:
-            goal, dossier = await asyncio.to_thread(material, job)
+            goal, dossier = await asyncio.to_thread(received, job)
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from exc
         loop = asyncio.get_running_loop()
