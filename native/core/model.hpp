@@ -49,12 +49,19 @@ struct Sparse {
     }
 };
 
+struct Cut {
+    std::vector<int> index;
+    std::vector<double> value;
+    double hi = 0, violation = 0;  // value x <= hi
+};
+
 struct Model {
     int n = 0, m = 0;
     Sparse rows, cols;
     std::vector<double> cost, lb, ub, lo, hi;
     std::vector<double> allowed;  // violation of each original row that counts as rounding
     std::vector<char> integral;
+    std::vector<Cut> pool;  // valid inequalities from elsewhere, used where they are violated
     double step = 0;  // objective values of integral plans differ by multiples of this
 
     void add_row(const std::vector<int>& at, const std::vector<double>& what, double low,

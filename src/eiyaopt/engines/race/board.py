@@ -18,6 +18,7 @@ class Board:
         self.m, self.relative_gap, self.start, self.emit = m, relative_gap, start, emit
         self.lock = threading.RLock()
         self.stop = threading.Event()
+        self.halt = np.zeros(1, np.uint8)  # the same signal for compiled code
         self.improved = threading.Condition(self.lock)
         self.best: np.ndarray | None = None
         self.value = math.inf  # minimization units, offset included
@@ -54,6 +55,7 @@ class Board:
         return difference <= max(rounding, self.relative_gap * abs(self.value))
 
     def finish(self):
+        self.halt[0] = 1
         self.stop.set()
         with self.lock:
             stoppers, self._stoppers = self._stoppers, []

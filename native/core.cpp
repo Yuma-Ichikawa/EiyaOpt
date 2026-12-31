@@ -1,8 +1,10 @@
 // Python interface of the branch and cut solver in native/core. The search runs in its own
 // threads. Python starts it, asks for news from time to time, and can stop it.
 
+#define PY_SSIZE_T_CLEAN
 #include <Python.h>
 
+#include <cstring>
 #include <memory>
 #include <new>
 
@@ -46,11 +48,15 @@ PyObject* start(PyObject*, PyObject* args) {
     Py_ssize_t entries;
     unsigned long long seed;
     int draw;
-    PyObject *starts, *index, *value, *cost, *lb, *ub, *lo, *hi, *allowed, *integral;
-    if (!PyArg_ParseTuple(args, "iinOOOOOOOOOOdiKdp", &p.n, &p.m, &entries, &starts, &index, &value,
-                          &cost, &lb, &ub, &lo, &hi, &allowed, &integral, &p.step, &o.threads, &seed,
+    PyObject *starts, *index, *value, *cost, *lb, *ub, *lo, *hi, *allowed, *integral, *pool;
+    if (!PyArg_ParseTuple(args, "iinOOOOOOOOOOOdiKdp", &p.n, &p.m, &entries, &starts, &index, &value,
+                          &cost, &lb, &ub, &lo, &hi, &allowed, &integral, &pool, &p.step, &o.threads, &seed,
                           &o.seconds, &draw))
         return nullptr;
+    if (!PyList_Check(pool)) {
+        PyErr_SetString(PyExc_TypeError, "the pool must be a list");
+        return nullptr;
+    }
     if (p.n < 1 || p.m < 0 || o.threads < 1 || o.threads > 256) {
         PyErr_SetString(PyExc_ValueError, "invalid size");
         return nullptr;
@@ -65,6 +71,23 @@ PyObject* start(PyObject*, PyObject* args) {
             !v[7].copy(hi, p.m, p.hi) || !v[8].copy(integral, p.n, p.integral) ||
             !v[9].copy(allowed, p.m, p.allowed))
             return nullptr;
+        // The pool is a list of (index bytes, value bytes, right-hand side).
+        for (Py_ssize_t k = 0; k < PyList_Size(pool); ++k) {
+            const char *at, *what;
+            Py_ssize_t size, width;
+            eiya::Cut c;
+            if (!PyArg_ParseTuple(PyList_GetItem(pool, k), "y#y#d", &at, &size, &what, &width, &c.hi))
+                return nullptr;
+            const auto count = static_cast<std::size_t>(size) / sizeof(int);
+            if (count * sizeof(double) != static_cast<std::size_t>(width) || count == 0) continue;
+            c.index.resize(count);
+            c.value.resize(count);
+            std::memcpy(c.index.data(), at, count * sizeof(int));
+            std::memcpy(c.value.data(), what, count * sizeof(double));
+            bool inside = true;
+            for (int j : c.index) inside &= j >= 0 && j < p.n;
+            if (inside) p.pool.push_back(std::move(c));
+        }
         bool good = p.rows.start.front() == 0 && p.rows.start.back() == entries;
         for (int i = 0; i < p.m && good; ++i) good = p.rows.start[i] <= p.rows.start[i + 1];
         for (int j : p.rows.index) good &= j >= 0 && j < p.n;

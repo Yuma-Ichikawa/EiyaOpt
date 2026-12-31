@@ -7,6 +7,9 @@
 // A node is cut off only on the word of Rigor. If a relaxation looks infeasible but the proof
 // does not survive rounding, the node is branched on instead, or counted as unproven.
 #pragma once
+#ifndef EVERY
+#define EVERY 32
+#endif
 
 #include <condition_variable>
 #include <deque>
@@ -449,7 +452,7 @@ inline void Search::Worker::work() {
         } else {
             // Mostly the newest node. Now and then the one that holds the bound down.
             std::size_t pick = stack.size() - 1;
-            if (++turns % 32 == 0)
+            if (++turns % EVERY == 0)
                 for (std::size_t i = 0; i < stack.size(); ++i)
                     if (stack[i].bound < stack[pick].bound) pick = i;
             node = std::move(stack[pick]);
@@ -623,12 +626,15 @@ inline void Search::find_anchor() {
 inline void Search::separate(Worker& w) {
     Model& p = model;
     const int original = p.m;
-    const int most = std::min(original + 60, 400);
+    // The inverse is dense, so the number of rows is limited. Cuts that are not in use leave.
+    const int most = original + std::max(100, std::min(original, 500));
     Separator separator;
+    separator.prepare(p);
     std::vector<double> x(p.n), activity;
-    double last = -inf;
+    std::vector<int> unused;  // per cut: rounds in which it was slack
+    double last = -inf, first = -inf;
     int stalled = 0;
-    for (int round = 0; round < 60 && !late(); ++round) {
+    for (int round = 0; round < 200 && !late(); ++round) {
         w.now = root_;
         w.apply();
         const LpStatus status = w.lp.solve(inf, 200000, stop);
@@ -645,11 +651,14 @@ inline void Search::separate(Worker& w) {
             w.try_point();
             return;
         }
+        if (hopeless(lower)) return;
         if (w.fix(lower)) root_ = w.now;
-        const double progress = 1e-4 * (1 + std::fabs(lower));
+        if (round == 0) first = lower;
+        // Go on while a round closes a visible part of what all rounds have gained so far.
+        const double progress = std::max(1e-6 * (1 + std::fabs(lower)), 0.002 * (lower - first));
         stalled = lower > last + progress ? 0 : stalled + 1;
         last = std::max(last, lower);
-        if (stalled > 5 || p.m >= original + most) return;
+        const bool finish = stalled > 6 || seconds_since(began_) > 0.15 * options.seconds;
 
         for (int j = 0; j < p.n; ++j) x[j] = w.lp.value(j);
         activity.assign(p.m, 0.0);
@@ -657,41 +666,47 @@ inline void Search::separate(Worker& w) {
             for (int k = p.rows.begin(i); k < p.rows.end(i); ++k)
                 activity[i] += p.rows.value[k] * x[p.rows.index[k]];
         std::vector<Cut> all;
-        std::vector<int> which;
-        std::vector<double> weight;
-        for (int r = 0; r < p.m && !late(); ++r) {
-            const int j = w.lp.head(r);
-            if (j >= p.n || !p.integral[j]) continue;
-            const double f = x[j] - std::floor(x[j]);
-            if (f < 0.01 || f > 0.99) continue;
-            const double* row = w.lp.inverse_row(r);
-            which.clear();
-            weight.clear();
-            for (int i = 0; i < p.m; ++i)
-                if (std::fabs(row[i]) > 1e-9) which.push_back(i), weight.push_back(row[i]);
-            separator.combine(p, root_, x, activity, which, weight, all);
+        for (Cut& c : p.pool) {
+            double value = 0, norm = 0;
+            for (std::size_t k = 0; k < c.index.size(); ++k)
+                value += c.value[k] * x[c.index[k]], norm += c.value[k] * c.value[k];
+            c.violation = (value - c.hi) / std::sqrt(norm);
+            if (c.violation > 1e-6) all.push_back(c);
         }
-        for (int i = 0; i < original; ++i) {
-            which.assign(1, i);
-            weight.assign(1, 1.0);
-            double largest = 0;
-            for (int k = p.rows.begin(i); k < p.rows.end(i); ++k)
-                if (p.integral[p.rows.index[k]] && x[p.rows.index[k]] > root_.lb[p.rows.index[k]] + 1e-6)
-                    largest = std::max(largest, std::fabs(p.rows.value[k]));
-            if (largest == 0) continue;
-            weight[0] = 1 / largest;
-            separator.combine(p, root_, x, activity, which, weight, all);
+        const bool given = all.size() > 5;
+        if (!finish && !given) {
+            std::vector<int> which;
+            std::vector<double> weight(1, 1.0);
+            for (int i = 0; i < original && !late(); ++i) {
+                // Rows with slack rarely give a violated cut.
+                if (std::min(p.hi[i] - activity[i], activity[i] - p.lo[i]) > 1e-6) continue;
+                which.assign(1, i);
+                separator.combine(p, root_, x, activity, which, weight, 5, all);
+            }
+            for (int r = 0; r < p.m && !late(); ++r) {
+                const int j = w.lp.head(r);
+                if (j >= p.n || !p.integral[j]) continue;
+                const double f = x[j] - std::floor(x[j]);
+                if (f < 0.01 || f > 0.99) continue;
+                const double* row = w.lp.inverse_row(r);
+                which.clear();
+                weight.clear();
+                for (int i = 0; i < p.m; ++i)
+                    if (std::fabs(row[i]) > 1e-9) which.push_back(i), weight.push_back(row[i]);
+                separator.combine(p, root_, x, activity, which, weight, 0, all);
+            }
         }
-        if (all.empty()) return;
         std::sort(all.begin(), all.end(),
                   [](const Cut& a, const Cut& b) { return a.violation > b.violation; });
         // Take deep cuts that point in different directions.
+        const std::size_t batch = given ? 200 : std::max(20, std::min(100, original / 3));
         std::vector<const Cut*> chosen;
         std::vector<double> dense(p.n, 0.0);
         for (const Cut& c : all) {
-            if (static_cast<int>(chosen.size()) >= 20 || p.m + static_cast<int>(chosen.size()) >= original + most) break;
+            if (chosen.size() >= batch) break;
             double own = 0;
-            for (std::size_t k = 0; k < c.index.size(); ++k) dense[c.index[k]] = c.value[k], own += c.value[k] * c.value[k];
+            for (std::size_t k = 0; k < c.index.size(); ++k)
+                dense[c.index[k]] = c.value[k], own += c.value[k] * c.value[k];
             bool similar = false;
             for (const Cut* o : chosen) {
                 double product = 0, size = 0;
@@ -702,12 +717,46 @@ inline void Search::separate(Worker& w) {
             for (int j : c.index) dense[j] = 0;
             if (!similar) chosen.push_back(&c);
         }
-        const std::vector<signed char> basis = w.lp.status();
-        for (const Cut* c : chosen) p.add_row(c->index, c->value, -inf, c->hi), ++cuts;
+        const bool last_round = finish || chosen.empty();
+        // Rebuild the model: the original rows, the cuts in use, and the new ones.
+        std::vector<signed char> basis = w.lp.status();
+        std::vector<signed char> kept(basis.begin(), basis.begin() + p.n + original);
+        Sparse rows;
+        std::vector<double> lo(p.lo.begin(), p.lo.begin() + original);
+        std::vector<double> hi(p.hi.begin(), p.hi.begin() + original);
+        rows.start.assign(p.rows.start.begin(), p.rows.start.begin() + original + 1);
+        rows.index.assign(p.rows.index.begin(), p.rows.index.begin() + rows.start.back());
+        rows.value.assign(p.rows.value.begin(), p.rows.value.begin() + rows.start.back());
+        std::vector<int> ages;
+        for (int i = original; i < p.m; ++i) {
+            const bool idle = basis[p.n + i] == eiya::basic;
+            const int age = idle ? unused[i - original] + 1 : 0;
+            if (idle && (last_round || age > 2 || p.m > most)) continue;
+            const int from = p.rows.begin(i), to = p.rows.end(i);
+            rows.append({p.rows.index.begin() + from, p.rows.index.begin() + to},
+                        {p.rows.value.begin() + from, p.rows.value.begin() + to});
+            lo.push_back(p.lo[i]);
+            hi.push_back(p.hi[i]);
+            kept.push_back(basis[p.n + i]);
+            ages.push_back(age);
+        }
+        p.rows = std::move(rows);
+        p.lo = std::move(lo);
+        p.hi = std::move(hi);
+        p.m = p.rows.size();
+        if (!last_round)
+            for (const Cut* c : chosen) {
+                if (p.m >= most + 100) break;
+                p.add_row(c->index, c->value, -inf, c->hi);
+                ages.push_back(0);
+                ++cuts;
+            }
+        unused = std::move(ages);
         p.finish();
         w.lp.load(p);
         w.spread.start(p);
-        w.lp.install(basis);
+        w.lp.install(kept);
+        if (last_round) return;
     }
 }
 

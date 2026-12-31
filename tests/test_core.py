@@ -19,7 +19,7 @@ EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
     [
         ("cargo.json", "knapsack", 22),
         ("assignment.json", "assignment", 5),
-        ("production.lp", "highs", 1760),
+        ("production.lp", "highs portfolio", 1760),
         ("interval.json", "interval", 16),
         ("resource.json", "balance", 1),
     ],
@@ -27,7 +27,7 @@ EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
 def test_examples(name, engine, obj):
     p = read_problem(EXAMPLES / name)
     r = solve(p)
-    assert (r.engine, r.status, r.objective) == (engine, "optimal", obj)
+    assert r.engine in engine.split() and (r.status, r.objective) == ("optimal", obj)
     assert verify(p, r.values).valid and r.details["verified"]
     assert solve(p, engine="highs").objective == obj
 
@@ -109,10 +109,10 @@ def test_unsupported_and_fallback():
     x = m.binary("x")
     m.add(x <= 1).add(x <= 1)
     m.maximize(x * 0.25)
-    assert m.solve().engine == "highs"
+    assert m.solve().engine in ("highs", "portfolio")
     m.maximize(x)
     m.add(x <= 2)
-    assert m.solve().engine == "highs"
+    assert m.solve().engine in ("highs", "portfolio")
 
 
 def test_missing_arc_and_duplicate_assignment():
@@ -140,7 +140,8 @@ def test_tiny_units():
     m = Model()
     x = m.integer("x", ub=1e9)
     m.minimize(x).add(1e-10 * x >= 1e-8)
-    assert m.solve()[x] == 100
+    for engine in ("auto", "eiya", "highs"):
+        assert m.solve(engine=engine)[x] == 100
 
 
 def test_exact_integral_residual():

@@ -33,6 +33,7 @@ def common_step(values, limit=10**9) -> Fraction | None:
 
 class Matrix:
     def __init__(self, p: Problem):
+        self.problem = p
         self.names = [v.name for v in p.variables]
         self.index = {k: i for i, k in enumerate(self.names)}
         n = len(self.names)
@@ -57,6 +58,11 @@ class Matrix:
         )
         self.lower = np.array([-math.inf if r.op == "<=" else r.rhs for r in p.constraints])
         self.upper = np.array([math.inf if r.op == ">=" else r.rhs for r in p.constraints])
+        # A row in tiny units must not disappear inside the absolute tolerance.
+        size = (
+            abs(self.a).max(axis=1).toarray().ravel() if self.a.nnz else np.zeros(len(self.lower))
+        )
+        self.allowed = TOLERANCE * np.where(size > 0, np.minimum(1.0, 1e3 * size), 1.0)
         # Any two attainable objective values differ by a multiple of this step.
         used = np.flatnonzero(self.cost)
         step = common_step(self.cost[used]) if self.integral[used].all() else None
@@ -68,6 +74,8 @@ class Matrix:
     def clean(self, x):
         """Round integers and clip bounds. Return None unless the point is feasible."""
         x = np.array(x, float)
+        if not np.isfinite(x).all():
+            return None
         rounded = np.rint(x[self.integral])
         if np.abs(x[self.integral] - rounded).max(initial=0) > 1e-4:
             return None
@@ -76,11 +84,10 @@ class Matrix:
         if np.abs(clipped - x).max(initial=0) > TOLERANCE:
             return None
         activity = self.a @ clipped
-        worst = max(
-            (self.lower - activity).max(initial=0), (activity - self.upper).max(initial=0)
-        )
         # Leave room for the exact summation order used in the final audit.
-        return clipped if worst <= TOLERANCE * 0.999 else None
+        room = 0.999 * self.allowed
+        fits = (activity >= self.lower - room).all() and (activity <= self.upper + room).all()
+        return clipped if fits else None
 
     def tighten(self, value: float) -> float:
         """Round a dual bound (in minimization units) up to the next attainable value."""

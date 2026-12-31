@@ -109,7 +109,17 @@ def run(
             relative_gap=o.relative_gap,
         )  # fmt: skip
 
+    def start_eiya():
+        if roster.get("eiya") and eiya.suits(m):
+            launch(
+                "eiya", eiya.compete, m, board, threads=roster["eiya"], seed=o.seed,
+                deadline=deadline, tree=view.Tree(on_view, start) if on_view else None,
+            )  # fmt: skip
+
     if len(roster) > 1:
+        early = eiya.excels(m)
+        if early:
+            start_eiya()
         if o.engine != "portfolio":
             wait(min(_SCOUT, max(0.0, deadline - perf_counter())))
             if searches and main.is_alive() and not board.stop.is_set():
@@ -130,11 +140,8 @@ def run(
                 )
             if threads > 1 and members is None and cuopt.available():
                 launch("cuopt", cuopt.compete, m, board, seed=o.seed, deadline=deadline)
-            if roster.get("eiya") and eiya.suits(m):
-                launch(
-                    "eiya", eiya.compete, m, board, threads=roster["eiya"], seed=o.seed,
-                    deadline=deadline, tree=view.Tree(on_view, start) if on_view else None,
-                )  # fmt: skip
+            if not early:
+                start_eiya()
             for i in range(roster.get("scip", 0)):
                 start_scip(i)
             for i in range(searches):

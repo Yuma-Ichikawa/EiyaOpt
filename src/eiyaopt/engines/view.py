@@ -29,6 +29,11 @@ class Tree:
         self.focus = None
         self.last = 0.0
 
+    def restart(self):
+        """Another version of the model is searched from now on, with a tree of its own."""
+        self.waiting, self.known, self.focus = {}, set(), None
+        self.send({"kind": "tree", "restart": True, "nodes": [], "focus": None})
+
     def node(self, number: int, parent: int, depth: int, bound: float, state: int):
         if number in self.waiting:
             self.waiting[number][3:] = [bound, state]

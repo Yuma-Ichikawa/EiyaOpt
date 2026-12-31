@@ -74,14 +74,15 @@ class MipSearch {
     }
 
     // Search for points with cost below cutoff - margin. Returns the best cost found.
-    double run(double cutoff, double margin, double seconds, std::int64_t& steps) {
+    double run(double cutoff, double margin, double seconds, const volatile unsigned char* halt,
+               std::int64_t& steps) {
         const Deadline deadline(seconds);
         std::vector<double> best;
         double record = cutoff;
         reset();
         std::int64_t step = 0, idle = 0;
         while (true) {
-            if ((step & 31) == 0 && deadline.passed())
+            if ((step & 31) == 0 && (*halt || deadline.passed()))
                 break;
             ++step;
             if (violated.empty()) {
@@ -356,12 +357,12 @@ bool sparse(const std::int64_t* start, const std::int32_t* index, int major, int
 PyObject* py_mip(PyObject*, PyObject* args) {
     Mip m{};
     Py_ssize_t entries;
-    PyObject *rs, *ri, *rv, *cs, *ci, *cv, *lo, *hi, *lb, *ub, *flag, *cost, *point;
+    PyObject *rs, *ri, *rv, *cs, *ci, *cv, *lo, *hi, *lb, *ub, *flag, *cost, *point, *halt;
     double cutoff, margin, seconds;
     unsigned long long seed;
-    if (!PyArg_ParseTuple(args, "iinOOOOOOOOOOOOOdddK", &m.rows, &m.cols, &entries, &rs, &ri, &rv,
+    if (!PyArg_ParseTuple(args, "iinOOOOOOOOOOOOOdddKO", &m.rows, &m.cols, &entries, &rs, &ri, &rv,
                           &cs, &ci, &cv, &lo, &hi, &lb, &ub, &flag, &cost, &point, &cutoff,
-                          &margin, &seconds, &seed))
+                          &margin, &seconds, &seed, &halt))
         return nullptr;
     if (m.rows < 0 || m.cols < 1 || entries < 0 || !(seconds > 0)) {
         PyErr_SetString(PyExc_ValueError, "invalid size or time");
@@ -370,11 +371,11 @@ PyObject* py_mip(PyObject*, PyObject* args) {
     View<std::int64_t> a, d;
     View<std::int32_t> b, e;
     View<double> c, f, g, h, k, l, q, x;
-    View<unsigned char> t;
+    View<unsigned char> t, z;
     if (!a.take(rs, m.rows + 1) || !b.take(ri, entries) || !c.take(rv, entries) ||
         !d.take(cs, m.cols + 1) || !e.take(ci, entries) || !f.take(cv, entries) ||
         !g.take(lo, m.rows) || !h.take(hi, m.rows) || !k.take(lb, m.cols) || !l.take(ub, m.cols) ||
-        !t.take(flag, m.cols) || !q.take(cost, m.cols) || !x.take(point, m.cols, true))
+        !t.take(flag, m.cols) || !q.take(cost, m.cols) || !x.take(point, m.cols, true) || !z.take(halt, 1))
         return nullptr;
     if (!sparse(a.data(), b.data(), m.rows, m.cols, entries) ||
         !sparse(d.data(), e.data(), m.cols, m.rows, entries)) {
@@ -390,7 +391,7 @@ PyObject* py_mip(PyObject*, PyObject* args) {
     try {
         ReleaseGIL unlocked;
         MipSearch search(m, x.data(), seed);
-        found = search.run(cutoff, margin, seconds, steps);
+        found = search.run(cutoff, margin, seconds, z.data(), steps);
     } catch (const std::bad_alloc&) {
         return PyErr_NoMemory();
     }

@@ -190,6 +190,7 @@ class Jump:
         found, _ = _search.mip(
             m.a.shape[0], m.a.shape[1], m.a.nnz, *self.arrays, x, value, margin,
             max(0.01, min(seconds, deadline - perf_counter())), int(self.rng.integers(2**63)),
+            board.halt,
         )  # fmt: skip
         if found >= 1e299 or board.stop.is_set():
             return False

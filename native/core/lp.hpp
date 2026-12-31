@@ -134,18 +134,25 @@ public:
         place_nonbasic();
         compute_primal();
         int stalled = 0, repairs = 0;
+        bool polished = false;
         for (long step = 0;; ++step) {
             if (step >= limit || (step % 64 == 63 && stop.load(std::memory_order_relaxed)))
                 return LpStatus::limit;
             if (updates_ >= 120 && !repair(repairs)) return LpStatus::trouble;
             const int r = leaving();
             if (r < 0) {
-                if (updates_ && residual() > 1e-8) {
+                if (polished) return LpStatus::optimal;
+                // Correct the basic variables by what is left of the rows. This brings the
+                // point to the accuracy of double precision, whatever the inverse has lost.
+                const double before = refine();
+                if (before > 1e-6 && updates_) {
                     if (!repair(repairs)) return LpStatus::trouble;
                     continue;
                 }
-                return LpStatus::optimal;
+                polished = true;
+                continue;
             }
+            polished = false;
             const int out = head_[r];
             const bool above = x_[out] > upper_[out];
             const double excess = above ? x_[out] - upper_[out] : lower_[out] - x_[out];
@@ -279,8 +286,8 @@ private:
             reduced_[n_ + i] = status_[n_ + i] == basic ? 0.0 : cost_[n_ + i] - y[i];
     }
 
-    // Largest error of the rows at the current point.
-    double residual() {
+    // One step of iterative refinement. Returns the largest relative error it found.
+    double refine() {
         double worst = 0;
         for (int i = 0; i < m_; ++i) {
             double s = x_[n_ + i], size = std::fabs(s);
@@ -289,8 +296,11 @@ private:
                 s += t;
                 size = std::max(size, std::fabs(t));
             }
+            change_[i] = s;
             worst = std::max(worst, std::fabs(s) / (1 + size));
         }
+        solve_change();
+        for (int r = 0; r < m_; ++r) x_[head_[r]] -= tau_[r];
         return worst;
     }
 
@@ -301,7 +311,11 @@ private:
             const int j = head_[r];
             const double v = x_[j];
             const double gap = std::max(lower_[j] - v, v - upper_[j]);
-            if (gap <= primal_tolerance * (1 + 1e-3 * std::fabs(v))) continue;
+            if (gap <= 1e-12) continue;
+            // A fixed integer must leave the basis: an error of 1e-9 in a switch counts a
+            // thousandfold in a row that multiplies it by a capacity.
+            const bool fixed = j < n_ && lower_[j] == upper_[j] && p_->integral[j];
+            if (!fixed && gap <= primal_tolerance * (1 + 1e-3 * std::fabs(v))) continue;
             const double score = gap * gap / weight_[r];
             if (score > most) most = score, best = r;
         }
