@@ -62,6 +62,13 @@ class _Above:
     amount: Expr
 
 
+@dataclass
+class _Off:
+    """not choice"""
+
+    choice: Var
+
+
 class _Gone:
     """A name that was only set inside a loop. Outside it would hold the last value."""
 
@@ -95,6 +102,7 @@ class Kitchen:
         self.decisions: dict[str, tuple] = {}
         self.line = 0
         self.links: list[tuple[int, Var, Expr, str]] = []
+        self.conditions: list[tuple[int, Var, Relation, str, bool]] = []
         self.effect: dict[int, list] = {}  # per line: limits and whether they can bind
         self.values = {t.name: t.records() for t in tables}
         self.columns = {id(self.values[t.name]): t.columns for t in tables}
@@ -177,8 +185,8 @@ class Kitchen:
         self.links.append((self.line, y, amount, self._label(f"{y.name} if used")))
 
     def connect(self):
-        """Tie the choices of used(...) to their amounts, with bounds that the limits imply."""
-        if not self.links:
+        """Write used(...) and when(...) as limits, with bounds that the other limits imply."""
+        if not self.links and not self.conditions:
             return
         variables = self.model._vars
         top = {k: math.inf if v.ub is None else v.ub for k, v in variables.items()}
@@ -192,6 +200,23 @@ class Kitchen:
         for r in rows:
             for k, c in r.terms.items():
                 top[k] = min(top[k], r.rhs / c)
+        for line, y, relation, label, off in self.conditions:
+            terms = relation.expr.terms
+            if (
+                off
+                and relation.op == "<="
+                and relation.expr.constant == 0
+                and all(c > 0 for c in terms.values())
+            ):
+                self.links.append((line, y, relation.expr, label))  # nothing unless chosen
+                continue
+            for k in terms:
+                if variables[k].ub is None and math.isfinite(top[k]):
+                    variables[k] = variables[k].model_copy(update={"ub": top[k]})
+            try:
+                self.model.indicator(y, relation, label, active=not off)
+            except (ValueError, TypeError) as exc:
+                raise RecipeError(f"Line {line}: {exc}") from None
         for line, y, amount, label in self.links:
             most = sum(c * top[k] for k, c in amount.terms.items())
             for r in rows:  # a capacity on the same sum gives the best bound
@@ -199,7 +224,7 @@ class Kitchen:
                     most = min(most, r.rhs)
             if math.isinf(most):
                 raise RecipeError(
-                    f"Line {line}: used(...) needs a limit on the amount. Give the decisions a "
+                    f"Line {line}: This needs a limit on the amount. Give the decisions a "
                     "max, or add the limit on the capacity"
                 )
             self.model.add(amount - amount.constant <= max(0.0, most) * y, label)
@@ -281,22 +306,28 @@ class Kitchen:
         self.effect.setdefault(self.line, []).append((label, loose))
 
     def when(self, switch, relation, name="condition"):
+        off = isinstance(switch, _Off)
+        y = switch.choice if off else switch
+        if not isinstance(y, Var):
+            raise TypeError("Write when(yes_or_no_decision, left <= right)")
+        v = self.model._vars[y.name]
+        if v.kind == "integer" and v.lb == 0 and v.ub == 1:
+            self.model._vars[y.name] = v.model_copy(update={"kind": "binary"})
         if relation is True:
             return
-        if relation is False:
-            relation = 1 * switch <= 0  # what can never hold rules the choice out
-            self.model.add(relation, self._label(name))
+        if relation is False:  # what can never hold rules this case out
+            self.model.add(1 * y >= 1 if off else 1 * y <= 0, self._label(name))
             return
-        if isinstance(switch, Var):
-            v = self.model._vars[switch.name]
-            if v.kind == "integer" and v.lb == 0 and v.ub == 1:
-                self.model._vars[switch.name] = v.model_copy(update={"kind": "binary"})
-        if isinstance(relation, _Above) and isinstance(switch, Var):
-            self.tie(switch, relation)
-            return
-        if not isinstance(relation, Relation) or not isinstance(switch, Var):
+        if isinstance(relation, _Above):
+            terms = relation.amount.terms
+            if any(
+                self.model._vars[k].kind == "continuous" or c != int(c) for k, c in terms.items()
+            ):
+                raise TypeError("when(..., amount > 0) needs a smallest amount, such as >= 1")
+            relation = relation.amount >= 1
+        if not isinstance(relation, Relation):
             raise TypeError("Write when(yes_or_no_decision, left <= right)")
-        self.model.indicator(switch, relation, self._label(name))
+        self.conditions.append((self.line, y, relation, self._label(name), off))
 
     def maximize(self, x):
         self._aim(x, self.model.maximize, self.model.minimize)
@@ -668,9 +699,13 @@ class Cook:
         return value
 
     def on_UnaryOp(self, node, scope):
-        if isinstance(node.op, ast.Not):
-            return not self.truth(node.operand, scope)
         value = self.eval(node.operand, scope)
+        if isinstance(node.op, ast.Not):
+            if isinstance(value, Var):
+                return _Off(value)
+            if isinstance(value, (Expr, Relation, _Above)):
+                raise RecipeError("not works on a single choice only")
+            return not value
         if not isinstance(value, (int, float, Expr)) or isinstance(node.op, ast.Invert):
             raise RecipeError("A sign needs a number")
         return -value if isinstance(node.op, ast.USub) else value

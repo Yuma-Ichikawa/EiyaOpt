@@ -66,6 +66,7 @@ class Fake:
                     made = {"Review": review, "Reading": reading, "Addition": lambda: rest}
                     reply = made[name]() if name else f"```python\n{FACTORY}\n```"
                 text = reply if isinstance(reply, str) else json.dumps(reply)
+                endless = text == "ENDLESS"
                 self.send_response(200)
                 self.end_headers()
                 for i in range(0, len(text), 40):
@@ -74,6 +75,9 @@ class Fake:
                     self.wfile.flush()
                     if delay:
                         threading.Event().wait(delay)
+                if endless:
+                    stop = {"choices": [{"delta": {}, "finish_reason": "length"}]}
+                    self.wfile.write(f"data: {json.dumps(stop)}\n\n".encode())
                 self.wfile.write(b"data: [DONE]\n\n")
 
         self.server = ThreadingHTTPServer(("127.0.0.1", port), Handler)

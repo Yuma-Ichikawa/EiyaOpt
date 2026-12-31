@@ -18,7 +18,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from .brains import BrainError
+from .brains import BrainError, Endless
 from .documents import Dossier, describe
 from .recipe import idle, unfounded
 
@@ -122,7 +122,7 @@ class Draft:
 
 @dataclass
 class Doubt:
-    kind: Literal["idle", "today"]
+    kind: Literal["idle", "today", "impossible"]
     names: list[str]
     advice: str
 
@@ -226,7 +226,11 @@ class Autopilot:
             self.emit("writing", {"step": step, "characters": count})
 
         self.emit("thinking", {"step": step})
-        return self.brain.ask(text, shape, step=step, on_text=tick, **options)
+        try:
+            return self.brain.ask(text, shape, step=step, on_text=tick, **options)
+        except Endless:
+            count = 0
+            return self.brain.ask(text, shape, step=step, on_text=tick, **options)
 
     def understand(self, task: Task) -> tuple[Reading, list[str]]:
         """Read the task and account for every sentence of it."""
@@ -335,8 +339,12 @@ class Autopilot:
         if not draft.doubt:
             return draft
         self.emit("repair", {"reason": draft.doubt.advice})
+        impossible = draft.doubt.kind == "impossible"
+        advice = draft.doubt.advice
+        if impossible:
+            draft.doubt = None  # rules can really contradict each other
         fresh = clean(self.think(
-            f"{draft.doubt.advice}\nWrite the whole recipe again in one code block. If the plan is "
+            f"{advice}\nWrite the whole recipe again in one code block. If the plan is "
             "right as it is, repeat the recipe.", None, "model", again=True,
         ))  # fmt: skip
         try:
@@ -553,6 +561,16 @@ def same(a: dict, b: dict) -> bool:
 def suspicious(built: dict, result: dict, impact: dict | None) -> Doubt | None:
     """Signs of a wrong model: nothing moves, or a family of decisions stays at zero."""
     values = result["values"]
+    if result["status"] == "infeasible":
+        changes = "; ".join(
+            f"{c['constraint']} from {_show(c['from'])} to {_show(c['to'])}"
+            for c in result.get("changes", [])[:4]
+        )
+        return Doubt("impossible", [], (
+            "No plan keeps all of these limits" + (f". It would take changes such as {changes}. "
+            if changes else ". ") + "Check the units, such as percent of a total, and the "
+            "direction of <= and >=. Correct the recipe if it does not say what the rules say."
+        ))  # fmt: skip
     if not values:
         return None
     if impact and impact["kind"] == "today" and not impact["broken"] and not impact["changed"]:
@@ -568,8 +586,9 @@ def suspicious(built: dict, result: dict, impact: dict | None) -> Doubt | None:
         return None
     return Doubt("idle", idle, (
         f"In the best plan, every decision of “{' and '.join(idle)}” is 0 while others are not. "
-        "If it stands for something that is opened or used, replace it by used(name, key, amount), "
-        "which is 1 as soon as the amount is above 0."
+        f"If “{idle[0]}” means that something is opened or used, create it with "
+        f"used(\"{idle[0]}\", key, total(the amounts of that key)) instead of choice(...), and delete "
+        "the when(...) or limit(...) that linked the two."
     ))  # fmt: skip
 
 

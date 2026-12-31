@@ -36,6 +36,7 @@ Rules and goal:
 - `when(yes_no, left <= right)`: the rule holds only if the choice is yes. This is the way to write
   every "if ... then": who does the audit does nothing else becomes
   `when(yes["audit", p], total(yes[t, p] for t in tasks if t != "audit") <= 0)`.
+  `when(not yes[a], ...)` is the rule for the other case.
 - `largest([...])`, `smallest([...])`, `absolute(...)` of decisions, for fairness or deadlines.
 - `today(decision, amount)` records what is done now, only if the material states it. For a table
   with a mark per day: `for r in now: for d in days: if r[d]: today(work[r["name"], d], 1)`.

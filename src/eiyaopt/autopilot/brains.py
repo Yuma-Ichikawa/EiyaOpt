@@ -35,6 +35,10 @@ class BrainError(RuntimeError):
     """Something a person can fix: a missing key, no connection, a model that is too small."""
 
 
+class Endless(BrainError):
+    """The answer did not come to an end. Small models get caught in loops now and then."""
+
+
 @dataclass
 class Choice:
     kind: Literal["none", "claude", "server", "local"] = "none"
@@ -256,7 +260,7 @@ class Server:
         if self.url.startswith("http://127.0.0.1"):
             body |= {
                 "temperature": 0.6 if think else 0.3,
-                "max_tokens": 6000,
+                "max_tokens": 3500,
                 "chat_template_kwargs": {
                     "enable_thinking": think,
                     "reasoning_effort": "medium" if think else "low",
@@ -294,7 +298,8 @@ class Server:
         except (http.HTTPError, http.InvalidURL) as exc:
             raise BrainError(f"No answer from the AI server at {self.url}") from exc
         if reason == "length":
-            raise BrainError("The task is too long for this AI. Choose a larger model")
+            self.messages.pop()
+            raise Endless("The task is too long for this AI. Choose a larger model")
         reply = "".join(pieces)
         self.messages.append({"role": "assistant", "content": reply})
         answer = re.sub(r"^\s*<think>.*?</think>", "", reply, flags=re.DOTALL)

@@ -109,6 +109,11 @@ def test_recipe_uses_every_row(factory):
         ("x = choice('a')\nx = integer('a')", "another type"),
         ("limit('a', choice('b', p) <= 1 for p in products)", "inside a for loop"),
         ("x = choice('a')\nwhen(x, 1)", "Write when"),
+        ("x = choice('a')\ny = number('b')\nwhen(x, y > 0)", "smallest amount"),
+        (
+            "x = choice('a')\ny = number('b')\nwhen(x, y >= 2)\nwhen(x, y <= 9)\nmaximize(x)",
+            "Line 4",
+        ),
     ],
 )
 def test_mistakes_are_explained(factory, code, said):
@@ -298,6 +303,31 @@ def test_numbers_that_are_never_read_are_questioned(factory):
     assert not out["unused"]
 
 
+def test_conditions_mean_what_they_say(factory):
+    base = "x = choice('a')\ny = integer('b', max=9)\n"
+    for text, best in [
+        ("when(x, y > 0)\nminimize(y - 5 * x)", -4),
+        ("when(not x, y >= 4)\nminimize(y + 3 * x)", 3),
+        ("when(not x, y <= 0)\nmaximize(y - 2 * x)", 7),
+        ("limit('c', y <= 6)\nwhen(x, y >= 2)\nmaximize(x - y)", 0),
+        ("when(x, 3 <= 2)\nmaximize(x + 0 * y)", 0),
+    ]:
+        assert solve(recipe.build(base + text, factory.tables).problem).objective == best
+
+
+def test_an_impossible_model_is_looked_at_again(factory):
+    percent = FACTORY_RECIPE + '\nlimit("at least", total(make.values()) >= 90)'
+    out, events, requests = _run(
+        reading(understanding="At least 90"),
+        percent,
+        FACTORY_RECIPE,
+        files=factory,
+        goal="At least 90",
+    )
+    assert "No plan keeps all of these limits" in requests[2]["messages"][-1]["content"]
+    assert out["result"]["status"] == "optimal" and events.count("repair") == 1
+
+
 def test_the_present_plan_is_not_a_rule(factory):
     fixed = (
         FACTORY_RECIPE
@@ -360,7 +390,7 @@ minimize(total(r[s["site"]] * send[s["site"], r["shop"]] for s in sites for r in
             "minimize(", start + "\nminimize("
         )
         for start in (
-            f'opened = {{s["site"]: integer("open", s["site"], max=1) for s in sites}}\nfor s in sites:\n    when(opened[s["site"]], {amount} > 0)',
+            f'opened = {{s["site"]: integer("open", s["site"], max=1) for s in sites}}\nfor s in sites:\n    when(not opened[s["site"]], {amount} <= 0)',
             f'opened = {{s["site"]: used("open", s["site"], {amount} > 0) for s in sites}}',
             f'used = {{s["site"]: used("open", s["site"], amount={amount} >= 1) for s in sites}}\nopened = used',
         )
@@ -493,7 +523,11 @@ def test_finished_recipes_run_on_new_data_without_an_ai(factory):
 def test_impossible_tasks_say_what_to_change(factory):
     more = FACTORY_RECIPE + '\nlimit("at least 90", make["Chair"] + make["Desk"] >= 90)'
     out, _, _ = _run(
-        reading(understanding="Make at least 90 pieces"), more, files=factory, goal="At least 90"
+        reading(understanding="Make at least 90 pieces"),
+        more,
+        more,
+        files=factory,
+        goal="At least 90",
     )
     assert out["result"]["status"] == "infeasible" and out["result"]["changes"]
     assert not out["impact"]
@@ -636,6 +670,13 @@ def test_downloads_are_checked_and_resumed(tmp_path):
         local._fetch(url, tmp_path / "n.gguf", "0" * 64, lambda n: None, stop)
     assert not list(tmp_path.glob("n.gguf*"))
     server.shutdown()
+
+
+def test_an_endless_answer_is_asked_for_again(factory):
+    out, _, requests = _run("ENDLESS", reading(), files=factory)
+    assert out["result"]["values"] and requests[0]["messages"] == requests[1]["messages"]
+    with pytest.raises(BrainError, match="too long"):
+        _run("ENDLESS", "ENDLESS", files=factory)
 
 
 def test_a_model_in_use_stays_in_memory(factory):
