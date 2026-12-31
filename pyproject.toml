@@ -8,6 +8,8 @@ dynamic = ["version"]
 description = "Optimization for everyone: linear, integer, quadratic and nonlinear models with proofs, a beautiful Studio, desktop apps and MCP tools for AI assistants"
 readme = "README.md"
 requires-python = ">=3.11"
+license = "BSD-3-Clause-Clear"
+license-files = ["LICENSE"]
 authors = [{ name = "Yuma Ichikawa" }]
 keywords = [
   "optimization", "solver", "milp", "linear programming", "integer programming", "qubo",

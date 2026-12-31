@@ -4,7 +4,7 @@ WORKDIR /build
 RUN apt-get update && apt-get install -y --no-install-recommends g++ && rm -rf /var/lib/apt/lists/*
 COPY deploy/requirements.lock ./
 RUN python -m venv /opt/venv && /opt/venv/bin/python -m pip install --no-cache-dir --only-binary=:all: --require-hashes -r requirements.lock
-COPY pyproject.toml README.md setup.py MANIFEST.in ./
+COPY pyproject.toml README.md LICENSE setup.py MANIFEST.in ./
 COPY native/ native/
 COPY src/ src/
 RUN /opt/venv/bin/python -m pip install --no-cache-dir --no-deps . && \

@@ -1,5 +1,5 @@
 recursive-include native *.cpp *.hpp
-include CONTRIBUTING.md CHANGELOG.md
+include LICENSE CITATION.cff CONTRIBUTING.md CHANGELOG.md
 include Dockerfile compose.yaml .dockerignore
 recursive-include docs *.md
 recursive-include deploy *.lock

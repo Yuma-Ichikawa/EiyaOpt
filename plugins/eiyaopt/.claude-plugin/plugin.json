@@ -4,6 +4,7 @@
   "version": "0.2.0",
   "description": "Solve planning, budgeting, scheduling and allocation problems with verified results",
   "author": { "name": "Yuma Ichikawa" },
+  "license": "BSD-3-Clause-Clear",
   "repository": "https://github.com/Yuma-Ichikawa/EiyaOpt",
   "keywords": ["optimization", "milp", "planning", "mcp"]
 }

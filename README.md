@@ -21,6 +21,7 @@
   <a href="#get-started"><img src="https://img.shields.io/badge/Python-3.11%2B-4548ef" alt="Python 3.11 or later"></a>
   <a href="#get-started"><img src="https://img.shields.io/badge/macOS%20%7C%20Windows%20%7C%20Linux-4548ef" alt="macOS, Windows and Linux"></a>
   <a href="https://github.com/Yuma-Ichikawa/EiyaOpt/blob/main/docs/ai.md"><img src="https://img.shields.io/badge/MCP-ready-4548ef" alt="MCP ready"></a>
+  <a href="https://github.com/Yuma-Ichikawa/EiyaOpt/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-BSD--3--Clause--Clear-4548ef" alt="License: BSD 3-Clause Clear"></a>
   <a href="https://github.com/Yuma-Ichikawa/EiyaOpt/actions/workflows/ci.yml"><img src="https://github.com/Yuma-Ichikawa/EiyaOpt/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
 </p>
 
@@ -336,4 +337,4 @@ Quadratic binary models are searched by quasi-quantum annealing ([QQA](https://g
 
 ## License
 
-Not decided yet. Until then, all rights are reserved. The bundled software in the apps is listed in `THIRD_PARTY_NOTICES.txt`.
+[BSD 3-Clause Clear](https://github.com/Yuma-Ichikawa/EiyaOpt/blob/main/LICENSE). Use it, change it and ship it, also in commercial products, as long as the notice stays with it. The license grants no patent rights. The apps list the software they bundle in `THIRD_PARTY_NOTICES.txt`.

@@ -109,4 +109,4 @@ In the first run, HiGHS returned a feasible solution on all five development ins
 4. **Separate experiments for general MILP.** Where solutions are poor, try repair heuristics and partial fixing. Where solutions are good and bounds are weak, try bound tightening and cuts. Compare each change on its own and leave out what does not help.
 5. **Measure usability.** Time to solve a first example, time to recover from an input error, the share of people who find a violated constraint, how often a feasible plan is mistaken for an optimal one, and how many PuLP models migrate. Keep automated tests apart from studies with people.
 
-`benchmarks/README.md` has the commands to reproduce these results, and `benchmarks/reports/` has every run as JSON. Until license terms, scope of publication, load tests and rollback are settled, we recommend a test environment within one organization.
+`benchmarks/README.md` has the commands to reproduce these results, and `benchmarks/reports/` has every run as JSON. Until the scope of publication, load tests and rollback are settled, we recommend a test environment within one organization.

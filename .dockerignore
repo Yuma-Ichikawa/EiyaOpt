@@ -2,6 +2,7 @@
 !pyproject.toml
 !setup.py
 !README.md
+!LICENSE
 !MANIFEST.in
 !native/
 !native/*.cpp
