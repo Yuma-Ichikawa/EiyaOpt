@@ -8,7 +8,7 @@ import shutil
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from .engines.highs import new_solver
+from .engines.solvers.highs import new_solver
 from .schema import Problem, loads
 from .text import parse
 

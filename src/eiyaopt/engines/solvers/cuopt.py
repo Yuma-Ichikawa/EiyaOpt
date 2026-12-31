@@ -15,8 +15,8 @@ from time import perf_counter
 
 import numpy as np
 
-from ..matrix import Matrix
-from ..schema import Options, Problem, Result
+from ...matrix import Matrix
+from ...schema import Options, Problem, Result
 
 _BUSY = threading.Lock()
 

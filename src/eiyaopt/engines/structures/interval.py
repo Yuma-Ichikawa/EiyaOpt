@@ -2,7 +2,7 @@
 
 from time import perf_counter
 
-from ..schema import Problem, Result
+from ...schema import Problem, Result
 
 
 def recognize(p: Problem):

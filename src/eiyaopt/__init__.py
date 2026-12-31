@@ -1,7 +1,7 @@
 """EiyaOpt (えいや): find the best plan under your limits, and prove it."""
 
 from ._version import __version__
-from .engines.interval import check_prices
+from .engines.structures.interval import check_prices
 from .export import export
 from .insights import alternatives, compare, explain, relax, sweep
 from .io import from_pulp, read_problem

@@ -9,6 +9,7 @@ import shlex
 import shutil
 import sys
 import sysconfig
+from glob import glob
 
 from setuptools import Extension, setup
 
@@ -38,6 +39,7 @@ def extension(name, source, arguments):
     return Extension(
         f"eiyaopt.{name}",
         sources=[f"native/{source}"],
+        depends=sorted(glob("native/core/*.hpp")) if name == "_core" else [],
         language="c++",
         extra_compile_args=arguments,
         define_macros=macros,
@@ -51,6 +53,7 @@ setup(
         extension("_knapsack", "knapsack.cpp", flags),
         extension("_search", "search.cpp", search),
         extension("_graph", "graph.cpp", flags),
+        extension("_core", "core.cpp", flags),
     ],
     options={"bdist_wheel": {"py_limited_api": "cp311"}} if stable else {},
 )

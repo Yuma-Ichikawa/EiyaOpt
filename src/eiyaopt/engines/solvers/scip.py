@@ -165,7 +165,7 @@ def compete(
         solution = model.getBestSol()
         x = np.fromiter((model.getSolVal(solution, v) for v in variables), float)
         if not board.offer(x, who) and board.best is None:
-            from .race import polish
+            from ..race.tree import polish
 
             lp, _, _ = highs.build(p)
             fixed = polish(p, lp, x, deadline)

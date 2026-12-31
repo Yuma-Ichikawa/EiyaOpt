@@ -29,7 +29,8 @@ def device() -> str | None:
 
 def describe() -> dict:
     """What the user sees in `eiyaopt gpu` and the Studio."""
-    from .engines import cuopt, qubo
+    from .engines.solvers import cuopt
+    from .engines.structures import qubo
 
     out = {"device": device(), "name": None, "qqa": qubo.available(), "cuopt": False}
     if out["device"]:

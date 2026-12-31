@@ -3,15 +3,15 @@
 from importlib import resources
 
 import eiyaopt
-from eiyaopt.engines import knapsack, race
+from eiyaopt import _core, _graph, _knapsack, _search
 
-assert knapsack.HAS_NATIVE and race._search is not None, "the native kernels are missing"
+assert all((_core, _graph, _knapsack, _search)), "the native kernels are missing"
 files = resources.files("eiyaopt")
 for path in ("assistant.md", "py.typed", "studio/index.html", "studio/assets/main.js"):
     assert (files / path).is_file(), path
 
 plan = eiyaopt.parse("max: 45 a + 70 b\nw: 2 a + 5 b <= 100\nl: 3 a + 2 b <= 90\nint a, b")
-for engine in ("auto", "highs", "portfolio", "cpsat"):
+for engine in ("auto", "eiya", "highs", "portfolio", "cpsat"):
     r = eiyaopt.solve(plan, engine=engine, time_limit=20)
     assert (r.status, r.objective) == ("optimal", 1760), (engine, r)
 bag = eiyaopt.parse("max: 6 a + 5 b + 4 c\nw: 5 a + 4 b + 3 c <= 7\nbin a, b, c")

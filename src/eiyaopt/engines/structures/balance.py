@@ -3,8 +3,8 @@
 from itertools import combinations_with_replacement
 from time import perf_counter
 
-from ..schema import Problem, Result
-from ..verify import dot
+from ...schema import Problem, Result
+from ...verify import dot
 from .knapsack import Unsupported
 
 

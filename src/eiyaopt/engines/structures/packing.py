@@ -18,8 +18,8 @@ from time import perf_counter
 
 import numpy as np
 
-from ..matrix import common_step
-from ..schema import Problem, Result
+from ...matrix import common_step
+from ...schema import Problem, Result
 from .knapsack import Unsupported
 
 _MAX_CAPACITY = 100_000

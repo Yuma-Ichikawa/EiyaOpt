@@ -22,10 +22,10 @@ from time import perf_counter
 
 import numpy as np
 
-from ..matrix import common_step
-from ..schema import Problem, Result
-from ..verify import dot, verify
-from . import cpsat
+from ...matrix import common_step
+from ...schema import Problem, Result
+from ...verify import dot, verify
+from ..solvers import cpsat
 from .knapsack import Unsupported
 from .packing import _rank
 

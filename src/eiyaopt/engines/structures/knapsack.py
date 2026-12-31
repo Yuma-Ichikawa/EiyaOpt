@@ -4,6 +4,9 @@ from __future__ import annotations
 
 import math
 import time
+from time import perf_counter
+
+from ...schema import Problem, Result
 
 try:
     from eiyaopt import _knapsack
@@ -11,7 +14,7 @@ except ImportError:
     _knapsack = None
 
 HAS_NATIVE = _knapsack is not None
-Result = tuple[list[int], bool, int, str]
+Answer = tuple[list[int], bool, int, str]
 
 
 class Unsupported(ValueError):
@@ -25,7 +28,7 @@ class Unsupported(ValueError):
         self.start = start
 
 
-def solve(weights: list[int], profits: list[int], capacity: int, time_limit: float) -> Result:
+def solve(weights: list[int], profits: list[int], capacity: int, time_limit: float) -> Answer:
     """Return a feasible selection, optimality flag, upper bound and method.
 
     A timeout preserves a feasible incumbent. The bound is always expressed in
@@ -100,3 +103,85 @@ def _python_solve(
         chosen[items[bit.bit_length() - 1][0]] = 1
         best_mask ^= bit
     return chosen, optimal, fixed + (best if optimal else potential), "python-sparse-dp"
+
+
+def recognize(p: Problem):
+    """Partition disjoint integer capacity rows. Complement variables with negative weights."""
+    if not p.constraints or len(p.variables) > 200_000:
+        return None
+    if any(r.op == "==" or not r.rhs.is_integer() for r in p.constraints):
+        return None
+    if any(v.kind != "binary" or v.lb != 0 or v.ub != 1 for v in p.variables):
+        return None
+    if not p.offset.is_integer() or any(not c.is_integer() for c in p.objective.values()):
+        return None
+    sign = 1 if p.sense == "max" else -1
+    used = set()
+    packs = []
+    for r in p.constraints:
+        d = 1 if r.op == "<=" else -1
+        cap = int(r.rhs) * d
+        items = []
+        for k, a in r.terms.items():
+            if not a:
+                continue
+            if k in used or not a.is_integer():
+                return None
+            used.add(k)
+            w = int(a) * d
+            c = sign * int(p.objective.get(k, 0))
+            if w < 0:
+                cap -= w
+            items.append((k, abs(w), -c if w < 0 else c, w < 0))
+        if cap > 10**12:
+            return None
+        packs.append((r.name, cap, items))
+    return sign, used, packs
+
+
+def run(p: Problem, structure, deadline: float) -> Result:
+    sign, used, packs = structure
+    x = {
+        v.name: int(sign * p.objective.get(v.name, 0) > 0)
+        for v in p.variables
+        if v.name not in used
+    }
+    methods = set()
+    loss = 0
+    for row, capacity, items in packs:
+        if capacity < 0:
+            return Result(
+                status="infeasible",
+                engine="knapsack",
+                message=f"Constraint {row} cannot be satisfied",
+                details={"conflict_rows": [row]},
+            )
+        if not items:
+            continue
+        remaining = deadline - perf_counter()
+        if remaining <= 0:
+            return Result(status="limit", engine="knapsack", message="The time limit was reached")
+        gains = [i[2] for i in items]
+        selected, optimal, upper, method = solve(
+            [i[1] for i in items], gains, capacity, remaining
+        )
+        achieved = sum(c * b for c, b in zip(gains, selected, strict=True))
+        if upper < achieved or (optimal and upper != achieved):
+            raise RuntimeError("Inconsistent knapsack bound")
+        loss += upper - achieved
+        methods.add(method)
+        for (k, _, _, flip), bit in zip(items, selected):
+            x[k] = 1 - bit if flip else bit
+    obj = int(p.offset) + sum(int(c) * x[k] for k, c in p.objective.items())
+    return Result(
+        status="optimal" if not loss else "feasible",
+        engine="knapsack",
+        values=x,
+        objective=obj,
+        bound=obj + sign * loss,
+        gap=loss / abs(obj) if obj else (None if loss else 0.0),
+        message="Found the optimal solution of the knapsack problem"
+        if not loss
+        else "Found a feasible solution within the time limit",
+        details={"method": ",".join(sorted(methods)), "blocks": len(packs)},
+    )

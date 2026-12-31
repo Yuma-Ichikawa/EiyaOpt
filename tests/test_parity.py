@@ -6,7 +6,7 @@ import unittest
 from time import perf_counter
 from unittest.mock import patch
 
-from eiyaopt.engines import parity
+from eiyaopt.engines.structures import parity
 from eiyaopt.schema import Problem
 from eiyaopt.verify import verify
 

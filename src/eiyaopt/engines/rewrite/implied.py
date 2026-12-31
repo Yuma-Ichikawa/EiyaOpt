@@ -13,7 +13,7 @@ from fractions import Fraction
 
 import numpy as np
 
-from ..matrix import Matrix, rational
+from ...matrix import Matrix, rational
 
 _LARGEST = 2**40
 

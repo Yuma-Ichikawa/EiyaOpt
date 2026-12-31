@@ -9,7 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from time import perf_counter
 
-from ..schema import Problem, Result, Variable
+from ...schema import Problem, Result, Variable
 
 # Recognition has no deadline argument. Bound both elimination work and storage
 # before selecting this kernel, leaving larger systems to the general solver.

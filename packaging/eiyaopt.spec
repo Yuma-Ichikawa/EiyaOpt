@@ -12,7 +12,7 @@ VERSION = next(
 )
 datas = collect_data_files("eiyaopt", include_py_files=False)
 datas += [(str(ROOT / "build/THIRD_PARTY_NOTICES.txt"), ".")]
-binaries, hidden = [], ["eiyaopt._knapsack", "eiyaopt._search", "eiyaopt._graph"]
+binaries, hidden = [], ["eiyaopt._knapsack", "eiyaopt._search", "eiyaopt._graph", "eiyaopt._core"]
 for package in ("highspy", "ortools", "uvicorn", "mcp", "mcp_types"):
     d, b, h = collect_all(package, filter_submodules=lambda n: ".test" not in n and ".cli" not in n)
     datas, binaries, hidden = datas + d, binaries + b, hidden + h

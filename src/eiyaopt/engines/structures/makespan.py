@@ -15,10 +15,11 @@ from collections import Counter
 from dataclasses import dataclass
 from time import perf_counter
 
-from ..matrix import common_step
-from ..schema import Problem, Result
-from ..verify import dot
-from . import cpsat, packing
+from ...matrix import common_step
+from ...schema import Problem, Result
+from ...verify import dot
+from ..solvers import cpsat
+from . import packing
 
 _MAX_LOAD = 200_000
 _MAX_PATTERNS = 60_000

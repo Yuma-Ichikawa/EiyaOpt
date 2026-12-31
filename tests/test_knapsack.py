@@ -5,7 +5,7 @@ import random
 import unittest
 from unittest.mock import patch
 
-from eiyaopt.engines import knapsack
+from eiyaopt.engines.structures import knapsack
 
 
 def exhaustive(weights, profits, capacity):

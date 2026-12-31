@@ -1,4 +1,4 @@
-include native/*.cpp
+recursive-include native *.cpp *.hpp
 include CONTRIBUTING.md CHANGELOG.md
 include Dockerfile compose.yaml .dockerignore
 recursive-include docs *.md

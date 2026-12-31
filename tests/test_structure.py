@@ -11,7 +11,9 @@ import numpy as np
 import pytest
 
 from eiyaopt import Model, Problem, parse, quicksum, solve, verify
-from eiyaopt.engines import cpsat, graphs, implied, makespan, packing, qubo, tighten, tour
+from eiyaopt.engines.rewrite import implied, tighten
+from eiyaopt.engines.solvers import cpsat
+from eiyaopt.engines.structures import graphs, makespan, packing, qubo, tour
 from eiyaopt.matrix import Matrix
 
 SOURCE = Path(__file__).resolve().parents[1] / "benchmarks" / "structured.py"
@@ -378,8 +380,9 @@ def test_annealing_can_be_watched():
     p, seen = structured.cut(60, 6, 4), []
     r = solve(p, time_limit=6, on_view=seen.append)
     assert r.objective == solve(p, time_limit=20).objective
-    assert seen and all(v["kind"] == "population" for v in seen)
-    for v in seen:
+    shown = [v for v in seen if v["kind"] == "population"]
+    assert shown and {v["kind"] for v in seen} <= {"population", "tree"}  # then comes the proof
+    for v in shown:
         assert len(v["x"]) == len(v["index"]) == 60 and all(0 <= x <= 1 for x in v["x"])
 
 

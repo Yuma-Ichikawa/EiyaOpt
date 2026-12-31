@@ -4,7 +4,7 @@ import math
 import threading
 from time import perf_counter
 
-from ..schema import Options, Problem, Result
+from ...schema import Options, Problem, Result
 
 
 def new_solver():
@@ -307,33 +307,74 @@ def run(
 def conflict(p: Problem, deadline: float) -> dict:
     """Rows and bounds that contradict each other, if the continuous relaxation shows it.
 
-    HiGHS ignores its time limit when it reduces an infeasible MILP. An LP is quick, and a
-    model that fails only because of integrality has no small explanation of this kind.
+    The multipliers that prove an LP infeasible name a contradictory set of rows. Rows are then
+    dropped one by one as long as the rest still contradicts itself. A model that fails only
+    because of integrality has no small explanation of this kind.
     """
     import highspy as h
 
+    deadline = min(deadline, perf_counter() + 5)
     if perf_counter() >= deadline or len(p.constraints) > 1000:
         return {}
     lp, _, _ = build(p)
     lp.integrality_ = []
-    # Strategy 2 deletes rows of the LP. The light one settles conflicts with a bound. In this
-    # order, because HiGHS keeps an empty answer of the light strategy.
+    lp.sense_ = h.ObjSense.kMinimize
+    lp.col_cost_ = [0.0] * lp.num_col_
     s = new_solver()
-    s.setOptionValue("time_limit", min(5.0, deadline - perf_counter()))
+    s.setOptionValue("presolve", "off")
+    s.setOptionValue("threads", 1)
     if s.passModel(lp) != h.HighsStatus.kOk:
         return {}
-    launch(s)
-    if s.getModelStatus() != h.HighsModelStatus.kInfeasible:
+    infinity = h.kHighsInf
+    limits = list(zip(lp.row_lower_, lp.row_upper_, strict=True))
+    inside = set(range(len(limits)))
+
+    def contradictory() -> bool:
+        s.setOptionValue("time_limit", s.getRunTime() + max(0.01, deadline - perf_counter()))
+        launch(s)
+        return s.getModelStatus() == h.HighsModelStatus.kInfeasible
+
+    def drop(rows):
+        for i in rows:
+            s.changeRowBounds(i, -infinity, infinity)
+        inside.difference_update(rows)
+
+    if not contradictory():
         return {}
-    for strategy in (2, 0):
-        s.setOptionValue("iis_strategy", strategy)
-        status, iis = s.getIis()
-        if status == h.HighsStatus.kOk and iis.valid_ and len(iis.row_index_):
-            return {
-                "conflict_rows": [p.constraints[i].name for i in iis.row_index_],
-                "conflict_bounds": [p.variables[i].name for i in iis.col_index_],
-            }
-    return {}
+    status, known, ray = s.getDualRay()
+    if status == h.HighsStatus.kOk and known:
+        named = {i for i, v in enumerate(ray) if abs(v) > 1e-9}
+        rest = inside - named
+        drop(rest)
+        if not contradictory():
+            for i in rest:
+                s.changeRowBounds(i, *limits[i])
+            inside |= rest
+    for i in sorted(inside):
+        if perf_counter() >= deadline:
+            break
+        drop([i])
+        if not contradictory():
+            s.changeRowBounds(i, *limits[i])
+            inside.add(i)
+    rows = sorted(inside)
+    if not rows:
+        return {}
+    # Bounds that matter: without them the remaining rows would fit together.
+    names = {k for i in rows for k, c in p.constraints[i].terms.items() if c}
+    out = {"conflict_rows": [p.constraints[i].name for i in rows], "conflict_bounds": []}
+    if len(names) <= 200:
+        index = {v.name: j for j, v in enumerate(p.variables)}
+        for k in sorted(names, key=index.get):
+            j = index[k]
+            if perf_counter() >= deadline:
+                break
+            low, high = lp.col_lower_[j], lp.col_upper_[j]
+            s.changeColBounds(j, -infinity, infinity)
+            if not contradictory():
+                out["conflict_bounds"].append(k)
+                s.changeColBounds(j, low, high)
+    return out
 
 
 def interpret(s, p: Problem, code, mip: bool, deadline: float, factors=()) -> Result:

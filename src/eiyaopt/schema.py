@@ -31,6 +31,7 @@ Kind = Literal["binary", "integer", "continuous"]
 Engine = Literal[
     "auto",
     "portfolio",
+    "eiya",
     "highs",
     "cpsat",
     "knapsack",

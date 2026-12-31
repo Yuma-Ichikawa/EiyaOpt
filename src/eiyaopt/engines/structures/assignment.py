@@ -2,8 +2,8 @@
 
 from time import perf_counter
 
-from ..schema import Problem, Result
-from ..verify import dot
+from ...schema import Problem, Result
+from ...verify import dot
 
 
 def recognize(p: Problem):

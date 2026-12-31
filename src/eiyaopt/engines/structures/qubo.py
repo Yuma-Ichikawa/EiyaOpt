@@ -12,8 +12,8 @@ from time import perf_counter
 
 import numpy as np
 
-from ..schema import Problem, Result
-from ..verify import evaluate
+from ...schema import Problem, Result
+from ...verify import evaluate
 
 INSTALL = 'pip install "eiyaopt[qqa]"'
 
@@ -64,7 +64,7 @@ def search(
         starts = []
         if picture is not None:
             # A short annealing run gives the search its first start, and something to see.
-            first = perf_counter() + min(2.5, 0.2 * budget)
+            first = perf_counter() + min(4.0, 0.25 * budget)
             starts = [_anneal(qqa, torch, qubo, first, seed, stop, report, picture)]
             budget = max(0.05, deadline - perf_counter())
 
@@ -127,6 +127,13 @@ def _anneal(qqa, torch, qubo, deadline, seed, stop, report, picture=None) -> np.
 
     qqa.fix_seed(seed)
     best, value, steps = np.zeros(qubo.num_variables, np.uint8), float("inf"), 200
+    if picture is not None:
+        # One long run shows the transition better than many short ones.
+        for _ in range(2):  # the first call also pays for starting up
+            began = perf_counter()
+            qqa.anneal(Model(), num_epochs=30, verbose=False, record_history=False, polish=False)
+        speed = 30 / max(1e-3, perf_counter() - began)
+        steps = int(min(6000, max(200, 0.75 * speed * (deadline - perf_counter()))))
     while value == float("inf") or perf_counter() < deadline - 0.02 and not stop.is_set():
         began = perf_counter()
         r = qqa.anneal(

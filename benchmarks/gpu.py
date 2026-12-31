@@ -13,7 +13,7 @@ from pathlib import Path
 import numpy as np
 
 from eiyaopt import Problem, gpu, solve
-from eiyaopt.engines import cuopt
+from eiyaopt.engines.solvers import cuopt
 
 
 def dense(n: int):

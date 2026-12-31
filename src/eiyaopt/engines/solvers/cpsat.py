@@ -13,8 +13,8 @@ import threading
 from fractions import Fraction
 from time import perf_counter
 
-from ..matrix import Matrix, rational
-from . import implied
+from ...matrix import Matrix, rational
+from ..rewrite import implied
 
 try:
     from ortools.sat.python import cp_model

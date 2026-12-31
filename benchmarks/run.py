@@ -20,7 +20,7 @@ from statistics import median
 from types import SimpleNamespace
 
 from eiyaopt import Problem, __version__, read_problem, solve, verify
-from eiyaopt.engines.knapsack import HAS_NATIVE
+from eiyaopt.engines.structures.knapsack import HAS_NATIVE
 
 FAMILIES = ("uncorrelated", "correlated", "subset_sum", "assignment", "interval", "milp", "lp")
 FORMATS = (".mps", ".lp", ".mps.gz", ".lp.gz", ".json")

@@ -9,7 +9,8 @@ import time
 import pytest
 
 from eiyaopt import Model, parse, quicksum, solve, verify
-from eiyaopt.engines import cpsat, race
+from eiyaopt.engines import race
+from eiyaopt.engines.solvers import cpsat
 from eiyaopt.matrix import Matrix, common_step
 from eiyaopt.schema import Options
 
@@ -221,7 +222,7 @@ def test_progress_cancel_and_limit():
     r = solve(p, time_limit=2, threads=4)
     assert time.perf_counter() - start < 6
     assert r.engine == "portfolio" and r.bound <= r.objective
-    assert set(r.details["members"]) == {"highs", "cpsat", "neighborhood"}
+    assert set(r.details["members"]) == {"highs", "cpsat", "eiya", "neighborhood"}
     assert "member_errors" not in r.details
 
 
@@ -235,9 +236,10 @@ def test_gap_target_is_reported_as_feasible():
 def test_roster_uses_every_thread():
     for threads in range(1, 33):
         for kind in (None, "pure", "lifted", "machines"):
-            roster = race._roster(threads, kind)
-            assert roster["highs"] >= 1 and all(v >= 0 for v in roster.values())
-            assert threads <= sum(roster.values()) <= threads + max(1, threads // 4)
+            for small in (False, True):
+                roster = race.divide(threads, kind, small=small)
+                assert roster["highs"] >= 1 and all(v >= 0 for v in roster.values())
+                assert threads <= sum(roster.values()) <= threads + max(1, threads // 4)
 
 
 def test_scip_joins_the_race():
@@ -260,7 +262,7 @@ def test_scip_joins_the_race():
 
 def test_scip_alone_reports_proof_and_infeasibility():
     pytest.importorskip("pyscipopt")
-    from eiyaopt.engines import scip
+    from eiyaopt.engines.solvers import scip
 
     for text, status in (
         ("max: 5 x + 4 y + 3 z\na: 2 x + 3 y + z <= 5\nb: 4 x + y + 2 z <= 11\nint x, y", 1),
