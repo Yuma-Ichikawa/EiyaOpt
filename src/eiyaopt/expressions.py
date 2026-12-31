@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from dataclasses import dataclass
+from functools import wraps
 from math import isfinite, log
 from numbers import Real
 
@@ -14,6 +15,18 @@ def _scalar(value) -> float:
     if isinstance(value, bool) or not isinstance(value, Real) or not isfinite(value):
         raise TypeError("Expressions accept finite real numbers only")
     return float(value)
+
+
+def _binary(method):
+    """An operator that leaves arrays of expressions, and other classes like them, to themselves."""
+
+    @wraps(method)
+    def operator(self, other):
+        if getattr(other, "__array_ufunc__", 0) is None:
+            return NotImplemented
+        return method(self, other)
+
+    return operator
 
 
 @dataclass(frozen=True)
@@ -67,6 +80,7 @@ class Expr:
     def __bool__(self):
         raise TypeError("An expression has no truth value")
 
+    @_binary
     def __add__(self, other):
         return quicksum((self, other))
 
@@ -78,12 +92,15 @@ class Expr:
     def __pos__(self):
         return self
 
+    @_binary
     def __sub__(self, other):
         return self + (-other if isinstance(other, Expr) else -_scalar(other))
 
+    @_binary
     def __rsub__(self, other):
         return -self + other
 
+    @_binary
     def __mul__(self, other):
         if isinstance(other, Expr):
             return _product(self, other)
@@ -98,6 +115,7 @@ class Expr:
 
     __rmul__ = __mul__
 
+    @_binary
     def __pow__(self, power):
         if isinstance(power, Expr) and self.is_number:
             return power.__rpow__(self.constant)
@@ -122,6 +140,7 @@ class Expr:
             raise TypeError("Only a positive number can have a decision as its exponent")
         return _owner(self).define("exp", self * log(base))
 
+    @_binary
     def __truediv__(self, other):
         if isinstance(other, Expr):
             return self * _owner(self, other).define("power", other, -1.0)
@@ -156,12 +175,15 @@ class Expr:
     def tanh(self):
         return _owner(self).define("tanh", self)
 
+    @_binary
     def __le__(self, other):
         return Relation(self - other, "<=")
 
+    @_binary
     def __ge__(self, other):
         return Relation(self - other, ">=")
 
+    @_binary
     def __eq__(self, other):
         return Relation(self - other, "==")
 
