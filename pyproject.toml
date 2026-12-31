@@ -83,6 +83,7 @@ test-command = "python {project}/scripts/check_wheel.py"
 [tool.pytest.ini_options]
 testpaths = ["tests", "benchmarks"]
 pythonpath = ["src"]
+faulthandler_timeout = 240  # show where a test hangs
 
 [tool.ruff]
 line-length = 98

@@ -114,8 +114,9 @@ def self_test(app: Path, cli: Path, out: Path):
     env = os.environ | {"EIYAOPT_HOME": str(out / "state")}
     model = ROOT / "examples" / "cargo.json"
     done = subprocess.run(
-        [cli, "solve", model, "--json"], capture_output=True, timeout=120, check=True, env=env
+        [cli, "solve", model, "--json"], capture_output=True, timeout=120, check=False, env=env
     )
+    assert done.returncode == 0, done.stderr.decode(errors="replace")[-2000:]
     result = json.loads(done.stdout)
     assert result["status"] == "optimal" and result["objective"] == 22, result
     assert "native" in result["details"]["method"], "the compiled kernel is missing"

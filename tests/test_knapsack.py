@@ -80,9 +80,10 @@ class KnapsackTests(unittest.TestCase):
         for run in (knapsack.solve, knapsack._python_solve):
             weights, profits = [6, 5, 4], [10, 8, 6]
             bits, optimal, bound, _ = run(weights, profits, 9, 1e-250)
-            self.assertFalse(optimal)
             self.assertLessEqual(sum(x * w for x, w in zip(bits, weights)), 9)
             self.assertGreaterEqual(bound, 14)
+            if optimal:  # a coarse clock may not notice that any time has passed
+                self.assertEqual(sum(x * p for x, p in zip(bits, profits)), 14)
 
     def test_validation(self):
         for weights, profits, capacity, limit in [

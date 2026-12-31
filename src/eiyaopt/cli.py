@@ -273,9 +273,13 @@ def _serve(parser, args) -> int:
 def main(argv=None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     for stream in (sys.stdout, sys.stderr):
-        # A redirected Windows console may not know every character of a name.
+        # Files and pipes get UTF-8 on every system. A console keeps its own encoding, which
+        # may not know every character of a name.
         with contextlib.suppress(AttributeError, ValueError):
-            stream.reconfigure(errors="replace")
+            if stream.isatty():
+                stream.reconfigure(errors="replace")
+            else:
+                stream.reconfigure(encoding="utf-8")
     if argv[:1] == ["_worker"]:
         from ._worker import main as work
 

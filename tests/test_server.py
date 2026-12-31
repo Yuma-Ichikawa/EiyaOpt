@@ -103,7 +103,8 @@ def test_only_this_computer_without_a_token(monkeypatch):
     ):
         with TestClient(create_app(), **options) as client:
             assert client.post("/api/solve", json=JOB).status_code == 403
-            assert client.post("/mcp", json={}).status_code == 403
+            r = client.post("/mcp", json={}, follow_redirects=False)
+            assert r.status_code == 403  # answered in place, without a redirect to /mcp/
     with TestClient(create_app(), **LOCAL) as client:
         r = client.post("/mcp", json={}, headers={"Origin": "https://evil.example"})
         assert r.status_code == 403

@@ -128,6 +128,18 @@ def _allowed(headers, client, hostname, token) -> tuple[int, str] | None:
     return None
 
 
+class _Direct:
+    """Serve /mcp itself instead of redirecting to /mcp/. Not every client repeats a POST."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http" and scope["path"] == "/mcp":
+            scope = scope | {"path": "/mcp/", "raw_path": b"/mcp/"}
+        await self.app(scope, receive, send)
+
+
 def create_app(
     token: str | None = None,
     *,
@@ -442,4 +454,5 @@ def create_app(
             return await tools(scope, receive, send)
 
         app.mount("/mcp", guarded)
+        app.add_middleware(_Direct)
     return app
