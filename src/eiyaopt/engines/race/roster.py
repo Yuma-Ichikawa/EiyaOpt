@@ -5,10 +5,12 @@ from __future__ import annotations
 from ..solvers import scip
 
 
-def divide(threads: int, kind=None, *, small: bool = False) -> dict[str, int]:
+def divide(threads: int, kind=None, *, small: bool = False, own: bool = False) -> dict[str, int]:
     """Divide the threads between the proof trees, CP-SAT and neighbourhood searches.
 
-    kind describes the CP-SAT translation: machines, lifted, pure, or None without one.
+    kind describes the CP-SAT translation: machines, lifted, pure, or None without one. own says
+    that our branch and cut can take the model, small that it is made for it. On larger models it
+    helped where all decisions are whole numbers, and cost time elsewhere.
     Neighbourhood searches are extra: they back off when they stop paying for themselves.
     Shares were chosen on the development instances listed in benchmarks/README.md.
     """
@@ -27,19 +29,15 @@ def divide(threads: int, kind=None, *, small: bool = False) -> dict[str, int]:
         }  # fmt: skip
     second = int(threads > 8 and scip.available())  # no gain on the 8 cores we measured
     if kind == "pure" and threads > 2:
-        share = max(1, threads // 2)
-        extra = max(1, threads // 8)
-        return {
-            "highs": threads - share - second, "cpsat": share, "scip": second,
-            "neighborhood": extra,
-        }  # fmt: skip
-    if kind == "lifted" and threads > 2:
+        exact, helpers = max(1, threads // 2), max(1, threads // 8)
+    elif kind == "lifted" and threads > 2:
         # Flows with fixed charges: cuts matter most, CP-SAT mainly finds solutions.
-        share = max(1, threads // 4)
-        return {
-            "highs": threads - share - second, "cpsat": share, "scip": second,
-            "neighborhood": max(1, threads // 4),
-        }  # fmt: skip
-    helpers = max(1, 3 * threads // 8)
-    tree = max(1, threads - helpers + threads // 8 - second)
-    return {"highs": tree, "scip": second, "neighborhood": helpers}
+        exact = helpers = max(1, threads // 4)
+    else:
+        exact, helpers = 0, max(1, 3 * threads // 8)
+    trees = max(1, threads - max(exact, helpers - threads // 8) - second)
+    mine = trees // 2 if own and kind == "pure" and threads > 3 else 0
+    return {
+        "highs": trees - mine, "eiya": mine, "cpsat": exact, "scip": second,
+        "neighborhood": helpers,
+    }  # fmt: skip

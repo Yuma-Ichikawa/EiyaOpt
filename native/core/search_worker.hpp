@@ -169,7 +169,7 @@ struct Search::Worker {
         bool tightened = false;
         // Decisions near the root shape the whole tree. The effort stays a share of the total.
         const bool rich = s.probing_.load(std::memory_order_relaxed) <
-                          20000 + s.pivots.load(std::memory_order_relaxed) / 2;
+                          8000 + s.pivots.load(std::memory_order_relaxed) / 2;
         const int most_tries = !rich ? 2 : depth < 2 ? 50 : depth < 6 ? 20 : 8, reliable = 4;
         const long pivots = depth < 6 ? 100 : 40;
         DualSimplex saved;
@@ -178,7 +178,7 @@ struct Search::Worker {
             const int count = std::min(history.count[0].load(), history.count[1].load());
             double value = -score;
             if (count < reliable && tried < most_tries && !s.late()) {
-                if (!tried) saved = lp;
+                if (!tried) lp.freshen(), saved = lp;
                 ++tried;
                 const double at = lp.value(j), f = at - std::floor(at);
                 double raise[2], sure[2];
@@ -301,7 +301,8 @@ inline void Search::Worker::dive(Node node) {
         if (j < 0) {
             // All integers are fixed, and neither a plan nor a proof came out of it.
             if (status != LpStatus::optimal || lower < s.best.load() - 1e-6 * (1 + std::fabs(lower))) {
-                if (!again && lp.renew()) {
+                if (!again) {
+                    lp.renew();
                     again = true;
                     continue;
                 }
@@ -349,7 +350,7 @@ inline void Search::Worker::dive(Node node) {
         stack.push_back(std::move(other));
         // Keep a few nodes on offer, so that nobody has to wait for work.
         if (s.offered_.load(std::memory_order_relaxed) < s.options.threads / 2 + s.hungry_.load(std::memory_order_relaxed) && stack.size() > 1) {
-            s.give(who, std::move(stack.front()));
+            s.give(std::move(stack.front()));
             stack.erase(stack.begin());
         }
         if (first_up) now.lb[j] = split + 1; else now.ub[j] = split;
@@ -378,11 +379,14 @@ inline void Search::Worker::work() {
         } else {
             // Mostly the newest node. Now and then the one that holds the bound down.
             std::size_t pick = stack.size() - 1;
-            if (++turns % EVERY == 0)
+            const bool lowest = ++turns % 4 == 0;
+            if (lowest)
                 for (std::size_t i = 0; i < stack.size(); ++i)
                     if (stack[i].bound < stack[pick].bound) pick = i;
-            node = std::move(stack[pick]);
-            stack.erase(stack.begin() + static_cast<std::ptrdiff_t>(pick));
+            if (!lowest || !s.prefer(stack[pick].bound, node)) {
+                node = std::move(stack[pick]);
+                stack.erase(stack.begin() + static_cast<std::ptrdiff_t>(pick));
+            }
             --s.open_;
         }
         if (s.hopeless(node.bound)) {

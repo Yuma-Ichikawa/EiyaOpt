@@ -1,14 +1,15 @@
-// Bounded dual simplex method with an explicit inverse of the basis.
+// Bounded dual simplex method.
 //
 // Rows are A x + s = 0 with one logical variable s per row, so the first basis is the identity.
 // The search tree changes bounds only, which keeps every basis dual feasible: a child starts from
-// the last basis of its parent and usually needs a handful of pivots. For the few hundred rows
-// this solver aims at, updating a dense inverse is faster than keeping a factorization, and it
-// gives exact steepest edge weights at no extra cost.
+// the last basis of its parent and usually needs a handful of pivots. Small models keep the
+// inverse of the basis in full, larger ones a sparse factorization.
 #pragma once
 
 #include <random>
 
+#include "dense.hpp"
+#include "factors.hpp"
 #include "model.hpp"
 
 namespace eiya {
@@ -19,8 +20,11 @@ enum : signed char { at_lower = 0, at_upper = 1, basic = 2, at_zero = 3 };
 class DualSimplex {
     const Model* p_ = nullptr;
     int n_ = 0, m_ = 0;
-    std::vector<double> inverse_;  // m x m by columns
-    std::vector<double> cost_, reduced_, x_, lower_, upper_, weight_;
+    bool sparse_ = false;
+    DenseInverse dense_;
+    Factors factors_;
+    std::vector<double> cost_, reduced_, x_, lower_, upper_;
+    std::vector<double> weight_, memory_;  // steepest edge weights, by row and by variable
     std::vector<int> head_, where_;
     std::vector<signed char> status_;
     std::vector<double> alpha_, column_, row_, tau_, change_, prices_, ray_;
@@ -30,17 +34,9 @@ class DualSimplex {
     int updates_ = 0;
     bool perturbed_ = false;
 
-    double* column(int k) { return inverse_.data() + static_cast<std::size_t>(k) * m_; }
-    const double* column(int k) const {
-        return inverse_.data() + static_cast<std::size_t>(k) * m_;
-    }
-    // y += a x
-    void add(double a, const double* x, double* y) const {
-        for (int i = 0; i < m_; ++i) y[i] += a * x[i];
-    }
-
 public:
     static constexpr double primal_tolerance = 1e-9, dual_tolerance = 1e-9;
+    static constexpr int dense_rows = 150;  // up to here the full inverse is faster
     long iterations = 0;
 
     int rows() const { return m_; }
@@ -52,7 +48,13 @@ public:
     int head(int r) const { return head_[r]; }
     // Row r of the inverse. The pointer is valid until the next call.
     const double* inverse_row(int r) {
-        for (int k = 0; k < m_; ++k) row_[k] = column(k)[r];
+        if (sparse_) {
+            std::fill(row_.begin(), row_.end(), 0.0);
+            row_[r] = 1;
+            factors_.backward(row_);
+        } else {
+            dense_.row(r, row_);
+        }
         return row_.data();
     }
     const std::vector<signed char>& status() const { return status_; }
@@ -80,16 +82,18 @@ public:
         prices_.assign(m_, 0.0);
         ray_.assign(m_, 0.0);
         weight_.assign(m_, 1.0);
+        memory_.assign(all, 1.0);
+        sparse_ = m_ > dense_rows;
         slack_basis();
     }
 
     void slack_basis() {
-        inverse_.assign(static_cast<std::size_t>(m_) * m_, 0.0);
+        if (sparse_) factors_.identity(m_);
+        else dense_.identity(m_);
         head_.resize(m_);
         where_.assign(n_ + m_, -1);
         status_.assign(n_ + m_, at_lower);
         for (int i = 0; i < m_; ++i) {
-            column(i)[i] = 1.0;
             weight_[i] = 1.0;
             head_[i] = n_ + i;
             where_[n_ + i] = i;
@@ -99,16 +103,21 @@ public:
         updates_ = 0;
     }
 
-    // Take over a basis from another node. False if its columns are dependent.
-    bool install(const std::vector<signed char>& status) {
-        if (exchange(status)) return true;
+    // Take over a basis from another node.
+    void install(const std::vector<signed char>& status) {
+        if (exchange(status)) return;
         status_ = status;
         status_.resize(n_ + m_, basic);  // rows that were added later
-        return refactor();
+        refactor();
     }
 
     // Build the inverse again, for a second opinion.
-    bool renew() { return refactor(); }
+    void renew() { refactor(); }
+
+    // Get ready for many copies that all start here, so that not each of them has to factorize.
+    void freshen() {
+        if (sparse_ && factors_.worn(0.2)) rebuild();
+    }
 
     void set_bounds(int j, double low, double high) { lower_[j] = low, upper_[j] = high; }
 
@@ -148,7 +157,7 @@ public:
         for (long step = 0;; ++step) {
             if (step >= most || (step % 64 == 63 && stop.load(std::memory_order_relaxed)))
                 return LpStatus::limit;
-            if (updates_ >= limit() && !repair(repairs)) return LpStatus::trouble;
+            if (worn()) rebuild();
             const int r = leaving();
             if (r < 0) {
                 if (polished) return LpStatus::optimal;
@@ -241,9 +250,8 @@ private:
             structural += j < n_;
             if (where_[j] < 0) enter.push_back(j);
         }
-        if (updates_ + static_cast<int>(enter.size()) >= limit() ||
-            3 * static_cast<int>(enter.size()) > structural)
-            return false;
+        const int changes = static_cast<int>(enter.size());
+        if (worn(changes) || (sparse_ ? changes > 12 : 3 * changes > structural)) return false;
         std::vector<char> leaves(m_);
         for (int r = 0; r < m_; ++r) leaves[r] = status[head_[r]] != basic;
         for (int j : enter) {
@@ -264,14 +272,20 @@ private:
         return true;
     }
 
-    // Pivots between two factorizations. Large bases take longer to rebuild.
-    int limit() const { return std::max(120, m_ / 2); }
+    // Whether it is time for a new factorization.
+    bool worn(int more = 0) const {
+        return sparse_ ? factors_.worn() : dense_.worn(updates_ + more);
+    }
 
     bool repair(int& repairs) {
-        if (++repairs > 40 || !refactor()) return false;
+        if (++repairs > 40) return false;
+        rebuild();
+        return true;
+    }
+    void rebuild() {
+        refactor();
         place_nonbasic();
         compute_primal();
-        return true;
     }
 
     void place_nonbasic() {
@@ -301,21 +315,25 @@ private:
 
     // tau = inverse * change, and change is cleared.
     void solve_change() {
-        std::fill(tau_.begin(), tau_.end(), 0.0);
-        for (int k = 0; k < m_; ++k)
-            if (change_[k] != 0) add(change_[k], column(k), tau_.data()), change_[k] = 0;
+        if (sparse_) {
+            std::swap(tau_, change_);
+            factors_.forward(tau_);
+        } else {
+            dense_.forward(change_, tau_);
+        }
+        std::fill(change_.begin(), change_.end(), 0.0);
     }
 
     // Prices y with y A_B = cost_B.
     void multiply_costs(const std::vector<double>& cost, std::vector<double>& y) {
-        std::vector<int> at;
+        std::vector<double> basic_cost(m_);
         for (int r = 0; r < m_; ++r)
-            if (head_[r] < n_ && cost[head_[r]] != 0) at.push_back(r);
-        for (int k = 0; k < m_; ++k) {
-            const double* c = column(k);
-            double v = 0;
-            for (int r : at) v += cost[head_[r]] * c[r];
-            y[k] = v;
+            basic_cost[r] = head_[r] < static_cast<int>(cost.size()) ? cost[head_[r]] : 0.0;
+        if (sparse_) {
+            factors_.backward(basic_cost);
+            y = std::move(basic_cost);
+        } else {
+            dense_.backward(basic_cost, y);
         }
     }
 
@@ -489,94 +507,89 @@ private:
     }
 
     void ftran(int j) {
-        if (j >= n_) {
-            std::copy(column(j - n_), column(j - n_) + m_, column_.begin());
-            return;
+        if (sparse_) {
+            std::fill(column_.begin(), column_.end(), 0.0);
+            if (j >= n_) column_[j - n_] = 1;
+            else for (int k = p_->cols.begin(j); k < p_->cols.end(j); ++k)
+                column_[p_->cols.index[k]] = p_->cols.value[k];
+            factors_.forward(column_);
+        } else if (j >= n_) {
+            dense_.logical(j - n_, column_);
+        } else {
+            dense_.forward(p_->cols, j, column_);
+            for (int i = 0; i < m_; ++i)
+                if (std::fabs(column_[i]) < 1e-14) column_[i] = 0;
         }
-        std::fill(column_.begin(), column_.end(), 0.0);
-        for (int k = p_->cols.begin(j); k < p_->cols.end(j); ++k)
-            add(p_->cols.value[k], column(p_->cols.index[k]), column_.data());
-        for (int i = 0; i < m_; ++i)
-            if (std::fabs(column_[i]) < 1e-14) column_[i] = 0;
     }
 
     // Replace the basic variable of row r. row_ holds that row of the inverse, column_ the
     // entering column.
-    void update(int r, double pivot, bool weights = true) {
+    void update(int r, double pivot) {
+        if (sparse_) {
+            tau_ = row_;
+            factors_.forward(tau_);
+            factors_.replace(r, column_);
+        } else {
+            std::fill(tau_.begin(), tau_.end(), 0.0);
+            dense_.replace(r, row_, column_, tau_.data());
+        }
+        // Exact steepest edge weights (Forrest and Goldfarb, 1992).
         const double scale = 1 / pivot;
         double size = 0;
-        if (weights) std::fill(tau_.begin(), tau_.end(), 0.0);
-        double* const tau = tau_.data();
-        const double* const enter = column_.data();
-        for (int k = 0; k < m_; ++k) {
-            const double y = row_[k], f = y * scale;
-            if (y == 0) continue;
-            double* const c = column(k);
-            if (weights) {
-                // One pass over the inverse serves the weights and the pivot itself.
-                size += y * y;
-                for (int i = 0; i < m_; ++i) {
-                    tau[i] += y * c[i];
-                    c[i] -= f * enter[i];
-                }
-            } else {
-                add(-f, enter, c);
-            }
-            c[r] = f;
+        for (int k = 0; k < m_; ++k) size += row_[k] * row_[k];
+        for (int i = 0; i < m_; ++i) {
+            if (column_[i] == 0) continue;
+            const double f = column_[i] * scale;
+            weight_[i] = std::max(weight_[i] - f * (2 * tau_[i] - f * size), 1e-4 + f * f * size * 1e-3);
         }
-        if (weights) {
-            // Exact steepest edge weights (Forrest and Goldfarb, 1992).
-            for (int i = 0; i < m_; ++i) {
-                const double f = enter[i] * scale;
-                weight_[i] = std::max(weight_[i] - f * (2 * tau[i] - f * size), 1e-4 + f * f * size * 1e-3);
-            }
-            weight_[r] = std::max(1e-6, size * scale * scale);
-        }
+        weight_[r] = std::max(1e-6, size * scale * scale);
         ++updates_;
     }
 
-    bool refactor() {
+    static signed char resting(double low, double high) {
+        return std::isfinite(low) ? at_lower : std::isfinite(high) ? at_upper : at_zero;
+    }
+
+    void refactor() {
         std::vector<int> wanted;
         for (int j = 0; j < n_; ++j)
             if (status_[j] == basic) wanted.push_back(j);
+        for (int r = 0; r < m_; ++r) memory_[head_[r]] = weight_[r];
+        std::vector<char> logical(m_);
+        for (int i = 0; i < m_; ++i) logical[i] = status_[n_ + i] == basic, head_[i] = n_ + i;
+        if (sparse_) factors_.factorize(p_->cols, wanted, logical, head_);
+        else invert(wanted, logical);
+        std::fill(where_.begin(), where_.end(), -1);
+        for (int i = 0; i < m_; ++i) {
+            if (head_[i] < 0 || head_[i] == n_ + i) head_[i] = n_ + i, status_[n_ + i] = basic;
+            where_[head_[i]] = i;
+        }
+        for (int j : wanted)  // a dependent column was replaced
+            if (where_[j] < 0) status_[j] = resting(lower_[j], upper_[j]);
+        if (sparse_) for (int r = 0; r < m_; ++r) weight_[r] = memory_[head_[r]];
+        else dense_.row_norms(weight_);
+        updates_ = 0;
+        compute_reduced();
+    }
+
+    void invert(std::vector<int>& wanted, const std::vector<char>& logical) {
         std::sort(wanted.begin(), wanted.end(), [&](int a, int b) {
             return p_->cols.end(a) - p_->cols.begin(a) < p_->cols.end(b) - p_->cols.begin(b);
         });
-        std::fill(inverse_.begin(), inverse_.end(), 0.0);
-        std::fill(where_.begin(), where_.end(), -1);
-        std::vector<char> open(m_, 0);
-        for (int i = 0; i < m_; ++i) {
-            column(i)[i] = 1.0;
-            head_[i] = n_ + i;
-            open[i] = status_[n_ + i] != basic;
-        }
+        dense_.identity(m_);
+        std::vector<char> open(m_);
+        for (int i = 0; i < m_; ++i) open[i] = !logical[i];
         for (int j : wanted) {
             ftran(j);
             int r = -1;
             for (int i = 0; i < m_; ++i)
                 if (open[i] && (r < 0 || std::fabs(column_[i]) > std::fabs(column_[r]))) r = i;
-            if (r < 0 || std::fabs(column_[r]) < 1e-8) {
-                status_[j] = std::isfinite(lower_[j]) ? at_lower
-                             : std::isfinite(upper_[j]) ? at_upper : at_zero;
-                continue;
-            }
+            if (r < 0 || std::fabs(column_[r]) < 1e-8) continue;
             open[r] = 0;
             head_[r] = j;
             inverse_row(r);
-            update(r, column_[r], false);
+            dense_.replace(r, row_, column_, nullptr);
         }
-        for (int i = 0; i < m_; ++i) {
-            if (open[i]) status_[n_ + i] = basic;  // a dependent column was replaced
-            where_[head_[i]] = i;
-        }
-        std::fill(weight_.begin(), weight_.end(), 0.0);
-        for (int k = 0; k < m_; ++k) {
-            const double* c = column(k);
-            for (int i = 0; i < m_; ++i) weight_[i] += c[i] * c[i];
-        }
-        updates_ = 0;
-        compute_reduced();
-        return true;
     }
 
     // Small random costs break ties when many pivots make no progress. Bounds stay valid, since

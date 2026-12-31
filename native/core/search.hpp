@@ -7,9 +7,6 @@
 // A node is cut off only on the word of Rigor. If a relaxation looks infeasible but the proof
 // does not survive rounding, the node is branched on instead, or counted as unproven.
 #pragma once
-#ifndef EVERY
-#define EVERY 32
-#endif
 
 #include <condition_variable>
 #include <deque>
@@ -128,7 +125,8 @@ private:
     void find_anchor();
     void separate(Worker& w);
     bool take(int who, Node& node);
-    void give(int who, Node&& node);
+    bool prefer(double bound, Node& node);
+    void give(Node&& node);
     void settle(int who, double lowest);
 };
 
@@ -141,7 +139,21 @@ inline void Search::settle(int who, double lowest) {
     if (std::isfinite(low) && low > bound.load()) bound = std::min(low, best.load());
 }
 
-inline void Search::give(int, Node&& node) {
+// A node from the pool, if it holds the bound down more than the best one of a worker.
+inline bool Search::prefer(double bound, Node& node) {
+    if (!offered_.load(std::memory_order_relaxed)) return false;
+    std::lock_guard<std::mutex> lock(pool_mutex_);
+    auto pick = pool_.end();
+    for (auto it = pool_.begin(); it != pool_.end(); ++it)
+        if (it->bound < bound) pick = it, bound = it->bound;
+    if (pick == pool_.end()) return false;
+    node = std::move(*pick);
+    pool_.erase(pick);
+    offered_ = static_cast<int>(pool_.size());
+    return true;
+}
+
+inline void Search::give(Node&& node) {
     {
         std::lock_guard<std::mutex> lock(pool_mutex_);
         pool_.push_back(std::move(node));

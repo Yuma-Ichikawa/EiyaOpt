@@ -90,11 +90,45 @@ inline void Search::find_anchor() {
     for (int i = 0; i < p.m; ++i) anchor_[i] = lp.value(i);
 }
 
+// The deepest cuts that point in different directions. Cuts must be sorted by depth.
+inline std::vector<const Cut*> varied(const std::vector<Cut>& cuts, std::size_t most, int n) {
+    std::vector<const Cut*> chosen;
+    std::vector<double> size, product;
+    std::vector<std::vector<std::pair<int, double>>> holders(n);  // chosen cuts by variable
+    std::vector<int> met;
+    for (const Cut& c : cuts) {
+        if (chosen.size() >= most) break;
+        double own = 0;
+        met.clear();
+        for (std::size_t k = 0; k < c.index.size(); ++k) {
+            own += c.value[k] * c.value[k];
+            for (auto [other, v] : holders[c.index[k]]) {
+                if (product[other] == 0) met.push_back(other);
+                product[other] += v * c.value[k];
+            }
+        }
+        bool similar = false;
+        for (int other : met) {
+            similar |= product[other] > 0.9 * std::sqrt(own * size[other]);
+            product[other] = 0;
+        }
+        if (similar) continue;
+        const int me = static_cast<int>(chosen.size());
+        for (std::size_t k = 0; k < c.index.size(); ++k) holders[c.index[k]].push_back({me, c.value[k]});
+        chosen.push_back(&c);
+        size.push_back(own);
+        product.push_back(0);
+    }
+    return chosen;
+}
+
 inline void Search::separate(Worker& w) {
     Model& p = model;
     const int original = p.m;
-    // The inverse is dense, so the number of rows is limited. Cuts that are not in use leave.
-    const int most = original + std::max(100, std::min(original, 500));
+    // Small models keep a dense inverse, so their number of rows is limited. Larger ones need many
+    // cuts at a time. Cuts that are not in use leave.
+    const bool wide = original > DualSimplex::dense_rows;
+    const int most = original + (wide ? 2 * original : std::max(100, original));
     Separator separator;
     separator.prepare(p);
     std::vector<double> x(p.n), activity;
@@ -166,24 +200,8 @@ inline void Search::separate(Worker& w) {
         std::sort(all.begin(), all.end(),
                   [](const Cut& a, const Cut& b) { return a.violation > b.violation; });
         // Take deep cuts that point in different directions.
-        const std::size_t batch = given ? 200 : std::max(20, std::min(100, original / 3));
-        std::vector<const Cut*> chosen;
-        std::vector<double> dense(p.n, 0.0);
-        for (const Cut& c : all) {
-            if (chosen.size() >= batch) break;
-            double own = 0;
-            for (std::size_t k = 0; k < c.index.size(); ++k)
-                dense[c.index[k]] = c.value[k], own += c.value[k] * c.value[k];
-            bool similar = false;
-            for (const Cut* o : chosen) {
-                double product = 0, size = 0;
-                for (std::size_t k = 0; k < o->index.size(); ++k)
-                    product += o->value[k] * dense[o->index[k]], size += o->value[k] * o->value[k];
-                if (product > 0.9 * std::sqrt(own * size)) { similar = true; break; }
-            }
-            for (int j : c.index) dense[j] = 0;
-            if (!similar) chosen.push_back(&c);
-        }
+        const std::size_t batch = given ? 200 : wide ? 80 : std::max(20, original / 3);
+        const std::vector<const Cut*> chosen = varied(all, batch, p.n);
         const bool last_round = finish || chosen.empty();
         // Rebuild the model: the original rows, the cuts in use, and the new ones.
         std::vector<signed char> basis = w.lp.status();
@@ -213,7 +231,7 @@ inline void Search::separate(Worker& w) {
         p.m = p.rows.size();
         if (!last_round)
             for (const Cut* c : chosen) {
-                if (p.m >= most + 100) break;
+                if (p.m >= most + static_cast<int>(batch)) break;
                 p.add_row(c->index, c->value, -inf, c->hi);
                 ages.push_back(0);
                 ++cuts;

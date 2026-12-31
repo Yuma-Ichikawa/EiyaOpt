@@ -1,21 +1,22 @@
 """EiyaOpt's own branch and cut solver, written in C++ (native/core).
 
-It is made for models with up to a few hundred rows that need very many nodes. There it visits
-far more of them per second than general solvers, and it cuts off a branch only if the bound
-holds in spite of rounding errors. This module prepares the data and connects the search to the
-board of the race.
+It uses every core for one tree, and it cuts off a branch only if the bound holds in spite of
+rounding errors. On models with a few hundred rows it visits far more nodes per second than
+general solvers. This module prepares the data and connects the search to the board of the race.
 
-Two versions of the model can be searched:
+Three versions of the model can be searched:
 
-* The model itself. A row such as 0.1 x + 0.2 y <= 0.3 has no exact form in binary numbers, so
-  rows are multiplied by a common denominator wherever the decimals allow it. Proofs hold for
-  the model as it was typed.
-* The model after presolve and with the root cuts of HiGHS, if that starts from a better bound.
-  Proofs then rely on the tolerances of HiGHS for these steps.
+* Small models as they are. A row such as 0.1 x + 0.2 y <= 0.3 has no exact form in binary
+  numbers, so rows are multiplied by a common denominator wherever the decimals allow it. Proofs
+  hold for the model as it was typed.
+* Larger models after the presolve of HiGHS. Proofs then rely on its tolerances for this step.
+* Either of them with the root cuts of HiGHS, once these are ready and start from a better bound.
 """
 
 from __future__ import annotations
 
+import contextlib
+import copy
 import math
 import threading
 import time
@@ -33,9 +34,9 @@ try:
 except ImportError:
     _core = None
 
-_MAX_ROWS = 1200
-_MAX_COLUMNS = 12_000
-_MAX_NONZEROS = 300_000
+_MAX_ROWS = 20_000
+_MAX_COLUMNS = 40_000
+_MAX_NONZEROS = 500_000
 _LARGEST = 2.0**50
 
 
@@ -49,7 +50,7 @@ def excels(m: Matrix) -> bool:
 
 
 def suits(m: Matrix) -> bool:
-    """Whether the dense basis inverse of the solver fits this model."""
+    """Whether the solver can handle a model of this size."""
     rows, columns = m.a.shape
     return (
         available()
@@ -142,13 +143,12 @@ class Prepared:
         )  # fmt: skip
 
 
-class Guided(Prepared):
-    """The model after HiGHS's presolve, together with the cuts of its root node."""
+class Presolved(Prepared):
+    """The model after HiGHS's presolve."""
 
-    def __init__(self, m: Matrix, stop, seconds: float):
+    def __init__(self, m: Matrix):
         import highspy as h
 
-        self.bound = -math.inf
         lp, _, _ = highs.build(m.problem)
         outer = highs.new_solver()
         outer.setOptionValue("threads", 1)
@@ -157,7 +157,7 @@ class Guided(Prepared):
         q = outer.getPresolvedLp()
         if q.num_col_ == 0 or q.num_row_ == 0:
             raise ValueError("nothing is left after presolve")
-        self.outer = outer
+        self.outer, self.reduced = outer, q
         matrix = q.a_matrix_
         parts = (np.array(matrix.value_), np.array(matrix.index_), np.array(matrix.start_))
         shape = (q.num_row_, q.num_col_)
@@ -169,34 +169,7 @@ class Guided(Prepared):
         self.lb, self.ub = np.array(q.col_lower_), np.array(q.col_upper_)
         kinds = list(q.integrality_) or [h.HighsVarType.kContinuous] * q.num_col_
         self.integral = np.array([k != h.HighsVarType.kContinuous for k in kinds])
-        self.exact, self.pool = False, []
-
-        root = highs.new_solver()
-        root.setOptionValue("threads", 1)
-        root.setOptionValue("time_limit", seconds)
-        root.passModel(q)
-
-        def cuts(event):
-            d = event.data_out
-            if self.pool or d.cutpool_num_col != q.num_col_:
-                return  # a restart has changed the variables
-            start, index = np.array(d.cutpool_start), np.array(d.cutpool_index, np.int32)
-            value, top = np.array(d.cutpool_value, float), np.array(d.cutpool_upper)
-            for i in range(d.cutpool_num_cut):
-                s, e = start[i], start[i + 1]
-                if e > s and math.isfinite(top[i]):
-                    self.pool.append((index[s:e].tobytes(), value[s:e].tobytes(), float(top[i])))
-
-        def watch(event):
-            if math.isfinite(event.data_out.mip_dual_bound):
-                self.bound = max(self.bound, sign * event.data_out.mip_dual_bound)
-            if stop.is_set() or event.data_out.mip_node_count >= 1:
-                event.interrupt()
-
-        root.cbMipGetCutPool += cuts
-        root.cbMipInterrupt += watch
-        root.HandleKeyboardInterrupt = False
-        highs.launch(root)
+        self.exact, self.pool, self.bound, self.sign = False, [], -math.inf, sign
 
     def restore(self, x: np.ndarray):
         import highspy as h
@@ -206,6 +179,40 @@ class Guided(Prepared):
         solution.value_valid = True
         self.outer.postsolve(solution)
         return np.array(self.outer.getSolution().col_value)
+
+    def guided(self, stop, seconds: float) -> Presolved:
+        """The same model together with the cuts and the bound of HiGHS's root node."""
+        root = highs.new_solver()
+        root.setOptionValue("threads", 1)
+        root.setOptionValue("time_limit", seconds)
+        root.passModel(self.reduced)
+        pool, columns, bound = [], self.reduced.num_col_, -math.inf
+
+        def cuts(event):
+            d = event.data_out
+            if pool or d.cutpool_num_col != columns:
+                return  # a restart has changed the variables
+            start, index = np.array(d.cutpool_start), np.array(d.cutpool_index, np.int32)
+            value, top = np.array(d.cutpool_value, float), np.array(d.cutpool_upper)
+            for i in range(d.cutpool_num_cut):
+                s, e = start[i], start[i + 1]
+                if e > s and math.isfinite(top[i]):
+                    pool.append((index[s:e].tobytes(), value[s:e].tobytes(), float(top[i])))
+
+        def watch(event):
+            nonlocal bound
+            if math.isfinite(event.data_out.mip_dual_bound):
+                bound = max(bound, self.sign * event.data_out.mip_dual_bound)
+            if stop.is_set() or event.data_out.mip_node_count >= 1:
+                event.interrupt()
+
+        root.cbMipGetCutPool += cuts
+        root.cbMipInterrupt += watch
+        root.HandleKeyboardInterrupt = False
+        highs.launch(root)
+        out = copy.copy(self)
+        out.pool, out.bound = pool, bound
+        return out
 
 
 class _Run:
@@ -239,20 +246,29 @@ class _Run:
         _core.stop(self.handle)
 
 
+def _presolved(m: Matrix) -> Prepared:
+    """Larger models shrink first. Exact arithmetic matters less for them than size."""
+    try:
+        return Presolved(m)
+    except ValueError:
+        return Prepared(m)
+
+
 def compete(m: Matrix, board, *, threads: int, seed: int, deadline: float, tree=None):
     """Search until the board is settled. Every solution and bound is reported to it."""
     who = "eiya"
     if perf_counter() >= deadline:
         return
-    run = _Run(Prepared(m), board, threads, seed, deadline, tree is not None)
-    guide: list[Guided] = []
+    small = excels(m)
+    data: Prepared = Prepared(m) if small else _presolved(m)
+    run = _Run(data, board, threads, seed, deadline, tree is not None)
+    guide: list[Presolved] = []
     halt = threading.Event()
 
     def look():
-        try:
-            guide.append(Guided(m, halt, max(0.1, 0.25 * (deadline - perf_counter()))))
-        except ValueError:
-            pass
+        with contextlib.suppress(ValueError):
+            ready = data if isinstance(data, Presolved) else Presolved(m)
+            guide.append(ready.guided(halt, max(0.1, 0.25 * (deadline - perf_counter()))))
 
     helper = threading.Thread(target=look, daemon=True)
     pause, began = 0.001, perf_counter()

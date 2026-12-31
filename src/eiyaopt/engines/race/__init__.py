@@ -83,7 +83,7 @@ class Race:
             led = exact.machines or exact.routes
             kind = "machines" if led else "lifted" if exact.lifted else "pure"
         threads = _threads(self.o)
-        roster = divide(threads, kind, small=eiya.excels(self.m))
+        roster = divide(threads, kind, small=eiya.excels(self.m), own=eiya.suits(self.m))
         if self.on_view and not roster.get("eiya") and threads > 1 and eiya.suits(self.m):
             roster = roster | {"eiya": 1}  # the member whose search tree can be shown
         return roster
