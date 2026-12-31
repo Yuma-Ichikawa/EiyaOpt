@@ -13,6 +13,7 @@ from eiyaopt import (
     cos,
     dump,
     exp,
+    insights,
     log,
     maximum,
     minimum,
@@ -26,6 +27,8 @@ from eiyaopt import (
 from eiyaopt.definitions import complete
 from eiyaopt.engines.rewrite import blocks, functions, squares
 from eiyaopt.engines.solvers import spatial
+from eiyaopt.export import export
+from eiyaopt.landscape import survey
 from eiyaopt.schema import Definition, Problem, Variable
 from eiyaopt.verify import evaluate, verify
 
@@ -260,6 +263,60 @@ def test_definitions_are_checked():
         Definition(variable="y", function="exp", terms={"x": 1.0}, exponent=2)
     with pytest.raises(ValueError, match="one argument"):
         Definition(variable="y", function="exp", terms={"x": 1.0}, by={"x": 1.0})
+
+
+def test_landscape_agrees_with_the_model():
+    p = parse("min: exp(x) * y + max(x, y)^2 - log(y)\nx + y <= 3\n-1 <= x <= 2\n1 <= y <= 4")
+    values = solve(p).values
+    out = survey(p, values, steps=9)
+    for i, y in enumerate(out["y"]):
+        for j, x in enumerate(out["x"]):
+            at = {"x": x, "y": y}
+            assert out["height"][i][j] == pytest.approx(evaluate(p, at))
+            assert out["allowed"][i][j] == verify(p, at).valid
+    with pytest.raises(ValueError, match="two decisions"):
+        survey(parse("min: x^2"), {"x": 0})
+
+
+@pytest.mark.parametrize("form", ["json", "python", "text"])
+def test_exports_keep_functions(form):
+    p = parse(
+        "max: sqrt(x) + 2 min(x, 5 - x) - x*y^2 / 9 + abs(x - 2)\n"
+        "c: exp(x / 3) + 1 / (y + 1) <= 4\nx <= 4\ny <= 3\nint y"
+    )
+    written = export(p, form)
+    if form == "python":
+        space = {}
+        exec(written.split("result = ")[0], space)  # noqa: S102
+        q = space["m"].problem()
+    else:
+        q = parse(written) if form == "text" else Problem.model_validate_json(written)
+    for x, y in ((1, 0), (2.5, 2), (4, 3)):
+        at = {"x": x, "y": y}
+        assert evaluate(q, at) == pytest.approx(evaluate(p, at))
+        assert verify(q, at).valid == verify(p, at).valid
+
+
+def test_formats_without_functions():
+    p = parse("min: abs(x - 3) + y\nc: x + y >= 1")
+    assert "Minimize" in export(p, "lp") and "ROWS" in export(p, "mps")
+    with pytest.raises(ValueError, match="nonlinear"):
+        export(parse("min: exp(x)"), "lp")
+
+
+def test_explanations_and_scenarios_know_functions():
+    p = parse("max: 9 log(x + 1) + y\ntotal: x + y <= 10\nroom: x^2 + y^2 <= 60")
+    r = solve(p)
+    story = insights.explain(p, r)
+    assert "No better plan" in story["headline"]
+    rows = {q["name"]: q for q in insights.rows(p, r.values)}
+    assert rows["room"]["activity"] == pytest.approx(r["x"] ** 2 + r["y"] ** 2)
+    wide = insights.sweep(p, "rhs", "total", 5, 10, steps=2)
+    assert wide[0]["objective"] < wide[1]["objective"]
+    others = insights.alternatives(p, r, count=1, within=0.2, time_limit=5)
+    assert others and others[0]["objective"] < r.objective
+    fixed = insights.relax(parse("min: x\na: exp(x) <= 2\nb: x >= 1"))
+    assert fixed["possible"] and fixed["changes"]
 
 
 def test_functions_of_numbers_are_numbers():

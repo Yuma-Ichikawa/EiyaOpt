@@ -20,6 +20,10 @@ def read_problem(file: str | Path) -> Problem:
         return Problem.model_validate(loads(path.read_bytes()))
     if suffix in (".eiya", ".txt"):
         return parse(path.read_text(encoding="utf-8-sig"))
+    if suffix == ".nl":
+        from .nl import load
+
+        return load(path)
     if suffix == ".xlsx":
         from .workbook import read
 
@@ -31,7 +35,9 @@ def read_problem(file: str | Path) -> Problem:
                 shutil.copyfileobj(src, dst)
             return read_problem(output)
     if suffix not in (".lp", ".mps"):
-        raise ValueError("Supported files: .eiya, .xlsx, .json, .lp, .mps, .lp.gz and .mps.gz")
+        raise ValueError(
+            "Supported files: .eiya, .xlsx, .json, .lp, .mps, .nl, .lp.gz and .mps.gz"
+        )
     import highspy as h
 
     s = new_solver()

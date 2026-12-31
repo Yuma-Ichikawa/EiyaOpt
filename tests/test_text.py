@@ -121,12 +121,12 @@ def test_python_export_cannot_inject_code():
 
 @pytest.mark.parametrize("lang", ["ja", "en"])
 def test_templates_have_known_optima(lang):
-    optima = {"production": 4610, "budget": 125, "assignment": 12, "booking": 17}
+    optima = {"production": 4610, "budget": 125, "assignment": 12}
     optima |= {"transport": 1010, "facility": 1830}
     found = {t["id"]: solve(t["model"]) for t in catalog(lang)}
     assert all(r.status == "optimal" and r.details["verified"] for r in found.values())
     for t in catalog(lang):
-        single = solve(t["model"], engine="highs").objective
+        single = solve(t["model"], engine="spatial" if t["id"] == "pricing" else "highs").objective
         assert found[t["id"]].objective == pytest.approx(single, abs=1e-6)
     for key, value in optima.items():
         assert found[key].objective == pytest.approx(value), key

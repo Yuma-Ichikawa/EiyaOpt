@@ -174,6 +174,12 @@ def test_convert_export_relax_sweep(local):
     out = local.post("/api/sweep", json=sweep | {"steps": 3}).json()
     assert [q["objective"] for q in out] == [0, 675, 1350]
     assert local.post("/api/sweep", json=sweep | {"name": "none"}).status_code == 422
+    curved = parse("max: x*y - x^2\nx + y <= 4\nz >= 0").model_dump()
+    ground = {"model": curved, "values": {"x": 1, "y": 3, "z": 0}}
+    out = local.post("/api/landscape", json=ground).json()
+    assert out["axes"] == ["x", "y"] and out["best"] == [1, 3, 2] and out["slice"]
+    assert len(out["height"]) == len(out["y"]) and any(map(any, out["allowed"]))
+    assert local.post("/api/landscape", json=ground | {"values": {"x": 1}}).status_code == 422
 
 
 def test_busy_and_timeout(monkeypatch, shared):

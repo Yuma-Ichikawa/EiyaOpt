@@ -204,6 +204,24 @@ def picture(browser):
         expect(page.locator(".stage")).to_have_count(0)
 
 
+def ground(browser):
+    """Models with functions are edited as formulas, and two decisions have a landscape."""
+    page = open_page(browser)
+    page.locator(".tile", has_text="Set prices").click()
+    expect(value(page)).to_have_text("10,882.69", timeout=15000)
+    expect(page.locator("textarea")).to_have_value(re.compile(r"exp\("))
+    expect(page.get_by_role("radio", name="Table")).to_have_count(0)
+    drawn = page.locator(".surface canvas")
+    if page.evaluate("Boolean(document.createElement('canvas').getContext('webgl2'))"):
+        expect(drawn).to_have_attribute("aria-label", re.compile("red 37.6"), timeout=10000)
+        drawn.focus()
+        page.keyboard.press("ArrowLeft")
+    audit(page, "landscape")
+    page.locator("textarea").fill("max: x log(y) - x^2\nx <= 9\ny <= 8\nz: x + y >= 3\n1 <= y")
+    page.locator("#solve").click()
+    expect(value(page)).to_have_text("1.081", timeout=15000)
+
+
 def guided(browser):
     page = open_page(browser)
     page.locator(".tile", has_text="Answer three questions").click()
@@ -320,6 +338,7 @@ def main():
             explore,
             repair_and_compare,
             picture,
+            ground,
             guided,
             assistant,
             autopilot,

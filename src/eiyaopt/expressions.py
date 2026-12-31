@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from math import isfinite, log
 from numbers import Real
 
-from .schema import Definition, Variable
+from .schema import Definition, Problem, Variable
 
 
 def _scalar(value) -> float:
@@ -237,6 +237,22 @@ class Definitions:
         self.names: set[str] = set()
         self.count: dict[str, int] = {}
 
+    @classmethod
+    def of(cls, p: Problem) -> Definitions:
+        """The definitions of a finished model, ready for more."""
+        out = cls()
+        for d in p.definitions:
+            out.made.setdefault(
+                out._key(d.function, d.terms, d.constant, d.exponent, d.by, d.by_constant), d
+            )
+            out.names.add(d.variable)
+        return out
+
+    @staticmethod
+    def _key(function, terms, constant, exponent, by, by_constant):
+        return (function, tuple(sorted(terms.items())), constant, exponent,
+                tuple(sorted(by.items())), by_constant)  # fmt: skip
+
     def taken(self, name: str) -> bool:
         return False
 
@@ -249,8 +265,7 @@ class Definitions:
         by = self.lower(quicksum([by])) if by is not None else Expr(None, {})
         if not x.terms and not by.terms:
             raise TypeError("A function of numbers only needs no definition")
-        key = (function, tuple(sorted(x.terms.items())), x.constant, exponent,
-               tuple(sorted(by.terms.items())), by.constant)  # fmt: skip
+        key = self._key(function, x.terms, x.constant, exponent, by.terms, by.constant)
         if key not in self.made:
             name = self._name(function)
             self.names.add(name)

@@ -226,7 +226,7 @@ def create_server(workers: Workers | None = None, max_seconds: float = 86400) ->
     @server.tool(title="Convert a model", annotations=_READ)
     async def convert_model(
         content: str,
-        source: Literal["text", "json", "lp", "mps"],
+        source: Literal["text", "json", "lp", "mps", "nl"],
         target: Literal["text", "json", "lp", "mps", "python"],
     ) -> str:
         """Convert between the text format, JSON, LP, MPS and Python code."""

@@ -15,7 +15,7 @@ import tempfile
 import threading
 from pathlib import Path
 
-from . import insights, report, text, workbook
+from . import insights, landscape, report, text, workbook
 from .autopilot import impact, recipe
 from .autopilot.material import Table
 from .export import export
@@ -52,8 +52,8 @@ def read(content: str, form: str, name: str | None) -> Problem:
         except ValueError as exc:
             raise ValueError("The Excel file is damaged") from exc
         return workbook.read(data, name)
-    if form not in ("lp", "mps"):
-        raise ValueError("Supported formats: text, json, lp, mps and xlsx")
+    if form not in ("lp", "mps", "nl"):
+        raise ValueError("Supported formats: text, json, lp, mps, nl and xlsx")
     with tempfile.TemporaryDirectory() as folder:
         path = Path(folder) / f"model.{form}"
         path.write_text(content, encoding="utf8")
@@ -103,6 +103,9 @@ def handle(request: dict, emit, cancel, view=None) -> object:
     if op == "impact":
         p = Problem.model_validate(request["model"])
         return impact.compare(p, request["values"], request.get("today"))
+    if op == "landscape":
+        p = Problem.model_validate(request["model"])
+        return landscape.survey(p, request["values"], request.get("axes"))
     if op == "sweep":
         p = Problem.model_validate(request["model"])
         keys = ("kind", "name", "start", "stop", "steps", "time_limit")

@@ -250,11 +250,11 @@ const exportItems = () => [
 ].filter(Boolean);
 function exportMenu(anchor) { menu(anchor, exportItems()); }
 
-const picker = h("input", { type: "file", accept: ".eiya,.txt,.json,.lp,.mps,.xlsx", hidden: true,
+const picker = h("input", { type: "file", accept: ".eiya,.txt,.json,.lp,.mps,.nl,.xlsx", hidden: true,
   onchange: () => { if (picker.files[0]) readFile(picker.files[0]); picker.value = ""; } });
 document.body.append(picker);
 function openFile() { picker.click(); }
-const MODELS = /\.(eiya|lp|mps|json)$/i;
+const MODELS = /\.(eiya|lp|mps|nl|json)$/i;
 // Model files open as models. Everything else is material for the autopilot.
 async function receive(files) {
   if (files.length === 1 && MODELS.test(files[0].name)) return readFile(files[0]);
@@ -275,10 +275,10 @@ async function readFile(file, quiet = false) {
 }
 async function openContent(name, content, quiet = false) {
   const extension = name.split(".").pop().toLowerCase();
-  const source = { json: "json", lp: "lp", mps: "mps", xlsx: "xlsx" }[extension] || "text";
+  const source = { json: "json", lp: "lp", mps: "mps", nl: "nl", xlsx: "xlsx" }[extension] || "text";
   try {
     const { model } = await api.call("/api/convert", { content, source });
-    if (source === "lp" || source === "mps") model.name = name.replace(/\.[^.]+$/, "");
+    if (["lp", "mps", "nl"].includes(source)) model.name = name.replace(/\.[^.]+$/, "");
     load(model);
     return true;
   } catch (error) { if (!quiet) toast(error.message); }

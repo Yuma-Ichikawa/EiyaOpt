@@ -2,6 +2,9 @@
 // define some of the variables. Everything follows from the free ones, step by step.
 #pragma once
 
+#include <atomic>
+#include <memory>
+
 #include "curves.hpp"
 #include "model.hpp"
 
@@ -12,6 +15,10 @@ struct Landscape {
     std::vector<Curve> curves;  // in the order in which they can be evaluated
     std::vector<int> free;      // variables that are not defined by a curve
     std::vector<char> defines;  // rows that only define an affine argument
+    // Share of the tolerance that a solution may use. With badly scaled rows even a small error
+    // can buy a lot, so the search asks for clean solutions as long as it can find any.
+    static constexpr double clean = 1e-2;
+    std::shared_ptr<std::atomic<double>> share = std::make_shared<std::atomic<double>>(clean);
 
     // Compute every defined variable. False outside of a domain.
     bool complete(std::vector<double>& x) const {
@@ -65,12 +72,13 @@ struct Landscape {
     // Sum of what is broken, and whether every limit holds within its tolerance.
     double broken(const std::vector<double>& x, bool& fine) const {
         double sum = 0;
+        const double allowed = share->load(std::memory_order_relaxed);
         fine = true;
         for (int i = 0; i < base.m; ++i) {
             if (defines[i]) continue;
             const double a = activity(i, x), over = std::max(base.lo[i] - a, a - base.hi[i]);
             if (over > 0) sum += over;
-            if (over > base.allowed[i]) fine = false;
+            if (over > allowed * base.allowed[i]) fine = false;
         }
         for (int j = 0; j < base.n; ++j) {
             const double over = std::max(base.lb[j] - x[j], x[j] - base.ub[j]);

@@ -159,30 +159,6 @@ bin siteA, siteB, siteC
 """,
     ),
     (
-        "booking",
-        "calendar",
-        "会議室の予約",
-        "重ならない予約の組み合わせで、価値の合計を最大にする",
-        """
-max: 5 朝会 + 8 商談 + 6 研修 + 9 役員会 + 4 面接
-9時: 朝会 + 商談 <= 1
-10時: 商談 + 研修 <= 1
-11時: 研修 + 役員会 <= 1
-12時: 役員会 + 面接 <= 1
-bin 朝会, 商談, 研修, 役員会, 面接
-""",
-        "Room booking",
-        "Accept the most valuable bookings without overlap",
-        """
-max: 5 standup + 8 sales + 6 training + 9 board + 4 interview
-at_9: standup + sales <= 1
-at_10: sales + training <= 1
-at_11: training + board <= 1
-at_12: board + interview <= 1
-bin standup, sales, training, board, interview
-""",
-    ),
-    (
         "portfolio",
         "chart",
         "資産の配分",
@@ -198,6 +174,26 @@ min: 4 株式^2 + 1 債券^2 + 2.5 不動産^2 + 1.2 株式*不動産 - 0.4 株�
 min: 4 stocks^2 + 1 bonds^2 + 2.5 property^2 + 1.2 stocks*property - 0.4 stocks*bonds
 total: stocks + bonds + property = 1
 target: 7 stocks + 2 bonds + 5 property >= 4
+""",
+    ),
+    (
+        "pricing",
+        "tag",
+        "価格の設定",
+        "値段で売れ行きが変わる 2 つの商品の、利益が最大になる価格を決める",
+        """
+max: (赤 - 12) * 900 exp(0.01 青 - 0.05 赤) + (青 - 20) * 1400 exp(0.01 赤 - 0.05 青)
+在庫: 900 exp(0.01 青 - 0.05 赤) + 1400 exp(0.01 赤 - 0.05 青) <= 420
+10 <= 赤 <= 90
+10 <= 青 <= 90
+""",
+        "Set prices",
+        "Demand falls as prices rise. Find the two prices with the highest profit",
+        """
+max: (red - 12) * 900 exp(0.01 blue - 0.05 red) + (blue - 20) * 1400 exp(0.01 red - 0.05 blue)
+stock: 900 exp(0.01 blue - 0.05 red) + 1400 exp(0.01 red - 0.05 blue) <= 420
+10 <= red <= 90
+10 <= blue <= 90
 """,
     ),
 ]

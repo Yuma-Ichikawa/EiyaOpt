@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 @pytest.mark.parametrize("lang", ["ja", "en"])
 def test_workbook_round_trip(lang):
     for t in catalog(lang):
-        if t["model"]["quadratic"]:
+        if t["model"]["quadratic"] or t["model"]["definitions"]:
             continue
         r = solve(t["model"])
         p = type(parse("max: x")).model_validate(t["model"])

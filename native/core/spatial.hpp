@@ -117,15 +117,7 @@ private:
         if (drawn.size() < 4000) drawn.push_back({n.id, n.parent, n.depth, state, n.bound});
     }
     void offer(const std::vector<double>& x) {
-        const double v = land.cost(x), known = best.load();
-        if (v >= known) return;
-        if (std::isfinite(known) && v > known - 0.5 * room(known)) {
-            // Not worth it if the gain comes from breaking a row by what the tolerance permits.
-            for (int i = 0; i < land.base.m; ++i) {
-                const double a = land.activity(i, x), slack = 1e-2 * land.base.allowed[i];
-                if (!land.defines[i] && (a < land.base.lo[i] - slack || a > land.base.hi[i] + slack)) return;
-            }
-        }
+        const double v = land.cost(x);
         std::lock_guard<std::mutex> lock(news_mutex);
         if (v >= best.load()) return;
         best = v;
@@ -139,7 +131,14 @@ private:
     void roots(Worker& w, Bounds& b);
     void tidy(const Bounds& b);
     void starts(Worker& w, const Bounds& b, int from, int step, int count);
-    double reach(Worker& w, const Bounds& b, int j, double sign);
+    double reach(Worker& w, const Bounds& b, int j, double sign, int rounds = 40);
+    void tighten(Worker& w);
+    std::shared_ptr<const Bounds> known_;  // limits that hold for every box
+    std::int64_t review_ = 200;
+    std::shared_ptr<const Bounds> known() {
+        std::lock_guard<std::mutex> lock(news_mutex);
+        return known_;
+    }
     void push(Box&& n);
     bool pop(int who, Box& n);
     void settle();
@@ -346,11 +345,32 @@ struct Spatial::Worker {
         return leans(real) ? -inf : v;
     }
 
+    // Where moving away from a limit costs more than there is to gain, the range ends earlier.
+    // The prices belong to the bound `here`, which may be weaker than what the box inherited.
+    bool priced(Box& n, double here) {
+        const double gain = s.cutoff() - here;
+        if (!(gain >= 0) || !std::isfinite(gain)) return false;
+        bool much = false;
+        for (int j = 0; j < land.base.n; ++j) {
+            const double d = rigor.reduced()[j], width = n.b.ub[j] - n.b.lb[j];
+            if (!(std::fabs(d) * width > gain * 1.02) || std::fabs(d) < 1e-7) continue;
+            const double reach = gain / std::fabs(d) * (1 + 1e-9) + 1e-9;
+            const double side = d > 0 ? n.b.lb[j] : n.b.ub[j];
+            if (!std::isfinite(side) || reach >= width) continue;
+            if (d > 0) n.b.ub[j] = side + reach; else n.b.lb[j] = side - reach;
+            if (land.base.integral[j])
+                n.b.ub[j] = std::floor(n.b.ub[j] + 1e-9), n.b.lb[j] = std::ceil(n.b.lb[j] - 1e-9);
+            much = much || reach < 0.9 * width;
+        }
+        return much;
+    }
+
     // Bound the box with a relaxation. Returns false if the box is done.
     bool relax(Box& n, int rounds) {
         const Model& p = land.base;
         std::vector<signed char> status;
-        double last = n.bound;
+        double last = n.bound, here = -inf;
+        int extra = 0;
         x.resize(p.n);
         for (int round = 0;; ++round) {
             build();
@@ -368,12 +388,20 @@ struct Spatial::Worker {
                 return true;  // the numbers do not prove it, so the box is divided
             }
             if (state != LpStatus::trouble)
-                n.bound = std::max(n.bound, proven(work, n.b, used));
+                n.bound = std::max(n.bound, here = proven(work, n.b, used));
             if (n.bound >= s.cutoff()) return false;
             if (state != LpStatus::optimal) { ++odd; return true; }
             for (int j = 0; j < p.n; ++j) x[j] = std::min(used.ub[j], std::max(used.lb[j], lp.value(j)));
-            if (round >= rounds || s.late()) return true;
-            const bool slow = round > (n.depth == 0 ? 10 : 1) && n.bound - last < 1e-3 * std::fabs(s.best.load() - n.bound);
+            const bool narrowed = std::isfinite(s.best.load()) && priced(n, here);
+            if (narrowed) {
+                ++extra;
+                if (!shrink(n.b, 4)) return false;
+                for (int j = 0; j < p.n; ++j) x[j] = std::min(n.b.ub[j], std::max(n.b.lb[j], x[j]));
+            }
+            // Shorter ranges make better lines, so another look pays.
+            const bool again = narrowed && extra <= 3;
+            if ((round >= rounds && !again) || s.late()) return true;
+            const bool slow = !again && round > (n.depth == 0 ? 10 : 1) && n.bound - last < 1e-3 * std::fabs(s.best.load() - n.bound);
             if (slow) return true;
             last = n.bound;
             // Drop lines that do not matter here, add the ones that are broken.
@@ -402,7 +430,7 @@ struct Spatial::Worker {
             }
             planes.resize(used_planes);
             composites.support(x, [&](Plane&& t) { planes.push_back(std::move(t)), more = true; });
-            if (!more) return true;
+            if (!more && !again) return true;
             lines = std::move(kept);
             status = std::move(states);
         }
@@ -492,17 +520,59 @@ struct Spatial::Worker {
     }
     Bounds root;
 
-    void handle(Box n) {
+    // Fix one integer variable after the other and let the rows react. False if that fails.
+    bool settle_integers(Bounds b) {
+        const Model& p = land.base;
+        std::vector<int> order;
+        for (int j : land.free)
+            if (p.integral[j]) order.push_back(j);
+        auto distance = [&](int j) { return std::fabs(x[j] - std::round(x[j])); };
+        std::sort(order.begin(), order.end(), [&](int i, int j) { return distance(i) < distance(j); });
+        for (int j : order) {
+            if (b.lb[j] == b.ub[j]) continue;
+            double v = std::round(std::min(b.ub[j], std::max(b.lb[j], x[j])));
+            bool good = false;
+            for (int side = 0; side < 2 && !good; ++side) {
+                Bounds c = b;
+                c.lb[j] = c.ub[j] = v;
+                good = shrink(c, 3);
+                if (good) b = std::move(c);
+                else v += x[j] > v || v == b.lb[j] ? 1 : -1;
+                if (!good && (v < b.lb[j] || v > b.ub[j])) return false;
+            }
+            if (!good) return false;
+        }
+        y = x;
+        for (int j : land.free) y[j] = std::min(b.ub[j], std::max(b.lb[j], y[j]));
+        if (!climber.run(y, b, 60, s.stop)) return false;
+        s.offer(y);
+        return true;
+    }
+
+    // Work on one box. True if `next` holds a child to go on with at once.
+    bool handle(Box n, Box& next, bool dive) {
         ++s.nodes;
-        if (n.bound >= s.cutoff() || !shrink(n.b)) { s.draw(n, 2); return; }
+        if (!std::isfinite(s.best.load()) && *land.share < 1 &&
+            (s.nodes > 20000 || seconds_since(s.began_) > 0.3 * s.settings.seconds))
+            *land.share = 1;
+        if (const auto known = s.known()) {
+            for (std::size_t j = 0; j < n.b.lb.size(); ++j) {
+                n.b.lb[j] = std::max(n.b.lb[j], known->lb[j]);
+                n.b.ub[j] = std::min(n.b.ub[j], known->ub[j]);
+                if (n.b.lb[j] > n.b.ub[j]) { s.draw(n, 2); return false; }
+            }
+        }
+        if (n.bound >= s.cutoff() || !shrink(n.b)) { s.draw(n, 2); return false; }
         n.bound = std::max(n.bound, interval(n.b));
         lines = n.lines ? *n.lines : std::vector<Line>();
         planes = n.planes ? *n.planes : std::vector<Plane>();
         odd = 0;
-        if (!relax(n, n.depth == 0 ? 200 : 4)) { s.draw(n, 2); return; }
+        if (!relax(n, n.depth == 0 ? 200 : 4)) { s.draw(n, 2); return false; }
         const bool climb = n.depth < 6 || !std::isfinite(s.best.load()) || random() % 64 == 0;
         if (!odd) round_and_climb(n, climb);
-        if (n.bound >= s.cutoff() || !flatten(n)) { s.draw(n, 3); return; }
+        if (!odd && whole && (std::isfinite(s.best.load()) ? random() % 128 == 0 : n.depth % 4 == 0))
+            settle_integers(n.b);
+        if (n.bound >= s.cutoff() || !flatten(n)) { s.draw(n, 3); return false; }
         double at = 0;
         if (odd) x = middle(n.b);
         const int j = choose(n, at);
@@ -511,11 +581,13 @@ struct Spatial::Worker {
             ++s.unproven;
             std::lock_guard<std::mutex> lock(s.mutex_);
             s.lost_ = std::min(s.lost_, n.bound);
-            return;
+            return false;
         }
         s.draw(n, 1);
         auto shared = std::make_shared<const std::vector<Line>>(lines);
         auto flat = planes.empty() ? nullptr : std::make_shared<const std::vector<Plane>>(planes);
+        const bool above = x[j] > at || (x[j] == at && random() % 2);
+        bool more = false;
         for (bool up : {false, true}) {
             Box child;
             child.b = n.b;
@@ -525,12 +597,16 @@ struct Spatial::Worker {
             child.lines = shared;
             child.planes = flat;
             child.convex = n.convex;
-            const bool whole = land.base.integral[j];
-            const double split = whole ? std::floor(at) : at;
-            if (up) child.b.lb[j] = whole ? split + 1 : split; else child.b.ub[j] = split;
-            if (child.b.lb[j] <= child.b.ub[j]) s.push(std::move(child));
+            const bool integer = land.base.integral[j];
+            const double split = integer ? std::floor(at) : at;
+            if (up) child.b.lb[j] = integer ? split + 1 : split; else child.b.ub[j] = split;
+            if (!(child.b.lb[j] <= child.b.ub[j])) continue;
+            if (dive && up == above) next = std::move(child), more = true;
+            else s.push(std::move(child));
         }
+        return more;
     }
+    const bool whole = std::any_of(land.free.begin(), land.free.end(), [&](int j) { return land.base.integral[j]; });
     // Bound a box on which the objective is convex by tangent planes. False if it is done.
     bool flatten(Box& n) {
         if (!curvature.useful() || !std::isfinite(s.best.load()) || odd) return true;
@@ -647,7 +723,7 @@ inline bool Spatial::pop(int who, Box& n) {
 
 // Largest value of sign x_j over all points that are at least as good as the best one, by a
 // relaxation of that set. Infinity if it does not say.
-inline double Spatial::reach(Worker& w, const Bounds& b, int j, double sign) {
+inline double Spatial::reach(Worker& w, const Bounds& b, int j, double sign, int rounds) {
     const Model& p = land.base;
     Model q = p;
     q.cost.assign(p.n, 0.0);
@@ -659,7 +735,7 @@ inline double Spatial::reach(Worker& w, const Bounds& b, int j, double sign) {
     if (!at.empty()) q.add_row(at, what, -inf, best.load());
     double most = inf;
     std::vector<double> x(p.n);
-    for (int round = 0; round < 40 && !late(); ++round) {
+    for (int round = 0; round < rounds && !late(); ++round) {
         const Bounds wide = w.limited(b);
         q.lb = wide.lb;
         q.ub = wide.ub;
@@ -685,6 +761,45 @@ inline double Spatial::reach(Worker& w, const Bounds& b, int j, double sign) {
         if (q.m == rows) break;
     }
     return most;
+}
+
+// Shorten the ranges of all arguments of functions with linear programs, for every box at once.
+inline void Spatial::tighten(Worker& w) {
+    const auto before = known();
+    Bounds b = before ? *before : w.root;
+    std::vector<char> seen(land.base.n, 0);
+    std::vector<int> targets;
+    auto want = [&](int j) {
+        if (!seen[j]) seen[j] = 1, targets.push_back(j);
+    };
+    for (const Curve& c : land.curves)
+        if (c.op != Op::affine) {
+            want(c.a);
+            if (c.op == Op::product) want(c.b);
+        }
+    const auto from = Clock::now();
+    const double allowed = std::min(0.05 * settings.seconds, 0.2 + 0.1 * seconds_since(began_));
+    bool better = false;
+    for (int j : targets) {
+        for (double sign : {1.0, -1.0}) {
+            if (late() || seconds_since(from) > allowed) break;
+            const double width = b.ub[j] - b.lb[j];
+            if (!(width > 1e-7)) continue;
+            const double most = reach(w, b, j, sign, 3);
+            const double edge = sign > 0 ? b.ub[j] : -b.lb[j];
+            const double value = most + 1e-9 * (1 + std::fabs(most));
+            if (!(value < edge - 0.02 * std::min(width, 1e9))) continue;
+            if (sign > 0) b.ub[j] = std::max(value, b.lb[j]); else b.lb[j] = std::min(-value, b.ub[j]);
+            if (land.base.integral[j]) b.ub[j] = std::floor(b.ub[j] + 1e-6), b.lb[j] = std::ceil(b.lb[j] - 1e-6);
+            better = true;
+        }
+    }
+    if (!better) return;
+    // Points that are better than the best one lie in b. If there are none, the search ends itself.
+    Bounds c = b;
+    if (w.shrink(c, 20)) b = std::move(c);
+    std::lock_guard<std::mutex> lock(news_mutex);
+    known_ = std::make_shared<const Bounds>(std::move(b));
 }
 
 // Local searches from random points of the box.
@@ -740,15 +855,13 @@ inline void Spatial::roots(Worker& w, Bounds& b) {
     }
 }
 
-// The search accepts points that break rows by a tiny amount. Try to end with a cleaner one.
+// If only the full tolerance led to a solution, try to end with a cleaner one.
 inline void Spatial::tidy(const Bounds& b) {
-    Landscape strict = land;
-    for (double& t : strict.base.allowed) t *= 1e-2;
-    Climber climber(strict);
+    if (*land.share == Landscape::clean) return;
+    *land.share = Landscape::clean;
+    Climber climber(land);
     std::vector<double> x = champion_;
-    bool fine = false;
-    strict.broken(x, fine);
-    if (fine || !climber.run(x, b, 60, stop)) return;
+    if (!climber.run(x, b, 60, stop)) return;
     const double v = land.cost(x);
     if (v > best.load() + room(best.load())) return;
     std::lock_guard<std::mutex> lock(news_mutex);
@@ -780,8 +893,17 @@ inline void Spatial::run() {
             w.root = b;
             // One thread bounds the root at once, the others look for solutions first.
             if (i > 0 || settings.threads == 1) starts(w, b, i, settings.threads, count);
-            Box n;
-            while (pop(i, n)) w.handle(std::move(n));
+            Box n, next;
+            long picked = 0;
+            while (pop(i, n)) {
+                // Without a solution every thread goes deep. Later one in sixteen does.
+                const bool dive = !std::isfinite(best.load()) || ++picked % 16 == 0;
+                while (w.handle(std::move(n), next, dive) && !late()) n = std::move(next);
+                if (i == 0 && nodes > review_) {
+                    tighten(w);
+                    review_ = 4 * nodes;
+                }
+            }
         });
     for (auto& t : threads) t.join();
     if (!late() && !champion_.empty() && land.base.m > 0) tidy(b);

@@ -369,6 +369,10 @@ def main(argv=None) -> int:
     try:
         if argv and argv[0] in _SLURM:
             return _slurm(argv[0], argv[1:])
+        if "-AMPL" in argv[1:]:
+            from .nl import run as ampl
+
+            return ampl(argv)
         parser = _parser()
         args = parser.parse_args(argv)
         if args.action is None:

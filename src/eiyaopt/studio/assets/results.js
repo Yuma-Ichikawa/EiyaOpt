@@ -1,6 +1,7 @@
 import { button, chip, h, icon, iconButton, segmented, sheet, toast } from "./dom.js";
 import { call } from "./api.js";
 import { hasRegion, progressChart, regionChart } from "./charts.js";
+import { hasSurface, isGround, landscape } from "./surface.js";
 import { format, said, t } from "./i18n.js";
 import { change, isCurved, isSmall, persist, state } from "./store.js";
 import { countTo, gauge, seal } from "./brand.js";
@@ -12,8 +13,8 @@ const TONES = {
   limit: ["warn", "warning"], error: ["bad", "error"],
 };
 const large = (x, className = "") => {
-  const text = format(x);
-  return countTo(h("p", { class: `hero-value ${text.length > 11 ? "long" : ""} ${className}` }), x, format);
+  const brief = value => format(value, Math.abs(x) >= 1000 ? 2 : 4); // the sentence below has all digits
+  return countTo(h("p", { class: `hero-value ${brief(x).length > 11 ? "long" : ""} ${className}` }), x, brief);
 };
 // Stamp a proof once, not on every repaint of the same result.
 let stamped = null;
@@ -71,7 +72,9 @@ function finished(r, hooks) {
     state.stale && h("div", { class: "notice warn" }, h("div", null, t("stale")),
       button(t("solve"), hooks.solve, { class: "plain" })),
     Number.isFinite(r.objective) && h("div", { class: "verdict" }, large(r.objective, state.stale ? "stale" : ""), !state.stale && certainty(r)),
-    state.watched && !state.stale && stage.wanted() && stage.element(),
+    // Two decisions: the ground itself says more than the tree that searched it.
+    isGround(model) && r.values && !state.stale && stage.wanted() ? landscape(model, r)
+      : state.watched && !state.stale && stage.wanted() && stage.element(),
     h("p", { class: "strong" }, story.headline),
     story.points.length ? h("ul", { class: "points" }, story.points.map(p =>
       h("li", null, icon("info"), h("span", null, p.text)))) : null,
@@ -173,16 +176,17 @@ function answer(r, m) {
   const shown = entries.filter(([, x]) => state.showZero || zeros === entries.length || Math.abs(x) >= 1e-9);
   const largest = Math.max(1e-12, ...shown.map(([, x]) => Math.abs(x)));
   const kinds = new Map(m.variables.map(v => [v.name, v.kind]));
+  const straight = !isCurved(m) && !m.quadratic?.length; // only then every decision has a share
   return h("div", { class: "stack-tight" },
     h("div", { class: "scroller" }, h("table", null,
       h("thead", null, h("tr", null, h("th", { scope: "col" }, t("name")), h("th", { scope: "col", class: "number" }, t("value")),
         h("th", { scope: "col" }, h("span", { class: "visually-hidden" }, t("graph"))),
-        !isCurved(m) && h("th", { scope: "col", class: "number" }, t("contribution")))),
+        straight && h("th", { scope: "col", class: "number" }, t("contribution")))),
       h("tbody", null, shown.slice(0, 300).map(([k, x]) => h("tr", null,
         h("th", { scope: "row" }, k),
         h("td", { class: "number strong" }, kinds.get(k) === "binary" && x === 1 ? h("span", { title: "1" }, "✓ 1") : format(x)),
         h("td", null, meter(Math.abs(x) / largest)),
-        !isCurved(m) && h("td", { class: "number secondary" }, format((m.objective[k] || 0) * x)))))) ),
+        straight && h("td", { class: "number secondary" }, format((m.objective[k] || 0) * x)))))) ),
     shown.length > 300 && h("p", { class: "footnote secondary" }, t("andMore", shown.length - 300)),
     zeros > 0 && zeros < entries.length && h("label", { class: "row footnote" }, h("input", {
       type: "checkbox", checked: Boolean(state.showZero),
@@ -212,8 +216,9 @@ function conditions(r) {
 function graph(r, m) {
   const parts = [];
   if (hasRegion(m)) parts.push(h("h3", null, t("region")), regionChart(m, r));
+  if (hasSurface(m) && !state.stale && !isGround(m)) parts.push(landscape(m, r));
   const chart = r.details.trace?.length > 1 && progressChart(r.details.trace);
-  if (!state.watched && !state.stale && stage.wanted() && stage.filmed()) parts.push(stage.element());
+  if ((!state.watched || isGround(m)) && !state.stale && stage.wanted() && stage.filmed()) parts.push(stage.element());
   if (chart) parts.push(h("h3", null, t("progress")), chart);
   return parts.length ? h("div", { class: "stack" }, parts) : h("p", { class: "secondary footnote" }, t("noGraph"));
 }

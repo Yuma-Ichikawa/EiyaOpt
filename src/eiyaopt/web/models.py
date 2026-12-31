@@ -19,6 +19,7 @@ from .requests import (
     ConvertRequest,
     DocumentRequest,
     ExportRequest,
+    LandscapeRequest,
     ModelRequest,
     SolveRequest,
     SweepRequest,
@@ -116,6 +117,12 @@ def _helping(app: FastAPI, gate: Gate, workers: Workers):
         with failures():
             request = {"op": "alternatives", **job.model_dump()}
             return await workers.call(request, timeout=job.count * job.time_limit + 30)
+
+    @app.post("/api/landscape", openapi_extra=documented(LandscapeRequest))
+    async def landscape(job=Depends(gate.accept(LandscapeRequest))):
+        """The objective over two decisions, on a grid."""
+        with failures():
+            return await workers.call({"op": "landscape", **job.model_dump()}, timeout=20)
 
     @app.post("/api/sweep", openapi_extra=documented(SweepRequest))
     async def sweep(job=Depends(gate.accept(SweepRequest))):

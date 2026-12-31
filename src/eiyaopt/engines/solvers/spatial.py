@@ -16,7 +16,7 @@ import numpy as np
 from ...schema import Definition, Options, Problem, Result
 from ...verify import evaluate, verify
 from .. import view
-from ..rewrite import squares
+from ..rewrite.convexify import convexify
 
 try:
     from eiyaopt import _spatial
@@ -62,40 +62,9 @@ class Flat:
         for d in p.definitions:
             self.define(d, self.index[d.variable])
         self.offset = p.offset
-        cost = self.goal()
-        self.cost = np.array([cost.get(j, 0.0) for j in range(len(self.lb))])
-
-    def goal(self) -> dict[int, float]:
-        """The objective, to be minimized, as a sum of variables."""
-        p, quadratic = self.p, {}
-        for q in p.quadratic:
-            key = (q.a, q.b) if q.a <= q.b else (q.b, q.a)
-            quadratic[key] = quadratic.get(key, 0.0) + self.sign * q.c
-        linear = {k: self.sign * c for k, c in p.objective.items()}
-        found, products, linear, constant = squares.complete(quadratic, linear)
-        self.offset += self.sign * constant
-        cost = {self.index[k]: c for k, c in linear.items()}
-        for d, form, shift in found:
-            cost[self.square(form, shift)] = d
-        mixed = {k for a, b in products if a != b for k in (a, b)}
-        for (a, b), c in products.items():
-            if a != b:
-                out = self.new()
-                self.multiply(out, ({a: 1.0}, 0.0), ({b: 1.0}, 0.0))
-            else:
-                j, shift = self.index[a], 0.0
-                if a not in mixed:  # c x^2 + t x = c (x + t / 2c)^2 - t^2 / 4c is tighter
-                    shift = cost.pop(j, 0.0) / (2 * c)
-                    self.offset -= self.sign * c * shift * shift
-                out = self.square({a: 1.0}, shift)
-            cost[out] = cost.get(out, 0.0) + c
-        return cost
-
-    def square(self, terms: dict[str, float], constant: float) -> int:
-        a = self.argument(terms, constant)
-        out = self.new()
-        self.function("power", out, a, a, 2.0)
-        return out
+        self.cost = np.zeros(len(self.lb))
+        for k, c in p.objective.items():
+            self.cost[self.index[k]] = self.sign * c
 
     def row(self, terms, low, high) -> int:
         self.rows.append(terms)
@@ -204,12 +173,12 @@ def run(p: Problem, o: Options, deadline: float, *, start, cancel=None, emit=Non
         raise ValueError(
             "Nonlinear models need the native kernels. Install a C++ compiler or a wheel"
         )
-    flat = Flat(p)
+    flat = Flat(convexify(p))
     threads = o.threads or min(8, os.cpu_count() or 1)
     gap = max(TOLERANCE, o.relative_gap)
     handle = flat.start(threads, o.seed, deadline - perf_counter(), gap, on_view is not None)
     tree = view.Tree(on_view, start) if on_view else None
-    race = _Follow(flat, start, emit)
+    race = _Follow(p, flat, start, emit)
     pause = 0.001
     try:
         while True:
@@ -231,8 +200,8 @@ def run(p: Problem, o: Options, deadline: float, *, start, cancel=None, emit=Non
 class _Follow:
     """Collects news of the search and turns the last of them into a result."""
 
-    def __init__(self, flat: Flat, start: float, emit):
-        self.flat, self.start, self.emit = flat, start, emit
+    def __init__(self, p: Problem, flat: Flat, start: float, emit):
+        self.p, self.flat, self.start, self.emit = p, flat, start, emit
         self.values, self.objective, self.bound = None, math.inf, -math.inf
         self.broken = 0.0  # by how much the values miss a constraint
         self.trace: list[dict] = []
@@ -242,10 +211,10 @@ class _Follow:
         for _, raw in news["found"]:
             try:
                 values = flat.values(np.frombuffer(raw).tolist())
-                objective = flat.sign * evaluate(flat.p, values)
+                objective = flat.sign * evaluate(self.p, values)
             except (ValueError, OverflowError):
                 continue
-            check = verify(flat.p, values)
+            check = verify(self.p, values)
             cleaner = check.valid and check.max_violation < 0.1 * self.broken
             if check.valid and objective < self.objective or cleaner:
                 self.values, self.objective = values, objective
@@ -276,11 +245,11 @@ class _Follow:
 
     def tidy(self):
         """Prefer 4 to 3.9999999825 if the plan stays as good and keeps its limits as well."""
-        p, sign = self.flat.p, self.flat.sign
+        p, sign = self.p, self.flat.sign
         if self.values is None or len(p.variables) > _TIDY:
             return
         allowed = max(1e-9, self.broken)
-        most = self.objective + 1e-10 * max(1.0, abs(self.objective))
+        most = self.objective + 1e-8 * max(1.0, abs(self.objective))
         for digits in range(8):
             values = {
                 k: x if isinstance(x, int) else round(x, digits) for k, x in self.values.items()

@@ -17,7 +17,7 @@ class SolveRequest(Job):
 
 class ConvertRequest(Strict):
     content: str
-    source: Literal["text", "json", "lp", "mps", "xlsx"] = "text"
+    source: Literal["text", "json", "lp", "mps", "nl", "xlsx"] = "text"
     target: Literal["text", "json", "lp", "mps", "python"] | None = None
     name: str | None = None
 
@@ -54,6 +54,12 @@ class SweepRequest(Strict):
     stop: float
     steps: int = Field(default=11, ge=2, le=51)
     time_limit: float = Field(default=5, gt=0, le=60)
+
+
+class LandscapeRequest(Strict):
+    model: Problem
+    values: dict[str, float]
+    axes: list[str] | None = Field(default=None, min_length=2, max_length=2)
 
 
 class SaveRequest(Strict):
