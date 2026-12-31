@@ -29,6 +29,9 @@ After changing `native/*.cpp`, install again. The kernels use only the stable AB
   improve it there. Do not copy its algorithms into this repository.
 - Do not publish Gurobi timings without a license that permits it.
 
+- What an AI writes is never executed by Python. It goes through `autopilot/recipe.py`, whose tests include attempts to escape.
+- Text of an AI is shown as text. Its numbers are checked, and gains are calculated.
+
 ## Language
 
 - Code, messages and documents are in English. The Studio translates messages with
@@ -53,6 +56,7 @@ After changing `native/*.cpp`, install again. The kernels use only the stable AB
 | `engines/rewrite/` | Reformulations that keep every plan |
 | `engines/solvers/` | Our solver, HiGHS, CP-SAT, SCIP and cuOpt behind one small interface |
 | `engines/race/` | The board, the line-up, neighbourhood search and the race itself |
+| `autopilot/` | Documents to plan: `documents`, `brains` (AI connections), `local` (GGUF models), `recipe` (safe interpreter), `agent` (the steps and checks), `impact` (gain) |
 | `engines/view.py` | Messages for the 3D view of a running search |
 | `text.py`, `export.py`, `io.py` | Formats |
 | `insights.py` | Explanations, relaxation, scenarios |

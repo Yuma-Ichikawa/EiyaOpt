@@ -73,6 +73,7 @@ int A
 | `qubo` | Unconstrained binary quadratic models, including maximum cut. [QQA](https://github.com/Yuma-Ichikawa/QQA4CO) searches ([details](gpu.md)). Up to 300 variables, a proof is attempted as well. |
 | `decomposition` | Models that fall into independent parts. Each part is solved on its own and the bounds add up. |
 | `highs` | LPs and convex QPs. As an explicit choice it is the baseline for comparisons and uses one thread unless you set `threads`. |
+| `eiya` | Small and hard mixed-integer models. Our own branch and cut, see below. |
 | `portfolio` | Every other mixed-integer model. See below. |
 
 ## The race
@@ -81,6 +82,7 @@ No single solver wins on every model. [`engines/race`](../src/eiyaopt/engines/ra
 
 | Member | What it contributes |
 | --- | --- |
+| Eiya | Our branch and cut. On models with up to 300 rows and 2,000 columns it gets half of the threads. |
 | HiGHS | Full branch and cut on several threads. It picks up better solutions while it runs. |
 | CP-SAT | Clause learning and propagation. It joins only if the model translates to integers **without rounding**. |
 | SCIP | A second tree with different cuts and branching rules. It joins if `eiyaopt[scip]` is installed and there are more than 8 threads. On 8 cores we measured no gain. |
@@ -105,6 +107,17 @@ Three translations make CP-SAT useful more often:
 Products with a binary variable are replaced by four exact inequalities. Products of continuous variables go to HiGHS if an eigenvalue test shows that the objective is convex, and are refused with an explanation if it does not.
 
 With `threads=1`, only HiGHS runs and the same input and seed repeat the same steps. With more threads, the order of arrival can change which of several equally good solutions you get.
+
+## Our branch and cut
+
+[`native/core`](../native/core) is written for models with a few hundred rows, where the number of nodes per second decides.
+
+- **Linear programs.** A bounded dual simplex method keeps the inverse of the basis explicitly. That gives exact steepest edge weights for free, and a node usually needs a handful of pivots. Moving to another branch exchanges the few columns that differ instead of starting over.
+- **Cuts.** Mixed-integer rounding on rows, on rows of the simplex tableau (Gomory cuts) and on paths of rows, with flow covers for fixed costs. Cuts that are not in use leave.
+- **Branching.** Both children of the best candidates are tried for a few pivots. A child that is ruled out fixes its variable at once.
+- **Threads.** Every worker dives on its own and hands out its oldest nodes, so nobody waits.
+- **Rounding.** A branch is cut off only if its bound survives a worst-case analysis of the rounding errors ([Neumaier and Shcherbina, 2004](https://doi.org/10.1007/s10107-003-0433-3)). The result then says `rigorous`.
+- **Guidance.** While it runs, HiGHS presolves the model and collects cuts. If its root bound is clearly better, the search starts again from there.
 
 ## Checking the answer
 

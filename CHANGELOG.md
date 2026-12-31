@@ -2,8 +2,16 @@
 
 ## 0.2.0
 
+**From documents to a plan**
+
+- Drop spreadsheets, Word or PDF files, say what you want, and get a proven plan with its gain over today's plan. In the Studio, with `eiya plan`, and over HTTP ([guide](docs/autopilot.md)).
+- The AI can be Claude, any server with the OpenAI protocol, or a GGUF model that EiyaOpt downloads and runs on your computer.
+- Models written by the AI run in an interpreter without access to files or the network. Sentences, rules and numbers are checked mechanically.
+- A finished plan can be repeated on new files without an AI.
+
 **Solving**
 
+- Added a branch and cut of our own in C++ (engine `eiya`): dual simplex with exact steepest edge, mixed-integer rounding and flow cover cuts, strong branching, parallel search, and bounds that hold in spite of rounding. It runs alone or in the race.
 - Added `portfolio`: HiGHS, CP-SAT and neighborhood search run together and share solutions and bounds. SCIP can join on larger machines (`eiyaopt[scip]`).
 - Added recognizers that find scheduling, bin packing, cutting stock, traveling salesman, graph coloring, machine balancing, independent sets, vertex cover and maximum cut inside textbook formulations and switch to a method made for them.
 - Vehicle routes with loads or time windows are recognized, and CP-SAT gets a routing constraint for them.
@@ -20,6 +28,7 @@
 
 **Studio and apps**
 
+- The search is shown live in 3D: branch and cut as a growing tree, QQA as a cloud that decides. Computers without a graphics processor get a chart.
 - Rebuilt the Studio on one [design system](docs/design-system.md), in English and Japanese, with dark mode and phone layouts. A red えいや！ seal marks proven answers.
 - Added desktop apps for macOS and Windows.
 - Added the `.eiya` text format and export to LP, MPS and Python.
@@ -37,7 +46,7 @@
 
 **Changed**
 
-- Messages and documentation are now in English. The Studio still speaks Japanese.
+- Messages, documentation and the Studio start in English. The sidebar switches the Studio to Japanese.
 - Several cores are used by default. Pass `threads=1` for the behavior of 0.1.0.
 - `Problem` has a new field `quadratic`, and `Options` a new field `threads`.
 - Studio files moved to `/assets/`.

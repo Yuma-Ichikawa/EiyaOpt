@@ -93,3 +93,15 @@ Everything works from the keyboard, and ⌘K or Ctrl+K searches all commands. Th
 python scripts/check_design.py   # spacing, color, type, breakpoints, contrast, translations
 python scripts/studio_smoke.py   # real use in a browser at four widths, with the axe rules
 ```
+
+## Plan page
+
+The page answers in the order in which people ask: what do I gain, what do I do, what limits me, how was it read. One number is large. Before is gray, after is blue, and both carry their value. A plan over two keys, such as people and days, is a grid, and a plan over one key is a list of bars.
+
+## 3D stage
+
+The stage appears only if a solve takes longer than a second, and only with a graphics processor. It is dark in both appearances, because its light adds up. Height always means the value of the goal, so the distance between the two glass planes is what is left to prove. Every picture has a chart as an alternative.
+
+## Language
+
+The Studio starts in English. The sidebar offers the other language in its own name.

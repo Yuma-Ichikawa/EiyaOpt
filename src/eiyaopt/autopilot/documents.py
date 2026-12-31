@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import csv
 import io
+import keyword
 import re
 import zipfile
 from dataclasses import dataclass, field
@@ -25,6 +26,55 @@ SUPPORTED = (
 _NUMBER = re.compile(
     r"^[(\-−+]?\s*[¥$€£₩]?\s*[\-−]?(\d{1,3}(,\d{3})+|\d+)?(\.\d+)?(e[+-]?\d+)?\s*(%|円|yen)?\)?$",
     re.IGNORECASE,
+)
+# Names with a meaning in recipes. A table called today.csv becomes today_table.
+RESERVED = frozenset(
+    [
+        "number",
+        "integer",
+        "choice",
+        "total",
+        "sum",
+        "limit",
+        "when",
+        "largest",
+        "smallest",
+        "absolute",
+        "maximize",
+        "minimize",
+        "today",
+        "columns",
+        "len",
+        "abs",
+        "round",
+        "int",
+        "float",
+        "str",
+        "bool",
+        "min",
+        "max",
+        "range",
+        "list",
+        "set",
+        "dict",
+        "tuple",
+        "sorted",
+        "reversed",
+        "enumerate",
+        "zip",
+        "any",
+        "all",
+        "ceil",
+        "floor",
+        "sqrt",
+        "product",
+        "next",
+        "inf",
+        "pi",
+        "math",
+        "tables",
+        "row",
+    ]
 )
 _WORD = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 
@@ -149,6 +199,8 @@ def _identifier(name: str, taken: set[str]) -> str:
     name = re.sub(r"\W+", "_", name.strip()).strip("_").lower() or "table"
     if name[0].isdigit():
         name = "t_" + name
+    if name in RESERVED or keyword.iskeyword(name):
+        name += "_table"
     base, k = name, 2
     while name in taken:
         name, k = f"{base}_{k}", k + 1
@@ -295,7 +347,7 @@ def pasted(text: str) -> tuple[str, list[Table]]:
     return "\n".join(prose).strip(), [t for t in tables if t.columns]
 
 
-def describe(dossier: Dossier, sample: int = 4) -> str:
+def describe(dossier: Dossier, whole: int = 30, sample: int = 5) -> str:
     """What an assistant needs to know about the data, and no more."""
     parts = []
     for t in dossier.tables:
@@ -314,8 +366,11 @@ def describe(dossier: Dossier, sample: int = 4) -> str:
                 about = f"{len(kinds)} different values: {shown}"
             empty = len(cells) - len(known)
             lines.append(f"- `{c}`: {about}" + (f". {empty} empty cells" if empty else ""))
-        lines.append("First rows:")
-        lines += [repr(dict(zip(t.columns, r, strict=True))) for r in t.rows[:sample]]
+        shown = t.rows if len(t.rows) <= whole else t.rows[:sample]
+        # Models make up what they cannot see. Tell them that nothing is lost.
+        note = "All rows" if shown is t.rows else f"The first {sample} rows, as an example"
+        lines.append(f"{note}. The recipe reads all {len(t.rows)} with `for row in {t.name}`:")
+        lines += [repr(dict(zip(t.columns, r, strict=True))) for r in shown]
         parts.append("\n".join(lines))
     parts += [f"### Document {name}\n{text}" for name, text in dossier.texts]
     return "\n\n".join(parts)

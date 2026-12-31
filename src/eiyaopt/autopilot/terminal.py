@@ -106,6 +106,7 @@ def _show(out: dict):
         ("Assumed", out["assumptions"]),
         ("Not reflected in the plan", out["missed"]),
         ("Numbers that are not in your material", out["unfounded"]),
+        ("Columns that play no part", out["unused"]),
         ("Please check", out["cautions"]),
     ):
         if lines:

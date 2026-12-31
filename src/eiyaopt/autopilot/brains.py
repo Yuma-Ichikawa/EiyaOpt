@@ -145,6 +145,7 @@ class Claude:
         shape: type[T] | None,
         *,
         step="",
+        again=False,
         images=(),
         on_text: Callable | None = None,
     ) -> T | str:
@@ -213,7 +214,8 @@ class Server:
     """Any server that speaks the OpenAI chat protocol, such as llama.cpp, Ollama or LM Studio."""
 
     def __init__(self, url: str, model: str, key="", *, limit=200_000, reviews=True):
-        self.thinks = {"read", "model"}  # steps in which a local model may think first
+        self.thinks: set[str] = set()  # steps in which a local model thinks first
+        self.log: list[dict] = []  # step, tokens and speed of every answer
         self.url, self.model, self.key, self.limit = url.rstrip("/"), model, key, limit
         self.reviews = reviews
         self.messages: list[dict] = []
@@ -227,6 +229,7 @@ class Server:
         shape: type[T] | None,
         *,
         step="",
+        again=False,
         images=(),
         on_text: Callable | None = None,
     ) -> T | str:
@@ -245,11 +248,15 @@ class Server:
         if shape:
             schema = {"name": shape.__name__, "strict": True, "schema": shape.model_json_schema()}
             body["response_format"] = {"type": "json_schema", "json_schema": schema}
+        think = step in self.thinks and not again
         if self.url.startswith("http://127.0.0.1"):
             body |= {
-                "temperature": 0.2 if step not in self.thinks else 0.6,
+                "temperature": 0.6 if think else 0.2,
                 "max_tokens": 6000,
-                "chat_template_kwargs": {"enable_thinking": step in self.thinks},
+                "chat_template_kwargs": {
+                    "enable_thinking": think,
+                    "reasoning_effort": "medium" if think else "low",
+                },
             }
         headers = {"Authorization": f"Bearer {self.key}"} if self.key else {}
         pieces, reason = [], None
@@ -266,7 +273,10 @@ class Server:
                 for line in r.iter_lines():
                     if not line.startswith("data:") or line.strip() == "data: [DONE]":
                         continue
-                    for choice in json.loads(line[5:]).get("choices", ()):
+                    event = json.loads(line[5:])
+                    if "timings" in event:
+                        self.log.append({"step": step, **event["timings"]})
+                    for choice in event.get("choices", ()):
                         delta = choice.get("delta") or {}
                         piece = delta.get("content")
                         reason = choice.get("finish_reason") or reason

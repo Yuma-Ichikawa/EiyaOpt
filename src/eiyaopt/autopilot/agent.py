@@ -20,37 +20,61 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from .brains import BrainError
 from .documents import Dossier, describe
-from .recipe import unfounded
+from .recipe import idle, unfounded
 
 GUIDE = Path(__file__).with_name("guide.md")
-REPAIRS = 4
+REPAIRS = 6
 _LANGUAGES = {"en": "English", "ja": "Japanese"}
 
 
-class Rule(BaseModel):
+class Line(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    text: str = Field(description="One rule the plan must keep, as a plain sentence without code")
-    sentences: list[int] = Field(description="Numbers of the sentences it comes from")
+    sentence: int = Field(description="Number of the sentence")
+    kind: Literal["rule", "goal", "today", "background"] = Field(
+        description="rule: the new plan must keep it. goal: what should be low or high. today: "
+        "it tells or names the plan in use now. background: anything else"
+    )
+    meaning: str = Field(
+        description="For a rule: what exactly must hold, in plain words without code. Otherwise empty"
+    )
 
 
 class Reading(BaseModel):
-    """What the task says. Every sentence has to end up somewhere, so nothing is lost silently."""
+    """The task, sentence by sentence and in order, so that nothing is lost silently."""
 
     model_config = ConfigDict(extra="forbid")
     title: str = Field(description="Name of the task, two to four words")
-    understanding: str = Field(
-        description="One or two sentences: what is decided and what is best"
+    understanding: str = Field(description="One sentence: what is decided, and what is best")
+    lines: list[Line] = Field(
+        description="Every numbered sentence in order. Two entries if it contains two rules"
     )
-    decisions: list[str] = Field(description="What the plan determines, one short line each")
-    rules: list[Rule] = Field(description="Every rule, also those that only the tables show")
-    goal: list[int] = Field(description="Numbers of the sentences that state the goal")
-    today: list[int] = Field(description="Numbers of the sentences that state the present plan")
-    background: list[int] = Field(description="Numbers of the sentences that change nothing")
-    assumptions: list[str] = Field(description="What you assumed because it was not stated")
+    table_rules: list[str] = Field(
+        description="Rules that stand in the tables and in no sentence. Never repeat one. No formulas"
+    )
+    assumptions: list[str] = Field(
+        description="At most three things you assumed that would change the plan if wrong"
+    )
     questions: list[str] = Field(
         description="Only what is missing and changes the plan. Usually empty"
     )
     unit: str = Field(description="Unit of the goal, such as yen, USD, hours or km. May be empty")
+
+    @property
+    def rules(self) -> list[str]:
+        found = [x.meaning for x in self.lines if x.kind == "rule"]
+        found += [x for x in self.table_rules if not re.search(r"\n|\w\(|\w\[", x)]  # no code
+        return list(dict.fromkeys(x.strip() for x in found if x.strip()))
+
+    @property
+    def today(self) -> bool:
+        return any(x.kind == "today" for x in self.lines)
+
+
+class Addition(BaseModel):
+    """What a first reading left out."""
+
+    model_config = ConfigDict(extra="forbid")
+    lines: list[Line]
 
 
 class Review(BaseModel):
@@ -122,8 +146,14 @@ class Autopilot:
                 return {"questions": words.questions, "title": words.title}
             task.title = words.title
             recipe, built = self.write(task, words)
+            missed += [words.rules[i - 1] for i in unmarked(recipe, words)]
         unit = words.unit if words else task.unit
         result, impact = self.calculate(task, built)
+        if words and (smell := suspicious(built, result)):
+            again = self.reconsider(task, words, recipe, smell)
+            if again:
+                recipe, built = again
+                result, impact = self.calculate(task, built)
         review = None
         # Small models confuse themselves when they judge their own work.
         if words and self.brain.reviews:
@@ -138,15 +168,14 @@ class Autopilot:
                 recipe, built = clean(review.recipe), better
                 result, impact = self.calculate(task, built)
                 review = self.check(task, words, built, result, impact, last=True)
-        known = f"{self.material(task)}\n{task.previous}"
         return {
             "title": task.title or built["model"]["name"],
             "understanding": words.understanding if words else "",
-            "decisions": words.decisions if words else [],
-            "rules": [r.text for r in words.rules] if words else [],
+            "rules": words.rules if words else [],
             "assumptions": words.assumptions if words else [],
             "missed": missed,
-            "unfounded": unfounded(recipe, known, task.dossier.tables) if words else [],
+            "unfounded": self.foreign(task, recipe) if words else [],
+            "unused": idle(recipe, task.dossier.tables)[1] if words else [],
             "unit": unit,
             "recipe": recipe,
             "groups": built["groups"],
@@ -182,49 +211,49 @@ class Autopilot:
             )
         self.brain.start(GUIDE.read_text(encoding="utf8"))
         words = self.think(
-            f"{request}\n\nRead the task. Do not write the recipe yet. Every numbered sentence must "
-            "appear under rules, goal, today or background. Write in "
-            f"{_LANGUAGES[task.lang]}, short and plain.",
+            f"{request}\n\nRead the task. Do not write the recipe yet. Go through the numbered "
+            f"sentences one by one. Write in {_LANGUAGES[task.lang]}, short and plain.",
             Reading, "read", images=task.dossier.images,
         )  # fmt: skip
         asked = sentences(task)
 
-        def left(w: Reading) -> list[int]:
-            seen = {*w.goal, *w.today, *w.background, *(i for r in w.rules for i in r.sentences)}
-            return [i for i in range(1, len(asked) + 1) if i not in seen]
-
-        if left(words):
+        gaps = open_points(asked, words)
+        if gaps:
             self.emit("understood", self.outline(words))
-            lines = "\n".join(f"[{i}] {asked[i - 1]}" for i in left(words))
-            words = self.think(
-                f"These sentences are not accounted for:\n{lines}\nAdd the rules they contain and "
-                "answer again in full.", Reading, "read",
+            lines = "\n".join(f"[{i}] {asked[i - 1]} ({why})" for i, why in gaps.items())
+            more = self.think(
+                f"Something is still missing:\n{lines}\nGive only the missing entries.",
+                Addition, "read", again=True,
             )  # fmt: skip
+            words.lines.extend(more.lines)
         self.emit("understood", self.outline(words))
-        return words, [asked[i - 1] for i in left(words)]
+        return words, [asked[i - 1] for i in open_points(asked, words)]
 
     @staticmethod
     def outline(words: Reading) -> dict:
-        keep = {"title", "understanding", "decisions", "assumptions", "questions", "unit"}
-        return {**words.model_dump(include=keep), "rules": [r.text for r in words.rules]}
+        keep = {"title", "understanding", "assumptions", "questions", "unit"}
+        return {**words.model_dump(include=keep), "rules": words.rules}
 
     def write(self, task: Task, words: Reading) -> tuple[str, dict]:
         """Get a recipe that runs and carries every rule."""
-        rules = "\n".join(f"Rule {i}: {r.text}" for i, r in enumerate(words.rules, 1))
+        rules = "\n".join(f"Rule {i}: {x}" for i, x in enumerate(words.rules, 1))
         recipe = self.think(
             f"Now write the recipe, and nothing else, in one code block. It has to carry\n{rules}\n"
-            "Mark each of them with a comment such as `# rule 1`."
+            "Mark each of them with a comment such as `# rule 1`. Write no other comments."
             + ("\nRecord the present plan with today(decision, amount)." if words.today else ""),
             None, "model",
         )  # fmt: skip
-        error = ""
+        error: str | bool = ""
         for attempt in range(REPAIRS + 1):
             recipe = clean(recipe)
             built = None
             try:
                 built = self.build(task, recipe)
-                error = lacking(recipe, words)
-                if not error or attempt == REPAIRS:
+                # Two chances. What is open after that is shown to the person.
+                error = attempt < 2 and (
+                    lacking(recipe, words) or self.stray(task, recipe) or hollow(built)
+                )
+                if not error:
                     return recipe, built
             except ValueError as exc:
                 error = str(exc)
@@ -233,9 +262,43 @@ class Autopilot:
             self.emit("repair", {"reason": error})
             recipe = self.think(
                 f"{error}\nCorrect the cause and write the whole recipe again in one code block.",
-                None, "model",
+                None, "model", again=True,
             )  # fmt: skip
         raise BrainError(f"The AI could not write a working model. Last problem: {error}"[:400])
+
+    def reconsider(self, task: Task, words: Reading, recipe: str, smell: str):
+        """Let the assistant look again at a plan that looks odd. None if it stands by it."""
+        self.emit("repair", {"reason": smell})
+        fresh = clean(self.think(
+            f"{smell}\nIf a link between decisions is missing or points the wrong way, write the "
+            "whole recipe again in one code block. If the plan is right, repeat the recipe.",
+            None, "model", again=True,
+        ))  # fmt: skip
+        if fresh == recipe:
+            return None
+        try:
+            built = self.build(task, fresh)
+        except ValueError:
+            return None
+        return None if lacking(fresh, words) else (fresh, built)
+
+    def foreign(self, task: Task, recipe: str) -> list[str]:
+        """Numbers of the recipe that the material does not contain."""
+        return unfounded(recipe, f"{self.material(task)}\n{task.previous}", task.dossier.tables)
+
+    def stray(self, task: Task, recipe: str) -> str:
+        """Invented numbers and forgotten tables."""
+        if found := self.foreign(task, recipe):
+            return (
+                f"These numbers appear nowhere in the material: {', '.join(found[:12])}. Read "
+                "numbers from the tables with row[...], and do not make any up."
+            )
+        if unused := idle(recipe, task.dossier.tables)[0]:
+            return (
+                f"The recipe does not use the table {' and '.join(unused)}. Add the rule that needs "
+                "it. If it shows the present plan, record it with today(decision, amount)."
+            )
+        return ""
 
     def build(self, task: Task, recipe: str) -> dict:
         recipe = clean(recipe)
@@ -303,26 +366,93 @@ def sentences(task: Task) -> list[str]:
     return [x.strip() for x in parts if len(x.strip()) > 3][:80]
 
 
+_WORDS = [
+    "zero",
+    "one",
+    "two",
+    "three",
+    "four",
+    "five",
+    "six",
+    "seven",
+    "eight",
+    "nine",
+    "ten",
+    "eleven",
+    "twelve",
+]
+
+
+def amounts(text: str) -> set[float]:
+    """Numbers in digits or as English words."""
+    text = re.sub(r"\b(" + "|".join(_WORDS) + r")\b", lambda m: str(_WORDS.index(m[0].lower())),
+                  text, flags=re.IGNORECASE)  # fmt: skip
+    return {float(x.replace(",", "")) for x in re.findall(r"\d[\d,]*(?:\.\d+)?", text)}
+
+
+def open_points(asked: list[str], words: Reading) -> dict[int, str]:
+    """Sentences that were skipped, and numbers in them that no rule mentions."""
+    said = amounts(" ".join([*words.rules, words.understanding, *words.assumptions]))
+    gaps = {}
+    for i, sentence in enumerate(asked, 1):
+        kinds = {x.kind for x in words.lines if x.sentence == i}
+        lost = amounts(sentence) - said - {0.0, 1.0}
+        if not kinds:
+            gaps[i] = "not mentioned"
+        elif lost and kinds & {"rule", "goal"}:
+            gaps[i] = "no rule mentions " + " and ".join(f"{x:g}" for x in sorted(lost))
+    return gaps
+
+
 def clean(recipe: str) -> str:
     """The code without the block around it."""
     found = re.findall(r"```\w*\n(.*?)```", recipe, re.DOTALL)
     return (max(found, key=len) if found else re.sub(r"^\s*```\w*\n", "", recipe)).strip()
 
 
-def lacking(recipe: str, words: Reading) -> str:
-    """What the recipe leaves out, judged by its comments. Empty if nothing."""
+def unmarked(recipe: str, words: Reading) -> list[int]:
+    """Numbers of the rules without a comment in the recipe."""
     marked = {
         int(x)
         for comment in re.findall(r"#(.*)", recipe) if "rule" in comment.lower()
         for x in re.findall(r"\d+", comment)
     }  # fmt: skip
-    missing = [i for i in range(1, len(words.rules) + 1) if i not in marked]
-    if missing:
-        lines = "\n".join(f"Rule {i}: {words.rules[i - 1].text}" for i in missing)
+    return [i for i in range(1, len(words.rules) + 1) if i not in marked]
+
+
+def lacking(recipe: str, words: Reading) -> str:
+    """What the recipe leaves out, judged by its comments. Empty if nothing."""
+    if missing := unmarked(recipe, words):
+        lines = "\n".join(f"Rule {i}: {words.rules[i - 1]}" for i in missing)
         return f"The recipe does not carry these rules, or they are not marked:\n{lines}"
     if words.today and "today(" not in recipe:
         return "The present plan is not recorded. Use today(decision, amount)."
     return ""
+
+
+def hollow(built: dict) -> str:
+    """Limits without effect are usually rules written the wrong way."""
+    if not built["hollow"]:
+        return ""
+    names = ", ".join(built["hollow"][:4])
+    return (
+        f"These limits can never be violated, so they have no effect: {names}. Correct them, or "
+        "remove them if the rule already follows from something else and keep only its comment."
+    )
+
+
+def suspicious(built: dict, result: dict) -> str:
+    """Families of decisions that the best plan leaves at zero while others move."""
+    values = result["values"]
+    if not values:
+        return ""
+    idle = [
+        g["name"] for g in built["groups"]
+        if len(g["names"]) > 1 and all(abs(values[n]) < 1e-9 for n in g["names"])
+    ]  # fmt: skip
+    if not idle or len(idle) == len(built["groups"]):
+        return ""
+    return f"In the best plan, every decision of “{' and '.join(idle)}” is 0."
 
 
 def numbers(text: str) -> set[float]:

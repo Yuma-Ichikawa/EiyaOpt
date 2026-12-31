@@ -103,8 +103,11 @@ def test_recipe_uses_every_row(factory):
         ("maximize(3)", "no decision"),
         ("x = integer('a')", "Set an objective"),
         ("x = total(p['demand'] for p in products)", "empty cell"),
-        ("x = (", "Line 1"),
+        ("x = 3 +", "Line 1"),
         ("x = prodcts", "Tables: products"),
+        ("products = [{'product': 'Chair', 'profit': 9}]", "never type them again"),
+        ("x = choice('a')\nx = integer('a')", "another type"),
+        ("limit('a', choice('b', p) <= 1 for p in products)", "inside a for loop"),
     ],
 )
 def test_mistakes_are_explained(factory, code, said):
@@ -229,27 +232,113 @@ def test_documents_become_a_plan(factory):
     assert "[1] Best production" in first and "Desk" in first
 
 
+def line(sentence, kind="rule", meaning=""):
+    return {"sentence": sentence, "kind": kind, "meaning": meaning}
+
+
 def test_every_sentence_is_accounted_for(factory):
     goal = "Earn the most. Wood is limited! At most five desks."
-    loose = reading(background=[])
+    loose = reading(lines=[line(1, "goal"), line(2, meaning="Wood is limited")])
     out, _, requests = _run(loose, files=factory, goal=goal)
     assert "[3] At most five desks." in requests[1]["messages"][-1]["content"]
     assert not out["missed"]
-    out, _, _ = _run(loose, loose, files=factory, goal=goal)
+    out, _, _ = _run(loose, {"lines": []}, files=factory, goal=goal)
     assert out["missed"] == ["At most five desks."]
 
 
-def test_every_rule_is_carried(factory):
-    rules = [
-        {"text": "Wood is limited", "sentences": [1]},
-        {"text": "Few desks", "sentences": [1]},
+def test_numbers_of_the_text_must_reach_a_rule(factory):
+    goal = "Earn the most. We have 100 wood and 90 hours."
+    half = reading(lines=[line(1, "goal"), line(2, meaning="At most 100 wood")])
+    rest = {"lines": [line(2, meaning="At most 90 hours")]}
+    out, _, requests = _run(half, rest, files=factory, goal=goal)
+    assert "no rule mentions 90" in requests[1]["messages"][-1]["content"]
+    assert out["rules"] == ["At most 100 wood", "At most 90 hours"]
+
+
+def test_invented_numbers_and_forgotten_tables_are_sent_back(factory):
+    invented = FACTORY_RECIPE.replace('r["available"]', "137")
+    out, events, requests = _run(reading(), invented, files=factory)
+    assert "nowhere in the material: 137" in requests[2]["messages"][-1]["content"]
+    assert events.count("repair") == 1 and not out["unfounded"] and not out["unused"]
+    blind = 'x = {p["product"]: integer("make", p["product"], max=p["demand"]) for p in products}  # rule 1\nmaximize(total(p["profit"] * x[p["product"]] for p in products))'
+    out, _, requests = _run(reading(), blind, files=factory)
+    assert "does not use the table use and stock" in requests[2]["messages"][-1]["content"]
+
+
+def test_table_names_do_not_hide_functions():
+    data = b"name,Mon\nAnn,x\n"
+    names = [
+        t.name
+        for t in documents.read(
+            [("today.csv", data), ("for.csv", data), ("2 a.csv", data)]
+        ).tables
     ]
+    assert names == ["today_table", "for_table", "t_2_a"]
+
+
+def test_typical_slips_are_caught(factory):
+    with pytest.raises(recipe.RecipeError, match="'demand' in row 2 of products is empty"):
+        recipe.build("x = [p['demand'] * 2 for p in products]", factory.tables)
+    with pytest.raises(recipe.RecipeError, match="was never created"):
+        recipe.build("x = {('a', 1): 2}\ny = x['a', 2]", factory.tables)
+    leak = "for p in products:\n    price = p['profit']\nx = integer('a', max=5)\nmaximize(price * x)"
+    with pytest.raises(recipe.RecipeError, match="set in the loop at line 1"):
+        recipe.build(leak, factory.tables)
+    open_end = "x = integer('a', max=5)\nlimit('b', total([x, 1]) <= (4)  # rule 1\nmaximize(x)"
+    assert solve(recipe.build(open_end, factory.tables).problem).objective == 3
+    weak = "x = integer('a', max=5)\nlimit('b', x <= 7)\nlimit('c', x <= 3)\nmaximize(x)"
+    assert recipe.build(weak, factory.tables).hollow == ["b"]
+
+
+def test_a_reversed_link_is_questioned(factory):
+    ship = """x = {p["product"]: integer("make", p["product"], max=100) for p in products}
+y = {p["product"]: choice("open", p["product"]) for p in products}
+for r in stock:
+    limit(r["resource"], total(u["hours"] * x[u["product"]] for u in use if u["resource"] == r["resource"]) <= r["available"])  # rule 1
+for p in products:
+    limit("link", LINK)
+maximize(total(p["profit"] * x[p["product"]] - 7 * y[p["product"]] for p in products))"""
+    wrong = ship.replace("LINK", 'y[p["product"]] <= x[p["product"]]').replace("- 7", "- 30")
+    right = ship.replace("LINK", 'x[p["product"]] <= 100 * y[p["product"]]').replace(
+        "- 7", "- 30"
+    )
+    out, events, _ = _run(reading(), wrong, right, files=factory)
+    assert events.count("repair") == 1
+    assert any(out["result"]["values"][f"open[{x}]"] for x in ("Chair", "Desk", "Shelf"))
+
+
+def test_a_decision_can_be_named_again(factory):
+    code = """
+for r in stock:
+    limit(r["resource"], total(u["hours"] * integer("make", u["product"]) for u in use if u["resource"] == r["resource"]) <= r["available"])
+maximize(total(p["profit"] * integer("make", p["product"]) for p in products))
+"""
+    p = recipe.build(code, factory.tables).problem
+    assert [v.name for v in p.variables] == ["make[Chair]", "make[Desk]", "make[Shelf]"]
+
+
+def test_a_negative_cost_is_turned_around(factory):
+    code = "x = number('a', max=9)\nlimit('b', x >= 2)\nmaximize(-3 * x)"
+    p = recipe.build(code, factory.tables).problem
+    assert p.sense == "min" and solve(p).objective == 6
+    code = "x = number('a', max=9)\ny = number('b', max=2)\nmaximize(x - y)"
+    assert recipe.build(code, factory.tables).problem.sense == "max"
+
+
+def test_rules_that_stay_unmarked_are_shown(factory):
+    read = reading(lines=[line(1, meaning="Wood is limited"), line(1, meaning="Few desks")])
+    out, events, _ = _run(read, *[FACTORY_RECIPE] * 3, files=factory)
+    assert out["missed"] == ["Few desks"] and events.count("repair") == 2
+
+
+def test_every_rule_is_carried(factory):
+    read = reading(lines=[line(1, meaning="Wood is limited"), line(1, meaning="Few desks")])
     capped = FACTORY_RECIPE + '\nlimit("desks", make["Desk"] <= 5)  # Rule 2'
-    out, events, requests = _run(reading(rules=rules), FACTORY_RECIPE, capped, files=factory)
+    out, events, requests = _run(read, FACTORY_RECIPE, capped, files=factory)
     assert "Rule 2: Few desks" in requests[2]["messages"][-1]["content"]
     assert out["result"]["values"]["make[Desk]"] <= 5 and events.count("repair") == 1
     today = FACTORY_RECIPE + '\ntoday(make["Chair"], 10)'
-    out, _, _ = _run(reading(today=[1]), FACTORY_RECIPE, today, files=factory)
+    out, _, _ = _run(reading(lines=[line(1, "today")]), FACTORY_RECIPE, today, files=factory)
     assert out["impact"]["kind"] == "today" and out["impact"]["before"] == 450
 
 
@@ -262,7 +351,7 @@ def test_mistakes_are_repaired_and_questions_are_passed_on(factory):
     assert _run(asking, files=factory)[0]["questions"] == ["How much wood?"]
     assert _run(asking, files=factory, assume=True)[0]["result"]["values"]
     with pytest.raises(BrainError, match="could not write"):
-        _run(reading(), *[wrong] * 9, files=factory)
+        _run(reading(), *[wrong] * 12, files=factory)
 
 
 def test_review_may_correct_the_model_but_not_invent_numbers(factory):
@@ -288,7 +377,9 @@ def test_finished_recipes_run_on_new_data_without_an_ai(factory):
 
 def test_impossible_tasks_say_what_to_change(factory):
     more = FACTORY_RECIPE + '\nlimit("at least 90", make["Chair"] + make["Desk"] >= 90)'
-    out, _, _ = _run(reading(), more, files=factory)
+    out, _, _ = _run(
+        reading(understanding="Make at least 90 pieces"), more, files=factory, goal="At least 90"
+    )
     assert out["result"]["status"] == "infeasible" and out["result"]["changes"]
     assert not out["impact"]
 

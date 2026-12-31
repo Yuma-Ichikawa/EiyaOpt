@@ -46,9 +46,18 @@ function engineLabel(refresh) {
   return node;
 }
 
+// A local model loads while the person is still typing.
+let warmed = 0;
+async function warm() {
+  if (Date.now() - warmed < 600_000) return;
+  warmed = Date.now();
+  if (!ai) await loadAI();
+  if (ai?.ready && ai.choice.kind === "local") call("/api/ai/warm", {}).catch(() => {});
+}
+
 export function composer(hooks) {
   const area = h("textarea", { class: "prose", rows: 3, id: "goal", placeholder: t("planPlaceholder"), "aria-label": t("heroTitle"), value: draft.goal,
-    oninput: () => { draft.goal = area.value; check(); },
+    onfocus: warm, oninput: () => { draft.goal = area.value; check(); },
     onkeydown: event => { if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) { event.preventDefault(); event.stopPropagation(); go(); } } });
   const start = button(t("planStart"), go, { class: "primary large", icon: "sparkle", id: "plan" });
   const check = () => { start.disabled = !draft.goal.trim() && !draft.files.length; };
@@ -319,9 +328,10 @@ function reading(out) {
   return h("section", { class: "card stack" }, h("h2", null, t("howRead")), h("p", null, out.understanding),
     out.missed.length > 0 && h("div", { class: "notice warn" }, h("div", null, t("missed", out.missed.join(" ")))),
     out.unfounded.length > 0 && h("div", { class: "notice warn" }, h("div", null, t("unfounded", out.unfounded.join(t("separator"))))),
+    out.unused.length > 0 && h("p", { class: "footnote secondary" }, t("unused", out.unused.slice(0, 8).join(t("separator")))),
     list(t("assumed"), out.assumptions, "info"), list(t("pleaseCheck"), out.cautions, "warning"),
     h("details", null, h("summary", { class: "footnote strong" }, t("rulesUsed", out.rules.length)),
-      h("div", { class: "stack-tight" }, h("ul", { class: "points footnote" }, [...out.decisions, ...out.rules].map(x => h("li", null, icon("check"), h("span", null, x)))),
+      h("div", { class: "stack-tight" }, h("ul", { class: "points footnote" }, out.rules.map(x => h("li", null, icon("check"), h("span", null, x)))),
         h("pre", { class: "code", tabindex: 0 }, out.recipe))));
 }
 

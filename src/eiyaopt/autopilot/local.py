@@ -274,6 +274,9 @@ class _Service:
                     *command("_keep"),
                     *(str(program), "--model", path, "--host", "127.0.0.1", "--port", str(port)),
                     *("--ctx-size", str(CONTEXT), "--parallel", "1", "--no-ui", "--offline"),
+                    # Names of columns come up again and again. Guess them from the text so far.
+                    *("--spec-type", "ngram-simple", "--spec-ngram-simple-size-n", "4"),
+                    *("--spec-ngram-simple-size-m", "16"),
                     *("--reasoning-budget", str(THOUGHTS)),
                     *("--cors-origins", "localhost", "--log-disable"),
                 ],
@@ -323,6 +326,21 @@ class _Service:
     def end(self):
         with self.lock:
             self._end()
+
+
+def warm(path: str, system: str):
+    """Load a model and let it read its instructions, while the person is still typing."""
+    import httpx2 as http
+
+    url, key = serve(path)
+    body = {"messages": [{"role": "system", "content": system}, {"role": "user", "content": ""}],
+            "max_tokens": 1}  # fmt: skip
+    http.post(
+        f"{url}/chat/completions",
+        json=body,
+        headers={"Authorization": f"Bearer {key}"},
+        timeout=120,
+    )
 
 
 _service = _Service()

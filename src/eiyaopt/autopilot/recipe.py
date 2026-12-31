@@ -52,6 +52,14 @@ class Built:
     problem: Problem
     groups: list[dict] = field(default_factory=list)
     today: dict[str, float] = field(default_factory=dict)
+    hollow: list[str] = field(default_factory=list)  # limits that can never be violated
+
+
+class _Gone:
+    """A name that was only set inside a loop. Outside it would hold the last value."""
+
+    def __init__(self, line: int):
+        self.line = line
 
 
 class _Leave(Exception):
@@ -77,6 +85,9 @@ class Kitchen:
         self.groups: dict[str, dict] = {}
         self.today: dict[str, float] = {}
         self.names: set[str] = set()
+        self.decisions: dict[str, tuple] = {}
+        self.line = 0
+        self.effect: dict[int, list] = {}  # per line: limits and whether they can bind
         self.values = {t.name: t.records() for t in tables}
         self.columns = {id(self.values[t.name]): t.columns for t in tables}
         self.values |= {"inf": math.inf, "pi": math.pi, "tables": dict(self.values)}
@@ -111,7 +122,14 @@ class Kitchen:
         if kind == "integer":
             low = None if low is None else math.ceil(low - 1e-9)
             high = None if high is None else math.floor(high + 1e-9)
+        if name in self.decisions:
+            # Asking for the same decision again is a common way to refer to it.
+            old_kind, v = self.decisions[name]
+            if old_kind != kind:
+                raise ValueError(f"The decision {name} already exists with another type")
+            return v
         v = self.model.var(name, kind, lb=low, ub=high)
+        self.decisions[name] = kind, v
         group = self.groups.setdefault(
             what, {"name": what, "kind": kind, "keys": [], "names": []}
         )
@@ -193,16 +211,31 @@ class Kitchen:
             x = relation.expr.constant
             held = {"<=": x <= 1e-9, ">=": x >= -1e-9, "==": abs(x) <= 1e-9}[relation.op]
             return self.limit(name, held)
-        self.model.add(relation, self._label(name))
+        label = self._label(name)
+        self.model.add(relation, label)
+        low, high = self.model.bounds(relation.expr)
+        room = 1e-9 * (1 + abs(relation.expr.constant))
+        loose = {"<=": high <= room, ">=": low >= -room, "==": low == high}[relation.op]
+        self.effect.setdefault(self.line, []).append((label, loose))
 
     def when(self, switch, relation, name="condition"):
         self.model.indicator(switch, relation, self._label(name))
 
     def maximize(self, x):
-        self.model.maximize(x)
+        self._aim(x, self.model.maximize, self.model.minimize)
 
     def minimize(self, x):
-        self.model.minimize(x)
+        self._aim(x, self.model.minimize, self.model.maximize)
+
+    @staticmethod
+    def _aim(x, wanted, opposite):
+        """The largest negative cost is the lowest cost. People expect to read the latter."""
+        x = quicksum([x])
+        values = [*x.terms.values(), *x.quad.values()]
+        if values and x.constant <= 0 and all(c < 0 for c in values):
+            opposite(-x)
+        else:
+            wanted(x)
 
     def now(self, decision, amount):
         if not isinstance(decision, Var):
@@ -252,6 +285,7 @@ class Cook:
         self.steps = 0
         self.end = perf_counter() + MAX_SECONDS
         self.line = 0
+        self.empty = "A cell"
         self.callable = {id(f) for f in kitchen.functions.values()}
 
     def spend(self, cost=1):
@@ -261,36 +295,43 @@ class Cook:
 
     def run(self, code: str):
         try:
-            tree = ast.parse(code)
+            tree = ast.parse(closed(code))
         except (SyntaxError, ValueError, RecursionError, MemoryError) as exc:
             line = getattr(exc, "lineno", None) or 0
             text = (code.splitlines()[line - 1 : line] or [""])[0].strip()[:120]
-            raise RecipeError(f"Line {line}: {getattr(exc, 'msg', exc)}: {text}") from None
+            hint = getattr(exc, "msg", str(exc))
+            if "must be parenthesized" in hint:
+                hint = "One limit(...) holds one comparison. Put it inside a for loop"
+            raise RecipeError(f"Line {line}: {hint}: {text}") from None
         scope = {**self.kitchen.functions, **self.kitchen.values}
+        lines = code.splitlines()
+
+        def fail(text):
+            shown = lines[self.line - 1].strip()[:160] if 0 < self.line <= len(lines) else ""
+            return RecipeError(f"Line {self.line}: {text}\n    {shown}".rstrip())
+
         try:
             self.block(tree.body, scope)
         except RecipeError as exc:
-            raise RecipeError(f"Line {self.line}: {exc}") from None
+            raise fail(exc) from None
         except (_Leave, _Skip):
-            raise RecipeError(f"Line {self.line}: break or continue outside of a loop") from None
+            raise fail("break or continue outside of a loop") from None
         except KeyError as exc:
             text = exc.args[0] if exc.args else ""
-            text = (
-                text if isinstance(text, str) and " " in text else f"The key {text!r} is missing"
-            )
-            raise RecipeError(f"Line {self.line}: {text}") from None
+            told = isinstance(text, str) and " " in text
+            raise fail(text if told else f"The key {text!r} is missing") from None
         except StopIteration:
-            raise RecipeError(f"Line {self.line}: next() found nothing") from None
+            raise fail("next() found nothing") from None
         except (TypeError, ValueError, ArithmeticError, LookupError) as exc:
-            raise RecipeError(f"Line {self.line}: {exc}") from None
+            raise fail(exc) from None
         except (RecursionError, MemoryError):
-            raise RecipeError(f"Line {self.line}: The recipe is nested too deeply") from None
+            raise fail("The recipe is nested too deeply") from None
 
     # Statements
 
     def block(self, body, scope):
         for node in body:
-            self.line = getattr(node, "lineno", self.line)
+            self.line = self.kitchen.line = getattr(node, "lineno", self.line)
             self.spend()
             method = getattr(self, "do_" + type(node).__name__, None)
             if method is None:
@@ -328,6 +369,12 @@ class Cook:
         self.block(node.body if self.truth(node.test, scope) else node.orelse, scope)
 
     def do_For(self, node, scope):
+        before = set(scope)
+        self.loop_body(node, scope)
+        for name in set(scope) - before:
+            scope[name] = _Gone(node.lineno)
+
+    def loop_body(self, node, scope):
         for item in self.each(self.eval(node.iter, scope)):
             self.bind(node.target, item, scope)
             try:
@@ -356,6 +403,12 @@ class Cook:
         if isinstance(target, ast.Name):
             if target.id in self.kitchen.functions:
                 raise RecipeError(f"{target.id} is a function. Choose another name")
+            own = isinstance(value, list) and all(isinstance(x, Row) for x in value)
+            if target.id in self.kitchen.values["tables"] and not own:
+                raise RecipeError(
+                    f"{target.id} is a table and already holds all of its rows. Read them with "
+                    f"for row in {target.id}, and never type them again"
+                )
             scope[target.id] = value
         elif isinstance(target, (ast.Tuple, ast.List)):
             values = list(self.each(value))
@@ -407,7 +460,13 @@ class Cook:
 
     def on_Name(self, node, scope):
         try:
-            return scope[node.id]
+            value = scope[node.id]
+            if isinstance(value, _Gone):
+                raise RecipeError(
+                    f"{node.id} was set in the loop at line {value.line} and has only its last "
+                    "value here. Calculate it inside total(...) for every row"
+                )
+            return value
         except KeyError:
             tables = ", ".join(t for t in self.kitchen.values["tables"]) or "none"
             raise RecipeError(f"{node.id} is not defined. Tables: {tables}") from None
@@ -487,7 +546,10 @@ class Cook:
             raise RecipeError("This operator is not available")
         for x in (a, b):
             if x is None:
-                raise RecipeError("A cell is empty. Skip such rows or say what empty means")
+                raise RecipeError(
+                    f"{self.empty} is empty. Skip empty cells: add `if row[...] is not None`, and "
+                    "create no decision for them"
+                )
             if isinstance(x, Expr):
                 self.spend(1 + len(x.terms) // 4)
         numeric = all(isinstance(x, (int, float, Expr)) for x in (a, b))
@@ -584,7 +646,16 @@ class Cook:
             raise RecipeError(
                 f"This is a list of rows. Loop over it: for row in ...: row[{key!r}]"
             )
-        return owner[key]
+        if isinstance(owner, dict) and isinstance(key, tuple) and key not in owner:
+            name = ast.unparse(node.value)
+            raise RecipeError(
+                f"{name}{list(key)} was never created. Create it for every combination, or skip "
+                f"what is missing: add `if (...) in {name}`"
+            )
+        value = owner[key]
+        if value is None and isinstance(owner, Row):
+            self.empty = f"The cell {key!r} in row {owner.number} of {owner.table}"
+        return value
 
     def on_Lambda(self, node, scope):
         a = node.args
@@ -635,7 +706,7 @@ class Cook:
         if isinstance(f, _Function):
             return self.function(f)(*arguments)
         if id(f) not in self.callable:
-            raise RecipeError("This cannot be called")
+            raise RecipeError(f"{ast.unparse(node.func)} is not a function")
         out = f(*arguments, **options)
         return list(out) if isinstance(out, (zip, enumerate)) else out
 
@@ -674,7 +745,38 @@ def build(code: str, tables: list[Table], title: str = "Plan") -> Built:
         problem = kitchen.model.problem()
     except ValueError as exc:
         raise RecipeError(str(exc)) from None
-    return Built(problem, list(kitchen.groups.values()), kitchen.today)
+    hollow = [rows[0][0] for rows in kitchen.effect.values() if all(x for _, x in rows)]
+    return Built(problem, list(kitchen.groups.values()), kitchen.today, hollow)
+
+
+def closed(code: str) -> str:
+    """Add brackets that are missing at the end of a line. Small models lose count of them."""
+    lines = code.splitlines()
+    for _ in range(6):
+        try:
+            ast.parse("\n".join(lines))
+            break
+        except SyntaxError as exc:
+            found = re.match(r"'([(\[{])' was never closed", exc.msg or "")
+            if not found or not exc.lineno:
+                return code
+            i = exc.lineno - 1
+            # The statement ends where the next one begins.
+            while (
+                i + 1 < len(lines)
+                and lines[i + 1][:1] in (" ", ")", "]", "}")
+                and lines[i].rstrip().endswith((",", "(", "[", "{", "+"))
+            ):
+                i += 1
+            text, mark, note = (
+                lines[i].partition("  #") if "  #" in lines[i] else (lines[i], "", "")
+            )
+            lines[i] = text.rstrip() + {"(": ")", "[": "]", "{": "}"}[found[1]] + mark + note
+        except (ValueError, RecursionError, MemoryError):
+            return code
+    else:
+        return code
+    return "\n".join(lines)
 
 
 _COMMON = {0, 1, 2, 7, 10, 12, 24, 30, 52, 60, 100, 365, 1000, 1440, 3600}
@@ -694,7 +796,7 @@ def unfounded(code: str, sources: str, tables: list[Table]) -> list[str]:
             known |= {x for x in r if isinstance(x, (int, float))}
     close = {round(float(v), 9) for v in known}
     out = []
-    for node in ast.walk(ast.parse(code)):
+    for node in ast.walk(ast.parse(closed(code))):
         if isinstance(node, ast.Constant) and type(node.value) in (int, float):
             v = round(abs(float(node.value)), 9)
             text = f"{node.value:g}"
@@ -703,4 +805,24 @@ def unfounded(code: str, sources: str, tables: list[Table]) -> list[str]:
     return out
 
 
-__all__ = ["Built", "RecipeError", "Row", "build", "unfounded"]
+def idle(code: str, tables: list[Table]) -> tuple[list[str], list[str]]:
+    """Tables that a recipe never touches, and columns that play no part."""
+    names, words, looped = set(), set(), set()
+    for node in ast.walk(ast.parse(closed(code))):
+        if isinstance(node, ast.Name):
+            names.add(node.id)
+        elif isinstance(node, ast.Constant) and isinstance(node.value, str):
+            words.add(node.value)
+        elif isinstance(node, ast.Call) and getattr(node.func, "id", "") == "columns":
+            looped |= {a.id for a in node.args if isinstance(a, ast.Name)}
+    unused = [t.name for t in tables if t.name not in names]
+    columns = [
+        f"{t.name}: {c}"
+        for t in tables
+        if t.name in names and t.name not in looped
+        for c in t.columns if c not in words
+    ]  # fmt: skip
+    return unused, columns
+
+
+__all__ = ["Built", "RecipeError", "Row", "build", "idle", "unfounded"]

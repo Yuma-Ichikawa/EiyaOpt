@@ -18,7 +18,7 @@ from pydantic import Field
 from ..schema import Strict
 from ..workers import Busy, WorkerFailed, Workers
 from . import brains, documents, local
-from .agent import Autopilot, Stopped, Task
+from .agent import GUIDE, Autopilot, Stopped, Task
 
 _END = object()
 
@@ -186,6 +186,18 @@ def mount(app: FastAPI, *, accept, guard, workers: Workers, limits, documented):
             kept = await asyncio.to_thread(brains.save_key, choice, job.key.strip())
         brains.save_choice(choice)
         return {**await asyncio.to_thread(status), "key_kept": kept}
+
+    @app.post("/api/ai/warm", dependencies=[Depends(guard), Depends(private)])
+    async def warm():
+        choice = configured()
+        if choice.kind == "local" and ready(choice):
+
+            def work():
+                with contextlib.suppress(Exception):  # the real request will tell
+                    local.warm(choice.model, GUIDE.read_text(encoding="utf8"))
+
+            threading.Thread(target=work, daemon=True).start()
+        return {}
 
     @app.post("/api/ai/download", dependencies=[Depends(guard), Depends(private)])
     async def download(job=Depends(accept(DownloadRequest))):

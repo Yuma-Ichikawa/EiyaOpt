@@ -1,5 +1,7 @@
 # Using EiyaOpt from an AI assistant
 
+This page is about calling EiyaOpt from another app. To drop files into EiyaOpt itself, see [From documents to a proven plan](autopilot.md).
+
 Language models are good at turning a situation into a model and poor at finding the best combination by themselves. EiyaOpt does the second part. It speaks the [Model Context Protocol](https://modelcontextprotocol.io) (MCP), so you can ask in plain words:
 
 > A chair earns 45 and a desk 70. I have 100 wood and 90 hours. A chair takes 2 wood and 3 hours, a desk 5 and 2. How many of each should I make? Use EiyaOpt.
@@ -8,7 +10,7 @@ Solving happens on your computer and EiyaOpt sends nothing anywhere. What you ty
 
 ## Connect
 
-The page **Connect AI** in the desktop app, or in `eiyaopt serve`, shows a ready-made setting for each client. To write it by hand:
+**Settings → Use EiyaOpt from your AI** in the Studio shows a ready-made setting for each client. To write it by hand:
 
 | Client | Setup |
 | --- | --- |
@@ -42,6 +44,6 @@ Clients that support [MCP Apps](https://github.com/modelcontextprotocol/ext-apps
 
 ## Without MCP
 
-- **Any chat.** “Create with AI” in the Studio gives you a request to copy into the assistant of your choice. Paste the reply back.
+- **Any chat.** “Copy and paste with a chat app” under **Choose an AI** gives you a request for the assistant of your choice. Paste the reply back.
 - **HTTP.** `POST /api/convert` reads formula text and `POST /api/solve` solves it. `/openapi.json` has the definitions, and `/llms.txt` explains them to a model.
 - **Function calling.** `eiyaopt schema` prints a JSON Schema that you can pass to any API.

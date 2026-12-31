@@ -15,9 +15,12 @@ def reading(**change):
     return {
         "title": "Weekly production",
         "understanding": "How many of each product to make for the highest profit.",
-        "decisions": ["Pieces of each product"],
-        "rules": [{"text": "Wood and labour are limited", "sentences": [2]}],
-        "goal": [1], "today": [], "background": [*range(3, 60)],
+        "lines": [
+            {"sentence": 1, "kind": "goal", "meaning": ""},
+            {"sentence": 2, "kind": "rule", "meaning": "Wood and labour are limited"},
+            *({"sentence": i, "kind": "background", "meaning": ""} for i in range(3, 60)),
+        ],
+        "table_rules": [],
         "assumptions": ["Everything produced is sold"], "questions": [], "unit": "USD",
     } | change  # fmt: skip
 
@@ -54,7 +57,13 @@ class Fake:
                 if fake.replies:
                     reply = fake.replies.pop(0)
                 else:
-                    made = {"Review": review, "Reading": reading}
+                    rest = {
+                        "lines": [
+                            {"sentence": i, "kind": "background", "meaning": ""}
+                            for i in range(1, 60)
+                        ]
+                    }
+                    made = {"Review": review, "Reading": reading, "Addition": lambda: rest}
                     reply = made[name]() if name else f"```python\n{FACTORY}\n```"
                 text = reply if isinstance(reply, str) else json.dumps(reply)
                 self.send_response(200)

@@ -97,6 +97,7 @@ def handle(request: dict, emit, cancel, view=None) -> object:
             "summary": analyze(built.problem),
             "groups": built.groups,
             "today": built.today,
+            "hollow": built.hollow,
         }
     if op == "impact":
         p = Problem.model_validate(request["model"])
