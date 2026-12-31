@@ -1,0 +1,55 @@
+name: EiyaOpt
+description: Solve an optimization model and show the plan in the summary of the run
+author: Yuma Ichikawa
+branding: { icon: check-circle, color: purple }
+inputs:
+  model:
+    description: Path of the model (.eiya, .xlsx, .json, .lp, .mps or .nl)
+    required: true
+  time-limit:
+    description: Seconds to search
+    default: '60'
+  output:
+    description: Where to save the plan (.json, .xlsx, .html or .ics)
+    default: ''
+  require:
+    description: Fail unless the plan is `optimal` (proven) or at least `feasible`. `nothing` never fails.
+    default: feasible
+outputs:
+  status:
+    description: optimal, feasible, infeasible, unbounded or limit
+    value: ${{ steps.solve.outputs.status }}
+  objective:
+    description: Value of the plan
+    value: ${{ steps.solve.outputs.objective }}
+  result:
+    description: Path of the complete result as JSON
+    value: ${{ steps.solve.outputs.result }}
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v5
+      id: python
+      with:
+        python-version: '3.12'
+        update-environment: false
+    - shell: bash
+      env:
+        PYTHON: ${{ steps.python.outputs.python-path }}
+        SOURCE: ${{ github.action_path }}
+      run: |
+        "$PYTHON" -m venv "$RUNNER_TEMP/eiyaopt"
+        for folder in bin Scripts; do
+          if [ -d "$RUNNER_TEMP/eiyaopt/$folder" ]; then place="$RUNNER_TEMP/eiyaopt/$folder"; fi
+        done
+        "$place/python" -m pip install --quiet "$SOURCE"
+        echo "EIYAOPT_BIN=$place" >> "$GITHUB_ENV"
+    - id: solve
+      shell: bash
+      env:
+        MODEL: ${{ inputs.model }}
+        LIMIT: ${{ inputs.time-limit }}
+        OUTPUT: ${{ inputs.output }}
+        REQUIRE: ${{ inputs.require }}
+        PYTHONUTF8: '1'
+      run: '"$EIYAOPT_BIN/python" "$GITHUB_ACTION_PATH/scripts/action.py"'

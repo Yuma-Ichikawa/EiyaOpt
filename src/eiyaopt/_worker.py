@@ -205,7 +205,7 @@ def handle(request: dict, emit, cancel, view=None) -> object:
     if op in _ANSWERS:
         return _ANSWERS[op](request)
     if op != "solve":
-        raise ValueError("Unknown operation")
+        raise ValueError("Send one JSON object per line, with an operation such as solve in “op”")
     job = Request.model_validate(request["job"])
     options = job.model_dump(exclude={"model"})
     watch = view if request.get("watch") else None
@@ -237,8 +237,12 @@ def main() -> int:
 
     def listen():
         for raw in sys.stdin.buffer:
-            message = json.loads(raw)
-            if message.get("op") == "stop":
+            try:
+                message = json.loads(raw)
+                op = message["op"]
+            except (ValueError, KeyError, TypeError):
+                message, op = {"op": "unreadable"}, None  # answered in its turn
+            if op == "stop":
                 cancel.set()
             else:
                 requests.put(message)

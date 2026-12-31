@@ -150,7 +150,7 @@ _COMMANDS = {
 
 def _internal(argv: list[str]) -> int | None:
     """Processes that this program starts for itself."""
-    if argv[:1] == ["_worker"]:
+    if argv[:1] in (["worker"], ["_worker"]):
         from .._worker import main as work
 
         return work()

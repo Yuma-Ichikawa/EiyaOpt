@@ -1,0 +1,17 @@
+{
+  "Model": {
+    "prefix": "model",
+    "description": "A complete small model",
+    "body": ["# ${1:Weekly production}", "max: ${2:45 chair + 70 desk}", "${3:wood}: ${4:2 chair + 5 desk} <= ${5:100}", "int ${6:chair, desk}", "$0"]
+  },
+  "Second goal": {
+    "prefix": "then",
+    "description": "A further goal among the best plans",
+    "body": ["then ${1|min,max|} within ${2:5}%: ${3:overtime} = ${4:3 a + 2 b}", "$0"]
+  },
+  "Fixed cost": {
+    "prefix": "open",
+    "description": "Use something only if it is open",
+    "body": ["${1:site}: ${2:used} <= ${3:100} ${4:open}", "bin ${4:open}", "$0"]
+  }
+}

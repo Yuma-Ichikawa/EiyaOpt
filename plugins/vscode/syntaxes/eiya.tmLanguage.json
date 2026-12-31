@@ -1,0 +1,21 @@
+{
+  "scopeName": "source.eiya",
+  "name": "EiyaOpt model",
+  "patterns": [
+    { "name": "comment.line.number-sign.eiya", "match": "(#|//).*$" },
+    { "name": "string.quoted.other.eiya", "match": "`[^`]*`" },
+    {
+      "match": "^\\s*(then|次に)\\s+(?i:(max|min|maximize|minimize|最大化|最小化))\\b?",
+      "captures": { "1": { "name": "keyword.control.eiya" }, "2": { "name": "keyword.control.eiya" } }
+    },
+    { "name": "keyword.control.eiya", "match": "^\\s*(?i:max(imi[sz]e)?|min(imi[sz]e)?)(?=\\s*:)|^\\s*(最大化|最小化)" },
+    { "name": "keyword.control.eiya", "match": "\\b(within)\\b|許容" },
+    { "name": "storage.type.eiya", "match": "^\\s*(?i:int|integer|general|bin|binary|bool|free)\\b|^\\s*(整数|二値|自由)" },
+    { "name": "support.function.eiya", "match": "\\b(exp|log|ln|sqrt|sin|cos|tan|tanh|abs|max|min)(?=\\s*\\()" },
+    { "match": "^\\s*([^:<>=#]+?)\\s*(:)", "captures": { "1": { "name": "entity.name.function.eiya" }, "2": { "name": "punctuation.separator.eiya" } } },
+    { "name": "keyword.operator.comparison.eiya", "match": "<=|>=|==|=|<|>|≤|≥|≦|≧" },
+    { "name": "keyword.operator.arithmetic.eiya", "match": "\\*\\*|[-+*/^×÷−]" },
+    { "name": "constant.numeric.eiya", "match": "(?<![\\p{L}\\p{N}_])(\\d+\\.?\\d*|\\.\\d+)([eE][+-]?\\d+)?" },
+    { "name": "variable.other.eiya", "match": "[\\p{L}_][\\p{L}\\p{N}_・·]*(\\[[^\\]]*\\])?" }
+  ]
+}

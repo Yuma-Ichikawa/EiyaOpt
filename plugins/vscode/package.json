@@ -1,0 +1,40 @@
+{
+  "name": "eiyaopt",
+  "displayName": "EiyaOpt",
+  "description": "Write optimization models and see the proven best plan while you type",
+  "version": "0.3.0",
+  "publisher": "yuma-ichikawa",
+  "license": "BSD-3-Clause-Clear",
+  "repository": { "type": "git", "url": "https://github.com/Yuma-Ichikawa/EiyaOpt" },
+  "engines": { "vscode": "^1.90.0" },
+  "categories": ["Programming Languages", "Data Science"],
+  "keywords": ["optimization", "solver", "milp", "planning"],
+  "icon": "icon.png",
+  "main": "./extension.js",
+  "activationEvents": [],
+  "capabilities": { "untrustedWorkspaces": { "supported": "limited", "restrictedConfigurations": ["eiyaopt.command"], "description": "The program to start can be set in trusted folders only." } },
+  "contributes": {
+    "languages": [
+      { "id": "eiya", "aliases": ["EiyaOpt model", "eiya"], "extensions": [".eiya"], "configuration": "./language-configuration.json", "icon": { "light": "./icon.png", "dark": "./icon.png" } }
+    ],
+    "grammars": [{ "language": "eiya", "scopeName": "source.eiya", "path": "./syntaxes/eiya.tmLanguage.json" }],
+    "snippets": [{ "language": "eiya", "path": "./snippets/eiya.json" }],
+    "commands": [
+      { "command": "eiyaopt.solve", "title": "Solve and keep the plan up to date", "category": "EiyaOpt", "icon": "$(play)" }
+    ],
+    "menus": {
+      "editor/title": [{ "command": "eiyaopt.solve", "when": "editorLangId == eiya", "group": "navigation" }],
+      "commandPalette": [{ "command": "eiyaopt.solve", "when": "editorLangId == eiya" }]
+    },
+    "keybindings": [
+      { "command": "eiyaopt.solve", "key": "ctrl+enter", "mac": "cmd+enter", "when": "editorTextFocus && editorLangId == eiya" }
+    ],
+    "configuration": {
+      "title": "EiyaOpt",
+      "properties": {
+        "eiyaopt.command": { "type": "string", "default": "eiyaopt", "scope": "machine-overridable", "description": "The program to start. Give the full path if it is not on the PATH." },
+        "eiyaopt.timeLimit": { "type": "number", "default": 10, "minimum": 0.1, "maximum": 3600, "description": "Seconds for each solve" }
+      }
+    }
+  }
+}
