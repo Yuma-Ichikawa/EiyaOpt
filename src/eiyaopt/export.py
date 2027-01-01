@@ -60,7 +60,7 @@ def to_lp(p: Problem) -> str:
     if p.quadratic:
         terms = [
             f"{'-' if q.c < 0 else '+'} {number(2 * abs(q.c))} "
-            + (f"{var[q.a]} ^ 2" if q.a == q.b else f"{var[q.a]} * {var[q.b]}")
+            + (f"{var[q.a]} ^2" if q.a == q.b else f"{var[q.a]} * {var[q.b]}")
             for q in p.quadratic
         ]
         goal += " + [ " + " ".join(terms) + " ] / 2"

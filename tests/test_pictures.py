@@ -219,3 +219,17 @@ def test_nothing_to_draw():
     p = Model("x")
     v = p.var("v", ub=3)
     assert picture(p.maximize(v).problem(), {}) is None
+
+
+def test_draw(tmp_path):
+    m = Model("transport")
+    send = {(a, b): m.var(f"send[{a},{b}]") for a in ("East", "West") for b in ("Oslo", "Rome")}
+    for b in ("Oslo", "Rome"):
+        m.add(quicksum(send[a, b] for a in ("East", "West")) >= 30)
+    for a in ("East", "West"):
+        m.add(quicksum(send[a, b] for b in ("Oslo", "Rome")) <= 40)
+    m.minimize(quicksum((i + 1) * v for i, v in enumerate(send.values())))
+    drawn = m.draw(m.solve())
+    assert "East" in drawn._repr_html_() and "iframe" in drawn._repr_html_()
+    path = drawn.save(tmp_path / "plan.html")
+    assert 'class="picture"' in path.read_text(encoding="utf8")

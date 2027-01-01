@@ -132,3 +132,25 @@ def test_templates_have_known_optima(lang):
         assert found[t["id"]].objective == pytest.approx(single, abs=1e-6)
     for key, value in optima.items():
         assert found[key].objective == pytest.approx(value), key
+
+
+@pytest.mark.parametrize("package", ["highspy", "pyscipopt"])
+def test_other_solvers_read_our_quadratic_files(package, tmp_path):
+    """SCIP accepts `x ^2` only, as in the CPLEX format, and not `x ^ 2`."""
+    solver = pytest.importorskip(package)
+    p = parse("min: 2 x^2 + 3 x*y + 4 y^2 - 10 x - 12 y\nc: x + y <= 3")
+    path = tmp_path / "model.lp"
+    path.write_text(export(p, "lp"), encoding="utf8")
+    if package == "highspy":
+        m = solver.Highs()
+        m.setOptionValue("output_flag", False)
+        m.readModel(str(path))
+        m.run()
+        value = m.getInfo().objective_function_value
+    else:
+        m = solver.Model()
+        m.hideOutput()
+        m.readProblem(str(path))
+        m.optimize()
+        value = m.getObjVal()
+    assert value == pytest.approx(solve(p).objective, abs=1e-5)

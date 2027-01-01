@@ -116,6 +116,52 @@ def structured_detail(report):
     return "\n".join(lines)
 
 
+GROUPS = {
+    "g05": "All weights 1, half of the pairs",
+    "pm1s": "Weights −1 and 1, a tenth of the pairs",
+    "pm1d": "Weights −1 and 1, all pairs",
+    "w": "Weights −10 to 10",
+    "pw": "Weights 0 to 10",
+    "b": "Quadratic yes/no",
+}
+
+
+def quadratic_summary(report):
+    """One row per kind and size: how many are proven, and how long that takes."""
+    kinds: dict[tuple[str, int], list] = {}
+    for r in report["runs"]:
+        name, size = r["group"].replace("be", "b_").replace("bqp", "b_").split("_")
+        kinds.setdefault((name.rstrip("0123459") if name[0] in "pw" and name[1] != "m" else name,
+                          int(size.split(".")[0])), []).append(r)  # fmt: skip
+    lines = [
+        "| Problem | Decisions | Proven | Mean time | Longest |",
+        "| --- | ---: | ---: | ---: | ---: |",
+    ]
+    for (kind, size), rows in kinds.items():
+        times = [r["wall"] for r in rows if r["status"] == "optimal"]
+        lines.append(
+            f"| {GROUPS[kind]} | {size} | {len(times)} of {len(rows)} "
+            f"| {sum(times) / len(times):.1f} s | {max(times):.1f} s |"
+        )
+    return "\n".join(lines)
+
+
+def quadratic_detail(report):
+    lines = [
+        "| Group | Proven | Best value found | Mean time | Longest |",
+        "| --- | ---: | ---: | ---: | ---: |",
+    ]
+    for group in dict.fromkeys(r["group"] for r in report["runs"]):
+        rows = [r for r in report["runs"] if r["group"] == group]
+        times = [r["wall"] for r in rows if r["status"] == "optimal"]
+        found = sum(r["objective"] == r["best"] for r in rows)
+        lines.append(
+            f"| {group} | {len(times)} of {len(rows)} | {found} of {len(rows)} "
+            f"| {sum(times) / len(times):.2f} s | {max(times):.1f} s |"
+        )
+    return "\n".join(lines)
+
+
 def proofs_chart(report) -> str:
     """How many problems are proven after how much time, on a logarithmic axis."""
     solvers = solvers_of(report)
@@ -123,6 +169,12 @@ def proofs_chart(report) -> str:
     limit = report["time_limit"]
     width, height, left, right, top, bottom = 960, 400, 56, 170, 76, 52
     low = 0.01
+    lacking = [
+        f"{NAMES[s]} does not support {n} of them"
+        for s in solvers
+        if (n := sum(r["solver"] == s and r["status"] == "unsupported" for r in report["runs"]))
+    ]
+    missing = f". {', '.join(lacking)}" if lacking else ""
 
     def x(seconds):
         share = math.log(max(low, seconds) / low) / math.log(limit / low)
@@ -151,7 +203,7 @@ def proofs_chart(report) -> str:
         ),
         f'<rect class="b" width="{width}" height="{height}" rx="20"/>',
         f'<text class="t" x="24" y="34">Problems proven optimal, of {count}</text>',
-        '<text x="24" y="54">Textbook formulations, 8 threads (SCIP: 1), Apple M2</text>',
+        f'<text x="24" y="54">Textbook formulations, 8 threads (SCIP: 1), Apple M2{missing}</text>',
     ]
     step = 10 if count > 32 else 6 if count > 12 else 3
     for number in range(0, count + 1, step):
@@ -232,7 +284,10 @@ def main():
     structured = json.loads((REPORTS / "structured.json").read_text(encoding="utf8"))
     holdout = json.loads((REPORTS / "holdout.json").read_text(encoding="utf8"))
     small = json.loads((REPORTS / "small.json").read_text(encoding="utf8"))
+    quadratic = json.loads((REPORTS / "quadratic.json").read_text(encoding="utf8"))
     detail = ROOT / "benchmarks" / "README.md"
+    insert(ROOT / "README.md", "QUADRATIC", quadratic_summary(quadratic))
+    insert(detail, "QUADRATIC", quadratic_detail(quadratic))
     insert(ROOT / "README.md", "SMALL", small_table(small))
     insert(detail, "SMALL", small_table(small))
     insert(ROOT / "README.md", "STRUCTURED", structured_summary(structured))

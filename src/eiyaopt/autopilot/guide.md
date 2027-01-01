@@ -57,19 +57,19 @@ for r in stock:  # rule 1
 maximize(total(p["profit"] * make[p["product"]] for p in products))
 ```
 
-Routes of vehicles that leave a depot, visit every stop once and come back:
+Routes of vehicles that leave a depot, visit every stop once and come back. Give the table of
+distances or times between the places as it is, here `km`:
 
 ```
-stops = [s["stop"] for s in shops]
-km = {(r["from"], c): r[c] for r in distances for c in columns(distances)[1:]}
-drive = trips("drive", "Depot", stops, vehicles=3)  # rule 1: every stop once, at most 3 vans
-carry(drive, "load", {s["stop"]: s["crates"] for s in shops}, max=80)  # rule 2
-clock(drive, "arrive", minutes, stay=10, opens={...}, closes={...}, latest=480)  # rule 3
-minimize(total(km[a, b] * drive[a, b] for a, b in drive))
+drive = trips("drive", "Depot", [s["stop"] for s in shops], vehicles=3)  # rule 1: every stop once, at most 3 vans
+carry(drive, "load", {s["stop"]: s["crates"] for s in shops}, max=80)  # rule 2: what fits into a van
+clock(drive, "arrive", km, stay=10, closes={s["stop"]: s["closes"] for s in shops})  # rule 3: times
+minimize(distance(drive, km))
 ```
 
-Leave out `carry` or `clock` if nothing is said about loads or times. `minutes` is a dictionary
-like `km`. Times count from the departure: if vans leave at 8:00, 9:30 is 90.
+Leave out `carry` or `clock` if nothing is said about loads or times. `clock` also takes `opens=`
+like `closes=`, and `latest=480` for the return. Times count from the departure: if vans leave at
+8:00, 9:30 is 90. These functions write all limits. Add no others for the same rules.
 
 Every rule has a number. Mark the line that carries it with a comment such as `# rule 1`.
 

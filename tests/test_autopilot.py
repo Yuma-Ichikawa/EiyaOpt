@@ -734,12 +734,10 @@ def test_a_model_in_use_stays_in_memory(factory):
 
 
 DELIVERIES = """
-stops = [s["stop"] for s in shops]
-km = {(r["from"], c): r[c] for r in distances for c in columns(distances)[1:]}
-drive = trips("drive", "Depot", stops, vehicles=2)  # rule 1
+drive = trips("drive", "Depot", [s["stop"] for s in shops], vehicles=2)  # rule 1
 carry(drive, "load", {s["stop"]: s["crates"] for s in shops}, max=10)  # rule 2
-clock(drive, "arrive", km, stay=5, closes={s["stop"]: s["closes"] for s in shops}, latest=200)  # rule 3
-minimize(total(km[a, b] * drive[a, b] for a, b in drive))
+clock(drive, "arrive", distances, stay=5, closes={s["stop"]: s["closes"] for s in shops}, latest=200)  # rule 3
+minimize(distance(drive, distances))
 """
 
 
@@ -785,12 +783,12 @@ def test_routes_from_tables():
             ("for s in shops}, max", 'for s in shops if s["stop"] != "Inn"}, max'),
             "no number for Inn",
         ),
-        (('"Depot", stops', '"Depot", stops[:1]'), "at least two stops"),
+        (("for s in shops], vehicles", "for s in shops][:1], vehicles"), "at least two stops"),
         (
             ("stay=5, closes", "stay=5, opens=70, closes"),
             "Mill cannot be reached before it closes",
         ),
-        (('carry(drive, "load"', 'carry(stops, "load"'), "what trips\\(\\) returned"),
+        (('carry(drive, "load"', 'carry(shops, "load"'), "what trips\\(\\) returned"),
     ],
 )
 def test_mistakes_in_routes_are_explained(change, message):
@@ -798,3 +796,31 @@ def test_mistakes_in_routes_are_explained(change, message):
     assert code != DELIVERIES
     with pytest.raises(recipe.RecipeError, match=message):
         recipe.build(code, delivery_tables())
+
+
+def test_distances_in_other_forms():
+    """A table with one row per road, a dictionary of dictionaries, and pairs as keys."""
+    tables = delivery_tables()
+    square = tables[1]
+    roads = [
+        [r[0], c, r[i]]
+        for r in square.rows
+        for i, c in enumerate(square.columns)
+        if i and r[0] < c
+    ]
+    expected = solve(recipe.build(DELIVERIES, tables).problem, time_limit=20).objective
+    lists = [tables[0], Table("distances", ["from", "to", "minutes"], roads)]
+    assert solve(recipe.build(DELIVERIES, lists).problem, time_limit=20).objective == expected
+    for way in (
+        'far = {r["from"]: {c: r[c] for c in columns(distances)[1:]} for r in distances}',
+        'far = {(r["from"], c): r[c] for r in distances for c in columns(distances)[1:]}',
+        "far = dict(distances)",
+        'far = {r["from"]: {c: r[c] for c in columns(r)[1:]} for r in distances}',
+    ):
+        code = way + DELIVERIES.replace(", distances", ", far")
+        p = recipe.build(code, tables).problem
+        assert solve(p, time_limit=20).objective == expected
+    same = "distances = {r['from']: r for r in distances}" + DELIVERIES
+    assert solve(recipe.build(same, tables).problem, time_limit=20).objective == expected
+    with pytest.raises(recipe.RecipeError, match="table of distances"):
+        recipe.build(DELIVERIES.replace("(drive, distances)", "(drive, 'km')"), tables)

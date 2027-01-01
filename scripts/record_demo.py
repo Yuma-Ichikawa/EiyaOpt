@@ -3,7 +3,7 @@
     eiyaopt serve &
     python scripts/record_demo.py            # needs playwright, ffmpeg and a token-free Studio
 
-Writes docs/images/{hero,further,ground,tree,cloud}.gif. hero uses the AI chosen in the running Studio.
+Writes docs/images/{hero,plans,further,ground,tree,cloud}.gif. hero uses the AI chosen in the running Studio.
 """
 
 import argparse
@@ -175,6 +175,34 @@ def ground(browser):
     film.save("ground.gif", 1000, colors=140, fps=16)
 
 
+def plans(browser):
+    """Plans as pictures: routes on a map, then a schedule."""
+    film = Film(browser, 1200, 800)
+    film.open()
+    page = film.page
+    page.get_by_role("button", name="sidebar").first.click()
+    tile = page.locator(".span-tile .tile", has_text="Delivery routes")
+    tile.scroll_into_view_if_needed()
+    film.shoot(0.6)
+    film.click(tile)
+    page.locator(".picture .ways").wait_for(timeout=20000)
+    film.shoot(2.4)
+    film.click(page.locator(".picture .ways button").nth(1))
+    film.shoot(1.6)
+    film.click(page.locator(".picture .ways button").nth(1))
+    film.shoot(0.5)
+    page.evaluate("location.hash = 'home'")
+    tile = page.locator(".span-tile .tile", has_text="Workshop schedule")
+    tile.scroll_into_view_if_needed()
+    film.shoot(0.6)
+    film.click(tile)
+    page.locator(".picture .timeline").wait_for(timeout=20000)
+    film.shoot(1.0)
+    film.move(page.locator(".segment", has_text="Stairs").nth(1))
+    film.shoot(1.6, frozen=True)
+    film.save("plans.gif", 1000, colors=140, fps=16)
+
+
 def further(browser):
     """After the answer: two goals on one curve, then the price of being safe."""
     film = Film(browser, 1200, 760)
@@ -267,7 +295,9 @@ def cloud(browser):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("only", nargs="*", default=["hero", "further", "ground", "tree", "cloud"])
+    parser.add_argument(
+        "only", nargs="*", default=["hero", "plans", "further", "ground", "tree", "cloud"]
+    )
     wanted = parser.parse_args().only
     IMAGES.mkdir(parents=True, exist_ok=True)
     with sync_playwright() as p:
@@ -275,7 +305,7 @@ def main():
         browser = p.chromium.launch(
             args=["--enable-gpu", "--use-angle=metal"] if sys.platform == "darwin" else []
         )
-        for scene in (hero, further, ground, tree, cloud):
+        for scene in (hero, plans, further, ground, tree, cloud):
             if scene.__name__ in wanted:
                 scene(browser)
         browser.close()

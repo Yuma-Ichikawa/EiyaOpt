@@ -28,6 +28,7 @@
 <p align="center">
   <a href="#get-started">Get started</a> ·
   <a href="#hand-it-over">Hand it over</a> ·
+  <a href="#see-the-plan">See the plan</a> ·
   <a href="#write-a-model">Write a model</a> ·
   <a href="#after-the-answer">After the answer</a> ·
   <a href="#almost-any-goal">Almost any goal</a> ·
@@ -58,12 +59,25 @@ Letting a language model decide would be a gamble. So it never does. Every sente
 
 Next week, drop the new files. The same plan runs again in seconds, without an AI.
 
+## See the plan
+
+![Delivery routes are drawn on a map, one of them is singled out, and a workshop schedule appears as colored bars over time](https://raw.githubusercontent.com/Yuma-Ichikawa/EiyaOpt/main/docs/images/plans.gif)
+
+A plan is more than a list of numbers. EiyaOpt recognizes what your model is about and draws it: routes on a map, a schedule over time, what goes into which box, who supplies whom. The same pictures are in reports, in notebooks and in the answer of your AI assistant. A terminal writes them out:
+
+```
+  Depot → School → Bakery → Library → Farm → Café → Depot (72)
+  Depot → Clinic → Museum → Station → Gym → Depot (51)
+  Depot → Market → Harbour → Hotel → Depot (59)
+```
+
 ## Why EiyaOpt
 
 - **It proves its answers.** You always see whether a plan is *proven best* or *the best found so far*, and how far it can be from perfect.
 - **It has a solver of its own.** Small, hard integer programs go to a branch and cut written for speed, whose bounds hold in spite of rounding errors. HiGHS, CP-SAT and a neighborhood search race beside it.
 - **It takes almost any goal.** Linear or curved, smooth or not, with whole numbers or without. If a formula exists, it looks for the global optimum and a proof.
-- **It recognizes your problem.** Schedules, packing, routes and timetables are hard for general solvers in their usual form. EiyaOpt spots the structure and switches to a method made for it.
+- **It recognizes your problem.** Deliveries, schedules, packing, sites, portfolios and timetables are hard for general solvers in their usual form. EiyaOpt spots the structure and switches to a method made for it, often in a fraction of a second where they need minutes or do not finish.
+- **It shows the plan.** Maps, timelines and full boxes instead of columns of numbers.
 - **It goes on after the answer.** What does one goal cost the other? Does the plan survive wrong numbers? How few changes are enough? If no plan fits, what has to give?
 - **It works where you work.** Mac and Windows apps, browser, VS Code, notebooks, command line, Excel, GitHub Actions, HTTP, and AI assistants through MCP. Models for gurobipy, PuLP, Pyomo, CVXPY and SciPy run almost unchanged.
 
@@ -249,20 +263,47 @@ Many everyday problems look harmless and are hard for general solvers in their u
 <!-- STRUCTURED -->
 | Problem | EiyaOpt | HiGHS | SCIP (1 thread) |
 | --- | ---: | ---: | ---: |
-| Job shop scheduling | **3 of 3 in 7.4 s** | 1 of 3 in 40.7 s | 1 of 3 in 42.4 s |
-| Bin packing | **3 of 3 in 0.7 s** | 1 of 3 in 42.1 s | 1 of 3 in 40.0 s |
-| Traveling salesman | **3 of 3 in 2.1 s** | 2 of 3 in 43.7 s | 0 of 3 in 60.0 s |
-| Delivery routes | 2 of 3 in 21.3 s | 2 of 3 in 41.9 s | 1 of 3 in 47.1 s |
+| Job shop scheduling | **3 of 3 in 4.4 s** | 1 of 3 in 40.8 s | 1 of 3 in 42.6 s |
+| Bin packing | **3 of 3 in 0.6 s** | 1 of 3 in 43.0 s | 1 of 3 in 40.0 s |
+| Traveling salesman | **3 of 3 in 1.3 s** | 2 of 3 in 45.2 s | 0 of 3 in 60.0 s |
+| Delivery routes | **3 of 3 in 0.6 s** | 0 of 3 in 60.0 s | 0 of 3 in 60.0 s |
 | Timetables (graph coloring) | 2 of 3 in 20.9 s | 1 of 3 in 43.9 s | 1 of 3 in 40.7 s |
 | Balancing identical machines | **3 of 3 in 0.0 s** | 1 of 3 in 40.1 s | 1 of 3 in 40.0 s |
-| Choices that exclude each other | **3 of 3 in 0.3 s** | 2 of 3 in 28.8 s | 2 of 3 in 33.1 s |
-| Facility location | **3 of 3 in 4.0 s** | **3 of 3 in 10.0 s** | **3 of 3 in 21.3 s** |
-| Choosing under several budgets | **3 of 3 in 17.1 s** | 2 of 3 in 22.2 s | 2 of 3 in 22.6 s |
-| Maximum cut | 1 of 3 in 42.2 s | 1 of 3 in 40.6 s | 1 of 3 in 40.4 s |
-| All | 26 of 30 in 116.0 s | 16 of 30 in 353.9 s | 13 of 30 in 387.6 s |
+| Choices that exclude each other | **3 of 3 in 0.3 s** | 2 of 3 in 30.1 s | 2 of 3 in 34.0 s |
+| Facility location | **3 of 3 in 0.4 s** | **3 of 3 in 10.9 s** | **3 of 3 in 23.2 s** |
+| Choosing under several budgets | 2 of 3 in 20.4 s | 2 of 3 in 22.1 s | 2 of 3 in 22.7 s |
+| Maximum cut | 1 of 3 in 40.1 s | 1 of 3 in 40.7 s | 1 of 3 in 40.4 s |
+| Splitting into equal halves | 2 of 3 in 20.4 s | 1 of 3 in 51.2 s | 0 of 3 in 60.0 s |
+| Gains and losses for every pair (QUBO) | **3 of 3 in 0.7 s** | 1 of 3 in 42.0 s | 1 of 3 in 41.2 s |
+| Portfolios with few positions | **3 of 3 in 0.4 s** | not supported | 1 of 3 in 40.5 s |
+| Regression with few variables | **3 of 3 in 0.1 s** | not supported | 1 of 3 in 56.7 s |
+| All | 37 of 42 in 110.5 s | 16 of 36 in 470.1 s | 15 of 42 in 602.0 s |
 <!-- /STRUCTURED -->
 
-Number proven optimal within 20 seconds each, and the total time. We chose problems that suit the specialized methods, so this does not describe the speed on arbitrary models.
+Number proven optimal within 20 seconds each, and the total time. HiGHS takes no quadratic goals with whole numbers. We chose problems that suit the specialized methods, so this does not describe the speed on arbitrary models.
+
+### Products of yes/no decisions
+
+Who works with whom, which tasks share a machine, how to split a network: as soon as pairs of decisions have a price, linear solvers struggle. EiyaOpt proves these models with semidefinite bounds of its own. Here are all problems with 60 to 150 decisions from three families of the public [Biq Mac Library](https://biqmac.aau.at/biqmaclib.html):
+
+<!-- QUADRATIC -->
+| Problem | Decisions | Proven | Mean time | Longest |
+| --- | ---: | ---: | ---: | ---: |
+| All weights 1, half of the pairs | 60 | 10 of 10 | 0.3 s | 0.5 s |
+| All weights 1, half of the pairs | 80 | 10 of 10 | 1.1 s | 3.6 s |
+| All weights 1, half of the pairs | 100 | 10 of 10 | 12.8 s | 57.5 s |
+| Weights −1 and 1, a tenth of the pairs | 80 | 10 of 10 | 0.3 s | 0.7 s |
+| Weights −1 and 1, a tenth of the pairs | 100 | 10 of 10 | 0.8 s | 1.3 s |
+| Weights −1 and 1, all pairs | 80 | 10 of 10 | 1.4 s | 3.3 s |
+| Weights −1 and 1, all pairs | 100 | 10 of 10 | 14.1 s | 36.6 s |
+| Weights −10 to 10 | 100 | 30 of 30 | 6.2 s | 47.3 s |
+| Weights 0 to 10 | 100 | 30 of 30 | 6.9 s | 24.9 s |
+| Quadratic yes/no | 100 | 20 of 20 | 0.7 s | 1.6 s |
+| Quadratic yes/no | 120 | 20 of 20 | 1.6 s | 3.4 s |
+| Quadratic yes/no | 150 | 20 of 20 | 10.5 s | 26.4 s |
+<!-- /QUADRATIC -->
+
+Each proven value agrees with the published optimum. For comparison: a [study of 2022](https://doi.org/10.1145/3514039) gave the 150 problems with 100 or more decisions to Gurobi and SCIP, among others. Neither solved any of them within three hours. The study used the versions of its time and another computer.
 
 ### Small and hard
 
@@ -272,9 +313,9 @@ A few dozen rows can keep a solver busy for a long time. This is what our own br
 | | EiyaOpt | HiGHS | SCIP (1 thread) |
 | --- | ---: | ---: | ---: |
 | markshare_4_0 | **0.01 s** | 25.5 s | not in 60 s |
-| mas76 | **7.39 s** | 19.1 s | 50.6 s |
-| misc07 | 4.6 s | 9.3 s | **4.02 s** |
-| pk1 | **7.32 s** | 30.0 s | not in 60 s |
+| mas76 | **9.06 s** | 19.1 s | 50.6 s |
+| misc07 | 4.7 s | 9.3 s | **4.02 s** |
+| pk1 | **6.50 s** | 30.0 s | not in 60 s |
 <!-- /SMALL -->
 
 We used these four while building the solver, so read them as its strong side and not as an average.
@@ -286,9 +327,9 @@ Eighty problems with products, powers, logarithms and more from [MINLPLib](https
 <!-- NONLINEAR -->
 | | Proven optimal | Best known value found | Total time |
 | --- | ---: | ---: | ---: |
-| EiyaOpt | 68 of 80 | 75 of 80 | 127 s |
-| EiyaOpt (1 thread) | 68 of 80 | 75 of 80 | 148 s |
-| SCIP (1 thread) | 69 of 80 | 76 of 80 | 153 s |
+| EiyaOpt | 68 of 80 | 74 of 80 | 127 s |
+| EiyaOpt (1 thread) | 68 of 80 | 75 of 80 | 152 s |
+| SCIP (1 thread) | 69 of 80 | 76 of 80 | 159 s |
 <!-- /NONLINEAR -->
 
 SCIP is among the strongest open solvers for this class. On these small problems, with one thread each, the two are level: each proves a few that the other does not.
@@ -300,7 +341,7 @@ Eighteen instances of [MIPLIB 2017](https://miplib.zib.de/), set aside before an
 <!-- BENCHMARK -->
 | | Proven | Valid solution | Mean gap to best known | Primal integral | Mean time |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| EiyaOpt | 7 of 18 | 17 of 18 | 6.1% | 0.048 | 13.7 s |
+| EiyaOpt | 7 of 18 | 17 of 18 | 5.8% | 0.048 | 13.6 s |
 | HiGHS | 6 of 18 | 17 of 18 | 8.4% | 0.086 | 13.0 s |
 | SCIP (1 thread) | 4 of 18 | 16 of 18 | 14.3% | 0.104 | 15.9 s |
 <!-- /BENCHMARK -->
@@ -309,7 +350,7 @@ For everything without a known structure, our branch and cut, HiGHS, CP-SAT and 
 
 Measured once on an Apple M2. All results, the conditions and the scripts are in [benchmarks](https://github.com/Yuma-Ichikawa/EiyaOpt/blob/main/benchmarks/README.md).
 
-**What about Gurobi?** On general models, commercial solvers such as Gurobi are ahead of every open solver, and EiyaOpt builds on open ones. Where it recognizes the structure, it can win by a wide margin. We cannot publish a comparison, because Gurobi's evaluation license restricts it. If you have a license, `--solvers eiyaopt,gurobi` runs it on your machine.
+**What about Gurobi?** On general models, commercial solvers such as Gurobi are ahead of every open solver. Where EiyaOpt has a method of its own, such as products of yes/no decisions, deliveries, portfolios and round trips, it can win by a wide margin. We did not run Gurobi, because its evaluation license restricts publishing the result. If you have a license, `--solvers eiyaopt,gurobi` compares both on your machine.
 
 ## Works with
 

@@ -188,17 +188,19 @@ def _checked(p: Problem, r: Result, exact: bool) -> Result:
 def _run(p: Problem, o: Options, deadline: float, context, begin: dict | None) -> Result:
     """One goal: rewrite the model, choose a method and check the answer."""
     q = p
-    structure = qubo.recognize(p) if o.engine in ("auto", "qubo", "semidefinite") else None
-    if structure is not None and (qubo.available() or o.engine != "qubo" and signs.recognize(p)):
-        r = binary.run(p, structure, o, deadline, context)
-    elif o.engine == "semidefinite":
+    structure = qubo.recognize(p) if o.engine in ("auto", "qubo") else None
+    if o.engine == "semidefinite":
         s = signs.recognize(p)
         if s is None:
             raise ValueError(
-                "semidefinite needs products of binary variables. Limits have to be equations,"
-                " conflicts or small budgets"
+                "semidefinite needs products of up to 400 binary variables. Limits have to be"
+                " equations, conflicts or small budgets"
             )
         r = binary.prove(p, s, o, deadline, context)
+    elif structure is not None and (
+        qubo.available() or signs.recognize(p) and o.engine == "auto"
+    ):
+        r = binary.run(p, structure, o, deadline, context)
     elif o.engine == "qubo":
         if structure is not None:
             raise ValueError(f"qubo needs QQA. Install it with {qubo.INSTALL}")

@@ -14,6 +14,7 @@
 - Opening sites without capacities (engine `location`): 1,000 customers and 250 sites in about five seconds.
 - Round trips are proven with a linear program over edges, for 250 cities in seconds.
 - Curved costs behind a yes/no decision have a stronger relaxation.
+- LP files with squares can be read by SCIP.
 - Values come without the noise of floating-point sums: 20 instead of 19.999999999999993.
 
 **Pictures of plans**

@@ -6,7 +6,7 @@
    "case": "jobshop-ft10",
    "family": "scheduling",
    "solver": "eiyaopt",
-   "wall": 5.425,
+   "wall": 2.744,
    "status": "optimal",
    "objective": 930,
    "bound": 930,
@@ -16,11 +16,10 @@
    "case": "jobshop-ft10",
    "family": "scheduling",
    "solver": "highs",
-   "wall": 20.006,
+   "wall": 20.01,
    "status": "feasible",
-   "objective": 1019.9999999999949,
-   "bound": 748.6688222781767,
-   "engine": "highs"
+   "objective": 1020.0,
+   "bound": 748.6686997645066
   },
   {
    "case": "jobshop-ft10",
@@ -35,7 +34,7 @@
    "case": "jobshop-8x8",
    "family": "scheduling",
    "solver": "eiyaopt",
-   "wall": 0.654,
+   "wall": 0.476,
    "status": "optimal",
    "objective": 691,
    "bound": 691,
@@ -45,17 +44,16 @@
    "case": "jobshop-8x8",
    "family": "scheduling",
    "solver": "highs",
-   "wall": 0.743,
+   "wall": 0.82,
    "status": "optimal",
-   "objective": 690.9999999999411,
-   "bound": 690.9999999999411,
-   "engine": "highs"
+   "objective": 691.0,
+   "bound": 691.0
   },
   {
    "case": "jobshop-8x8",
    "family": "scheduling",
    "solver": "scip",
-   "wall": 2.44,
+   "wall": 2.58,
    "status": "optimal",
    "objective": 691.0,
    "bound": 691.0
@@ -64,7 +62,7 @@
    "case": "jobshop-15x5",
    "family": "scheduling",
    "solver": "eiyaopt",
-   "wall": 1.284,
+   "wall": 1.154,
    "status": "optimal",
    "objective": 857,
    "bound": 857,
@@ -74,20 +72,19 @@
    "case": "jobshop-15x5",
    "family": "scheduling",
    "solver": "highs",
-   "wall": 20.006,
+   "wall": 20.01,
    "status": "feasible",
-   "objective": 894.0000000000001,
-   "bound": 548.8899810451968,
-   "engine": "highs"
+   "objective": 894.0,
+   "bound": 548.8899810451968
   },
   {
    "case": "jobshop-15x5",
    "family": "scheduling",
    "solver": "scip",
-   "wall": 20.001,
+   "wall": 20.0,
    "status": "feasible",
    "objective": 856.9999999999998,
-   "bound": 516.2876956879976
+   "bound": 516.0445619335345
   },
   {
    "case": "packing-60",
@@ -103,17 +100,16 @@
    "case": "packing-60",
    "family": "packing",
    "solver": "highs",
-   "wall": 2.064,
+   "wall": 3.03,
    "status": "optimal",
-   "objective": 20,
-   "bound": 20,
-   "engine": "highs"
+   "objective": 20.0,
+   "bound": 20.0
   },
   {
    "case": "packing-60",
    "family": "packing",
    "solver": "scip",
-   "wall": 0.022,
+   "wall": 0.03,
    "status": "optimal",
    "objective": 20.0,
    "bound": 20.0
@@ -122,7 +118,7 @@
    "case": "packing-120",
    "family": "packing",
    "solver": "eiyaopt",
-   "wall": 0.09,
+   "wall": 0.091,
    "status": "optimal",
    "objective": 42,
    "bound": 42,
@@ -132,17 +128,16 @@
    "case": "packing-120",
    "family": "packing",
    "solver": "highs",
-   "wall": 20.123,
+   "wall": 20.04,
    "status": "feasible",
-   "objective": 44,
-   "bound": 42.0,
-   "engine": "highs"
+   "objective": 44.0,
+   "bound": 42.0
   },
   {
    "case": "packing-120",
    "family": "packing",
    "solver": "scip",
-   "wall": 20.0,
+   "wall": 20.01,
    "status": "feasible",
    "objective": 43.0,
    "bound": 41.415000000000184
@@ -151,7 +146,7 @@
    "case": "packing-250",
    "family": "packing",
    "solver": "eiyaopt",
-   "wall": 0.563,
+   "wall": 0.538,
    "status": "optimal",
    "objective": 85,
    "bound": 85,
@@ -161,17 +156,16 @@
    "case": "packing-250",
    "family": "packing",
    "solver": "highs",
-   "wall": 20.045,
+   "wall": 20.05,
    "status": "feasible",
-   "objective": 90,
-   "bound": 85.0,
-   "engine": "highs"
+   "objective": 90.0,
+   "bound": 85.0
   },
   {
    "case": "packing-250",
    "family": "packing",
    "solver": "scip",
-   "wall": 20.005,
+   "wall": 20.01,
    "status": "feasible",
    "objective": 89.0,
    "bound": 84.31700000000001
@@ -180,7 +174,7 @@
    "case": "tour-25",
    "family": "tour",
    "solver": "eiyaopt",
-   "wall": 0.126,
+   "wall": 0.062,
    "status": "optimal",
    "objective": 4691,
    "bound": 4691,
@@ -190,26 +184,25 @@
    "case": "tour-25",
    "family": "tour",
    "solver": "highs",
-   "wall": 8.36,
+   "wall": 8.66,
    "status": "optimal",
-   "objective": 4691,
-   "bound": 4691,
-   "engine": "highs"
+   "objective": 4691.0,
+   "bound": 4691.0
   },
   {
    "case": "tour-25",
    "family": "tour",
    "solver": "scip",
-   "wall": 20.001,
+   "wall": 20.0,
    "status": "feasible",
    "objective": 4691.0,
-   "bound": 4581.333333333333
+   "bound": 4566.861111111111
   },
   {
    "case": "tour-50",
    "family": "tour",
    "solver": "eiyaopt",
-   "wall": 0.305,
+   "wall": 0.161,
    "status": "optimal",
    "objective": 5659,
    "bound": 5659,
@@ -219,11 +212,10 @@
    "case": "tour-50",
    "family": "tour",
    "solver": "highs",
-   "wall": 15.341,
+   "wall": 16.59,
    "status": "optimal",
-   "objective": 5659,
-   "bound": 5659,
-   "engine": "highs"
+   "objective": 5659.0,
+   "bound": 5659.0
   },
   {
    "case": "tour-50",
@@ -238,7 +230,7 @@
    "case": "tour-100",
    "family": "tour",
    "solver": "eiyaopt",
-   "wall": 1.706,
+   "wall": 1.078,
    "status": "optimal",
    "objective": 7744,
    "bound": 7744,
@@ -248,69 +240,38 @@
    "case": "tour-100",
    "family": "tour",
    "solver": "highs",
-   "wall": 20.049,
+   "wall": 20.08,
    "status": "feasible",
-   "objective": 10094,
-   "bound": 7360.0,
-   "engine": "highs"
+   "objective": 10094.0,
+   "bound": 7360.0
   },
   {
    "case": "tour-100",
    "family": "tour",
    "solver": "scip",
-   "wall": 20.002,
+   "wall": 20.0,
    "status": "feasible",
    "objective": 53725.0,
    "bound": 7417.5
   },
   {
-   "case": "routes-12",
-   "family": "routes",
-   "solver": "eiyaopt",
-   "wall": 0.441,
-   "status": "optimal",
-   "objective": 476,
-   "bound": 476,
-   "engine": "portfolio"
-  },
-  {
-   "case": "routes-12",
-   "family": "routes",
-   "solver": "highs",
-   "wall": 2.231,
-   "status": "optimal",
-   "objective": 476,
-   "bound": 476,
-   "engine": "highs"
-  },
-  {
-   "case": "routes-12",
-   "family": "routes",
-   "solver": "scip",
-   "wall": 7.131,
-   "status": "optimal",
-   "objective": 476.0,
-   "bound": 476.0
-  },
-  {
    "case": "routes-20",
    "family": "routes",
    "solver": "eiyaopt",
-   "wall": 0.85,
+   "wall": 0.054,
    "status": "optimal",
    "objective": 517,
    "bound": 517,
-   "engine": "portfolio"
+   "engine": "routes"
   },
   {
    "case": "routes-20",
    "family": "routes",
    "solver": "highs",
-   "wall": 20.016,
+   "wall": 20.02,
    "status": "feasible",
-   "objective": 521,
-   "bound": 391.0000000000011,
-   "engine": "highs"
+   "objective": 521.0,
+   "bound": 390.0
   },
   {
    "case": "routes-20",
@@ -319,27 +280,26 @@
    "wall": 20.0,
    "status": "feasible",
    "objective": 517.0,
-   "bound": 386.5897435897436
+   "bound": 385.82683982683983
   },
   {
    "case": "routes-25-windows",
    "family": "routes",
    "solver": "eiyaopt",
-   "wall": 20.097,
-   "status": "feasible",
+   "wall": 0.111,
+   "status": "optimal",
    "objective": 747,
-   "bound": 697.0,
-   "engine": "portfolio"
+   "bound": 747,
+   "engine": "routes"
   },
   {
    "case": "routes-25-windows",
    "family": "routes",
    "solver": "highs",
-   "wall": 19.647,
-   "status": "optimal",
-   "objective": 747,
-   "bound": 747,
-   "engine": "highs"
+   "wall": 20.01,
+   "status": "feasible",
+   "objective": 747.0,
+   "bound": 714.0
   },
   {
    "case": "routes-25-windows",
@@ -347,14 +307,42 @@
    "solver": "scip",
    "wall": 20.0,
    "status": "feasible",
-   "objective": 747.0,
-   "bound": 702.8005342441759
+   "objective": 751.0,
+   "bound": 700.8571428571429
+  },
+  {
+   "case": "routes-50-windows",
+   "family": "routes",
+   "solver": "eiyaopt",
+   "wall": 0.472,
+   "status": "optimal",
+   "objective": 1088,
+   "bound": 1088,
+   "engine": "routes"
+  },
+  {
+   "case": "routes-50-windows",
+   "family": "routes",
+   "solver": "highs",
+   "wall": 20.05,
+   "status": "feasible",
+   "objective": 1186.0,
+   "bound": 824.0
+  },
+  {
+   "case": "routes-50-windows",
+   "family": "routes",
+   "solver": "scip",
+   "wall": 20.0,
+   "status": "feasible",
+   "objective": 1301.0,
+   "bound": 795.0038202637122
   },
   {
    "case": "coloring-30",
    "family": "coloring",
    "solver": "eiyaopt",
-   "wall": 0.253,
+   "wall": 0.249,
    "status": "optimal",
    "objective": 6,
    "bound": 6,
@@ -364,17 +352,16 @@
    "case": "coloring-30",
    "family": "coloring",
    "solver": "highs",
-   "wall": 3.922,
+   "wall": 3.91,
    "status": "optimal",
-   "objective": 6,
-   "bound": 6,
-   "engine": "highs"
+   "objective": 6.0,
+   "bound": 6.0
   },
   {
    "case": "coloring-30",
    "family": "coloring",
    "solver": "scip",
-   "wall": 0.682,
+   "wall": 0.66,
    "status": "optimal",
    "objective": 6.0,
    "bound": 6.0
@@ -383,7 +370,7 @@
    "case": "coloring-50",
    "family": "coloring",
    "solver": "eiyaopt",
-   "wall": 0.65,
+   "wall": 0.669,
    "status": "optimal",
    "objective": 8,
    "bound": 8,
@@ -393,11 +380,10 @@
    "case": "coloring-50",
    "family": "coloring",
    "solver": "highs",
-   "wall": 20.031,
+   "wall": 20.01,
    "status": "feasible",
-   "objective": 8,
-   "bound": 6.00000000000004,
-   "engine": "highs"
+   "objective": 8.0,
+   "bound": 6.00000000000004
   },
   {
    "case": "coloring-50",
@@ -412,7 +398,7 @@
    "case": "coloring-70",
    "family": "coloring",
    "solver": "eiyaopt",
-   "wall": 20.114,
+   "wall": 20.074,
    "status": "feasible",
    "objective": 12,
    "bound": 11,
@@ -422,17 +408,16 @@
    "case": "coloring-70",
    "family": "coloring",
    "solver": "highs",
-   "wall": 20.082,
+   "wall": 20.03,
    "status": "feasible",
-   "objective": 12,
-   "bound": 8.0,
-   "engine": "highs"
+   "objective": 12.0,
+   "bound": 8.0
   },
   {
    "case": "coloring-70",
    "family": "coloring",
    "solver": "scip",
-   "wall": 20.002,
+   "wall": 20.03,
    "status": "feasible",
    "objective": 16.0,
    "bound": 6.0
@@ -451,17 +436,16 @@
    "case": "balance-20x4",
    "family": "balance",
    "solver": "highs",
-   "wall": 0.078,
+   "wall": 0.08,
    "status": "optimal",
-   "objective": 294,
-   "bound": 294,
-   "engine": "highs"
+   "objective": 294.0,
+   "bound": 294.0
   },
   {
    "case": "balance-20x4",
    "family": "balance",
    "solver": "scip",
-   "wall": 0.044,
+   "wall": 0.05,
    "status": "optimal",
    "objective": 294.0,
    "bound": 294.0
@@ -480,11 +464,10 @@
    "case": "balance-40x12",
    "family": "balance",
    "solver": "highs",
-   "wall": 20.008,
+   "wall": 20.01,
    "status": "feasible",
-   "objective": 197,
-   "bound": 196.0,
-   "engine": "highs"
+   "objective": 197.0,
+   "bound": 196.0
   },
   {
    "case": "balance-40x12",
@@ -499,7 +482,7 @@
    "case": "balance-100x30",
    "family": "balance",
    "solver": "eiyaopt",
-   "wall": 0.014,
+   "wall": 0.015,
    "status": "optimal",
    "objective": 213,
    "bound": 213,
@@ -509,11 +492,10 @@
    "case": "balance-100x30",
    "family": "balance",
    "solver": "highs",
-   "wall": 20.008,
+   "wall": 20.14,
    "status": "feasible",
-   "objective": 217,
-   "bound": 213.0,
-   "engine": "highs"
+   "objective": 217.0,
+   "bound": 213.0
   },
   {
    "case": "balance-100x30",
@@ -521,14 +503,14 @@
    "solver": "scip",
    "wall": 20.0,
    "status": "feasible",
-   "objective": 216.0,
+   "objective": 217.0,
    "bound": 213.0
   },
   {
    "case": "independent-80",
    "family": "independent",
    "solver": "eiyaopt",
-   "wall": 0.008,
+   "wall": 0.006,
    "status": "optimal",
    "objective": 459,
    "bound": 459,
@@ -538,17 +520,16 @@
    "case": "independent-80",
    "family": "independent",
    "solver": "highs",
-   "wall": 0.313,
+   "wall": 0.32,
    "status": "optimal",
-   "objective": 459,
-   "bound": 459,
-   "engine": "highs"
+   "objective": 459.0,
+   "bound": 459.0
   },
   {
    "case": "independent-80",
    "family": "independent",
    "solver": "scip",
-   "wall": 0.308,
+   "wall": 0.31,
    "status": "optimal",
    "objective": 459.0,
    "bound": 459.0
@@ -557,7 +538,7 @@
    "case": "independent-150",
    "family": "independent",
    "solver": "eiyaopt",
-   "wall": 0.033,
+   "wall": 0.031,
    "status": "optimal",
    "objective": 443,
    "bound": 443,
@@ -567,17 +548,16 @@
    "case": "independent-150",
    "family": "independent",
    "solver": "highs",
-   "wall": 8.464,
+   "wall": 9.83,
    "status": "optimal",
-   "objective": 443,
-   "bound": 443,
-   "engine": "highs"
+   "objective": 443.0,
+   "bound": 443.0
   },
   {
    "case": "independent-150",
    "family": "independent",
    "solver": "scip",
-   "wall": 12.779,
+   "wall": 13.64,
    "status": "optimal",
    "objective": 443.0,
    "bound": 443.0
@@ -586,7 +566,7 @@
    "case": "independent-300",
    "family": "independent",
    "solver": "eiyaopt",
-   "wall": 0.233,
+   "wall": 0.218,
    "status": "optimal",
    "objective": 438,
    "bound": 438,
@@ -596,46 +576,44 @@
    "case": "independent-300",
    "family": "independent",
    "solver": "highs",
-   "wall": 20.383,
+   "wall": 20.49,
    "status": "feasible",
-   "objective": 438,
-   "bound": 900.0,
-   "engine": "highs"
+   "objective": 438.0,
+   "bound": 900.0
   },
   {
    "case": "independent-300",
    "family": "independent",
    "solver": "scip",
-   "wall": 20.079,
+   "wall": 20.02,
    "status": "feasible",
    "objective": 312.0,
-   "bound": 807.9459175622391
+   "bound": 809.4316506988174
   },
   {
    "case": "location-80",
    "family": "location",
    "solver": "eiyaopt",
-   "wall": 0.097,
+   "wall": 0.015,
    "status": "optimal",
-   "objective": 7564.0,
-   "bound": 7564.0,
-   "engine": "portfolio"
+   "objective": 7564,
+   "bound": 7564,
+   "engine": "location"
   },
   {
    "case": "location-80",
    "family": "location",
    "solver": "highs",
-   "wall": 0.343,
+   "wall": 0.34,
    "status": "optimal",
-   "objective": 7564,
-   "bound": 7564,
-   "engine": "highs"
+   "objective": 7564.0,
+   "bound": 7564.0
   },
   {
    "case": "location-80",
    "family": "location",
    "solver": "scip",
-   "wall": 0.224,
+   "wall": 0.23,
    "status": "optimal",
    "objective": 7564.0,
    "bound": 7564.0
@@ -644,27 +622,26 @@
    "case": "location-200",
    "family": "location",
    "solver": "eiyaopt",
-   "wall": 0.519,
+   "wall": 0.074,
    "status": "optimal",
-   "objective": 14735.0,
-   "bound": 14735.0,
-   "engine": "portfolio"
+   "objective": 14735,
+   "bound": 14735,
+   "engine": "location"
   },
   {
    "case": "location-200",
    "family": "location",
    "solver": "highs",
-   "wall": 2.116,
+   "wall": 2.32,
    "status": "optimal",
    "objective": 14735.0,
-   "bound": 14735.0,
-   "engine": "highs"
+   "bound": 14735.0
   },
   {
    "case": "location-200",
    "family": "location",
    "solver": "scip",
-   "wall": 2.937,
+   "wall": 3.56,
    "status": "optimal",
    "objective": 14734.999999999998,
    "bound": 14734.999999999998
@@ -673,27 +650,26 @@
    "case": "location-400",
    "family": "location",
    "solver": "eiyaopt",
-   "wall": 3.395,
+   "wall": 0.341,
    "status": "optimal",
    "objective": 23144,
    "bound": 23144,
-   "engine": "portfolio"
+   "engine": "location"
   },
   {
    "case": "location-400",
    "family": "location",
    "solver": "highs",
-   "wall": 7.525,
+   "wall": 8.21,
    "status": "optimal",
    "objective": 23144.0,
-   "bound": 23144.0,
-   "engine": "highs"
+   "bound": 23144.0
   },
   {
    "case": "location-400",
    "family": "location",
    "solver": "scip",
-   "wall": 18.104,
+   "wall": 19.39,
    "status": "optimal",
    "objective": 23144.0,
    "bound": 23144.0
@@ -702,7 +678,7 @@
    "case": "budgets-100x5",
    "family": "budgets",
    "solver": "eiyaopt",
-   "wall": 0.217,
+   "wall": 0.162,
    "status": "optimal",
    "objective": 44441,
    "bound": 44441,
@@ -712,17 +688,16 @@
    "case": "budgets-100x5",
    "family": "budgets",
    "solver": "highs",
-   "wall": 1.146,
+   "wall": 1.08,
    "status": "optimal",
-   "objective": 44441,
-   "bound": 44441,
-   "engine": "highs"
+   "objective": 44441.0,
+   "bound": 44441.0
   },
   {
    "case": "budgets-100x5",
    "family": "budgets",
    "solver": "scip",
-   "wall": 1.799,
+   "wall": 1.86,
    "status": "optimal",
    "objective": 44440.99999999999,
    "bound": 44440.99999999999
@@ -731,7 +706,7 @@
    "case": "budgets-250x5",
    "family": "budgets",
    "solver": "eiyaopt",
-   "wall": 0.491,
+   "wall": 0.24,
    "status": "optimal",
    "objective": 110166,
    "bound": 110166,
@@ -741,17 +716,16 @@
    "case": "budgets-250x5",
    "family": "budgets",
    "solver": "highs",
-   "wall": 1.023,
+   "wall": 1.01,
    "status": "optimal",
-   "objective": 110166,
-   "bound": 110166,
-   "engine": "highs"
+   "objective": 110166.0,
+   "bound": 110166.0
   },
   {
    "case": "budgets-250x5",
    "family": "budgets",
    "solver": "scip",
-   "wall": 0.755,
+   "wall": 0.81,
    "status": "optimal",
    "objective": 110165.99999999999,
    "bound": 110165.99999999999
@@ -760,21 +734,20 @@
    "case": "budgets-150x10",
    "family": "budgets",
    "solver": "eiyaopt",
-   "wall": 16.428,
-   "status": "optimal",
+   "wall": 20.101,
+   "status": "feasible",
    "objective": 64951,
-   "bound": 64951,
+   "bound": 65049.0,
    "engine": "portfolio"
   },
   {
    "case": "budgets-150x10",
    "family": "budgets",
    "solver": "highs",
-   "wall": 20.009,
+   "wall": 20.01,
    "status": "feasible",
-   "objective": 64951,
-   "bound": 65105.0,
-   "engine": "highs"
+   "objective": 64951.0,
+   "bound": 65113.0
   },
   {
    "case": "budgets-150x10",
@@ -783,33 +756,32 @@
    "wall": 20.0,
    "status": "feasible",
    "objective": 64951.0,
-   "bound": 65097.12840817866
+   "bound": 65098.25151868549
   },
   {
    "case": "cut-60",
    "family": "cut",
    "solver": "eiyaopt",
-   "wall": 2.169,
+   "wall": 0.073,
    "status": "optimal",
    "objective": 135,
    "bound": 135,
-   "engine": "portfolio"
+   "engine": "semidefinite"
   },
   {
    "case": "cut-60",
    "family": "cut",
    "solver": "highs",
-   "wall": 0.621,
+   "wall": 0.66,
    "status": "optimal",
-   "objective": 135,
-   "bound": 135,
-   "engine": "highs"
+   "objective": 135.0,
+   "bound": 135.0
   },
   {
    "case": "cut-60",
    "family": "cut",
    "solver": "scip",
-   "wall": 0.359,
+   "wall": 0.37,
    "status": "optimal",
    "objective": 135.0,
    "bound": 135.0
@@ -818,21 +790,20 @@
    "case": "cut-200",
    "family": "cut",
    "solver": "eiyaopt",
-   "wall": 20.055,
+   "wall": 20.184,
    "status": "feasible",
-   "objective": 463,
-   "bound": 523.0,
-   "engine": "portfolio"
+   "objective": 467,
+   "bound": 469.53814511611597,
+   "engine": "semidefinite"
   },
   {
    "case": "cut-200",
    "family": "cut",
    "solver": "highs",
-   "wall": 20.008,
+   "wall": 20.01,
    "status": "feasible",
-   "objective": 457,
-   "bound": 494.0,
-   "engine": "highs"
+   "objective": 456.0,
+   "bound": 513.0
   },
   {
    "case": "cut-200",
@@ -841,15 +812,15 @@
    "wall": 20.0,
    "status": "feasible",
    "objective": 462.0,
-   "bound": 501.0404746423927
+   "bound": 501.1625
   },
   {
    "case": "cut-1000",
    "family": "cut",
    "solver": "eiyaopt",
-   "wall": 20.01,
+   "wall": 20.008,
    "status": "feasible",
-   "objective": 3565,
+   "objective": 3654,
    "bound": null,
    "engine": "qubo"
   },
@@ -857,20 +828,355 @@
    "case": "cut-1000",
    "family": "cut",
    "solver": "highs",
-   "wall": 20.04,
+   "wall": 20.02,
    "status": "feasible",
-   "objective": 3523,
-   "bound": 4794.0,
-   "engine": "highs"
+   "objective": 3523.0,
+   "bound": 4794.0
   },
   {
    "case": "cut-1000",
    "family": "cut",
    "solver": "scip",
-   "wall": 20.087,
+   "wall": 20.02,
    "status": "feasible",
    "objective": 2237.0,
    "bound": 4657.875
+  },
+  {
+   "case": "halves-30",
+   "family": "halves",
+   "solver": "eiyaopt",
+   "wall": 0.028,
+   "status": "optimal",
+   "objective": 84,
+   "bound": 84,
+   "engine": "semidefinite"
+  },
+  {
+   "case": "halves-30",
+   "family": "halves",
+   "solver": "highs",
+   "wall": 11.23,
+   "status": "optimal",
+   "objective": 84.0,
+   "bound": 84.0
+  },
+  {
+   "case": "halves-30",
+   "family": "halves",
+   "solver": "scip",
+   "wall": 20.0,
+   "status": "feasible",
+   "objective": 84.0,
+   "bound": 58.83426306536261
+  },
+  {
+   "case": "halves-50",
+   "family": "halves",
+   "solver": "eiyaopt",
+   "wall": 0.365,
+   "status": "optimal",
+   "objective": 251,
+   "bound": 251,
+   "engine": "semidefinite"
+  },
+  {
+   "case": "halves-50",
+   "family": "halves",
+   "solver": "highs",
+   "wall": 20.02,
+   "status": "feasible",
+   "objective": 257.0,
+   "bound": 57.0
+  },
+  {
+   "case": "halves-50",
+   "family": "halves",
+   "solver": "scip",
+   "wall": 20.0,
+   "status": "feasible",
+   "objective": 287.0,
+   "bound": 57.96767072826391
+  },
+  {
+   "case": "halves-70",
+   "family": "halves",
+   "solver": "eiyaopt",
+   "wall": 20.058,
+   "status": "feasible",
+   "objective": 520,
+   "bound": 518.7121524809897,
+   "engine": "semidefinite"
+  },
+  {
+   "case": "halves-70",
+   "family": "halves",
+   "solver": "highs",
+   "wall": 20.04,
+   "status": "feasible",
+   "objective": 561.0,
+   "bound": 55.0
+  },
+  {
+   "case": "halves-70",
+   "family": "halves",
+   "solver": "scip",
+   "wall": 20.0,
+   "status": "feasible",
+   "objective": 590.0,
+   "bound": 48.043442008162394
+  },
+  {
+   "case": "products-30",
+   "family": "products",
+   "solver": "eiyaopt",
+   "wall": 0.02,
+   "status": "optimal",
+   "objective": -3323,
+   "bound": -3323,
+   "engine": "semidefinite"
+  },
+  {
+   "case": "products-30",
+   "family": "products",
+   "solver": "highs",
+   "wall": 2.01,
+   "status": "optimal",
+   "objective": -3323.0,
+   "bound": -3323.0
+  },
+  {
+   "case": "products-30",
+   "family": "products",
+   "solver": "scip",
+   "wall": 1.18,
+   "status": "optimal",
+   "objective": -3323.0,
+   "bound": -3323.0
+  },
+  {
+   "case": "products-60",
+   "family": "products",
+   "solver": "eiyaopt",
+   "wall": 0.13,
+   "status": "optimal",
+   "objective": -8717,
+   "bound": -8717,
+   "engine": "semidefinite"
+  },
+  {
+   "case": "products-60",
+   "family": "products",
+   "solver": "highs",
+   "wall": 20.02,
+   "status": "feasible",
+   "objective": -8588.0,
+   "bound": -16990.0
+  },
+  {
+   "case": "products-60",
+   "family": "products",
+   "solver": "scip",
+   "wall": 20.0,
+   "status": "feasible",
+   "objective": -2521.0,
+   "bound": -16581.471193984555
+  },
+  {
+   "case": "products-100",
+   "family": "products",
+   "solver": "eiyaopt",
+   "wall": 0.517,
+   "status": "optimal",
+   "objective": -18589,
+   "bound": -18589,
+   "engine": "semidefinite"
+  },
+  {
+   "case": "products-100",
+   "family": "products",
+   "solver": "highs",
+   "wall": 20.04,
+   "status": "feasible",
+   "objective": -15605.0,
+   "bound": -57691.0
+  },
+  {
+   "case": "products-100",
+   "family": "products",
+   "solver": "scip",
+   "wall": 20.0,
+   "status": "feasible",
+   "objective": -14442.0,
+   "bound": -56282.43040028119
+  },
+  {
+   "case": "portfolio-40",
+   "family": "portfolio",
+   "solver": "eiyaopt",
+   "wall": 0.016,
+   "status": "optimal",
+   "objective": 0.014344247803303211,
+   "bound": 0.014344247803303211,
+   "engine": "selection"
+  },
+  {
+   "case": "portfolio-40",
+   "family": "portfolio",
+   "solver": "highs",
+   "wall": null,
+   "status": "unsupported",
+   "objective": null,
+   "bound": null
+  },
+  {
+   "case": "portfolio-40",
+   "family": "portfolio",
+   "solver": "scip",
+   "wall": 0.532,
+   "status": "optimal",
+   "objective": 0.014343625443789742,
+   "bound": 0.014343625443789742
+  },
+  {
+   "case": "portfolio-100",
+   "family": "portfolio",
+   "solver": "eiyaopt",
+   "wall": 0.09,
+   "status": "optimal",
+   "objective": 0.012227245381677618,
+   "bound": 0.012227245381677618,
+   "engine": "selection"
+  },
+  {
+   "case": "portfolio-100",
+   "family": "portfolio",
+   "solver": "highs",
+   "wall": null,
+   "status": "unsupported",
+   "objective": null,
+   "bound": null
+  },
+  {
+   "case": "portfolio-100",
+   "family": "portfolio",
+   "solver": "scip",
+   "wall": 20.001,
+   "status": "feasible",
+   "objective": 0.01222655769838191,
+   "bound": 0.010538880274689744
+  },
+  {
+   "case": "portfolio-200",
+   "family": "portfolio",
+   "solver": "eiyaopt",
+   "wall": 0.251,
+   "status": "optimal",
+   "objective": 0.010246553382964967,
+   "bound": 0.010246553382964967,
+   "engine": "selection"
+  },
+  {
+   "case": "portfolio-200",
+   "family": "portfolio",
+   "solver": "highs",
+   "wall": null,
+   "status": "unsupported",
+   "objective": null,
+   "bound": null
+  },
+  {
+   "case": "portfolio-200",
+   "family": "portfolio",
+   "solver": "scip",
+   "wall": 20.006,
+   "status": "feasible",
+   "objective": 0.010446156729828383,
+   "bound": 0.007966664776221889
+  },
+  {
+   "case": "regression-30",
+   "family": "regression",
+   "solver": "eiyaopt",
+   "wall": 0.009,
+   "status": "optimal",
+   "objective": 1.9979371667329027,
+   "bound": 1.9979371667329027,
+   "engine": "selection"
+  },
+  {
+   "case": "regression-30",
+   "family": "regression",
+   "solver": "highs",
+   "wall": null,
+   "status": "unsupported",
+   "objective": null,
+   "bound": null
+  },
+  {
+   "case": "regression-30",
+   "family": "regression",
+   "solver": "scip",
+   "wall": 16.748,
+   "status": "optimal",
+   "objective": 1.9979364396905694,
+   "bound": 1.9979364396905694
+  },
+  {
+   "case": "regression-60",
+   "family": "regression",
+   "solver": "eiyaopt",
+   "wall": 0.021,
+   "status": "optimal",
+   "objective": 2.1617411300782763,
+   "bound": 2.1617411300782763,
+   "engine": "selection"
+  },
+  {
+   "case": "regression-60",
+   "family": "regression",
+   "solver": "highs",
+   "wall": null,
+   "status": "unsupported",
+   "objective": null,
+   "bound": null
+  },
+  {
+   "case": "regression-60",
+   "family": "regression",
+   "solver": "scip",
+   "wall": 20.0,
+   "status": "feasible",
+   "objective": 8.109246958393275,
+   "bound": -5.632162944151448
+  },
+  {
+   "case": "regression-100",
+   "family": "regression",
+   "solver": "eiyaopt",
+   "wall": 0.044,
+   "status": "optimal",
+   "objective": 2.3371316376122966,
+   "bound": 2.3371316376122966,
+   "engine": "selection"
+  },
+  {
+   "case": "regression-100",
+   "family": "regression",
+   "solver": "highs",
+   "wall": null,
+   "status": "unsupported",
+   "objective": null,
+   "bound": null
+  },
+  {
+   "case": "regression-100",
+   "family": "regression",
+   "solver": "scip",
+   "wall": 20.001,
+   "status": "feasible",
+   "objective": 3.6635087720978508,
+   "bound": -13.22186110635335
   }
  ]
 }

@@ -364,7 +364,7 @@ def test_quadratic_binaries_against_enumeration(package, monkeypatch):
 
 @pytest.mark.skipif(not qubo.available(), reason="needs QQA")
 def test_large_cut_reports_a_valid_unproven_solution():
-    p = structured.cut(400, 8, 1)
+    p = structured.cut(450, 8, 1)
     seen = []
     r = solve(p, time_limit=3, on_progress=seen.append)
     assert r.engine == "qubo" and r.status == "feasible" and r.bound is None

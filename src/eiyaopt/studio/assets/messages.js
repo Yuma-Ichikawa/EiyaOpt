@@ -45,6 +45,7 @@ export const MESSAGES_JA = [
   ["Finding other plans needs a solved result and a tolerance between 0 and 1", "別の案を探すには、解のある結果と 0 から 1 の許容幅が必要です"],
   ["cpsat needs bounded integer variables and coefficients with few decimals", "cpsat には、上下限のある整数変数と有限小数の係数だけのモデルが必要です"],
   ["The file could not be read without errors or warnings. Check its format", "モデル読込時にエラーまたは警告がありました。入力形式を確認してください"],
+  ["semidefinite needs products of up to 400 binary variables. Limits have to be equations, conflicts or small budgets", "semidefinite には、400 個までの二値変数の積が必要です。条件は、等式、排他、小さな予算に限られます"],
   ["qubo needs a model with products of binary variables and no constraints", "qubo には、二値変数の積を含み、制約のないモデルが必要です"],
   ["Found the optimal interval schedule and checked its dual certificate", "区間スケジューリングの最適解と双対証明を確認しました"],
   ["The objective coefficients differ too much in size. Change the units", "目的係数の桁差が大きすぎます。単位を変更してください"],

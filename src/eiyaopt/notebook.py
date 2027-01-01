@@ -14,6 +14,7 @@ from __future__ import annotations
 import argparse
 import shlex
 from html import escape
+from pathlib import Path
 
 from .report import page
 from .solver import solve
@@ -31,11 +32,17 @@ def _options(line: str) -> argparse.Namespace:
         raise ValueError("Use %%eiya [name] [--time-limit seconds] [--lang en|ja]") from None
 
 
-class _Frame:
+class Page:
     """A report in a frame of its own, which keeps its styles apart from the notebook's."""
 
     def __init__(self, page: str):
         self.page = page
+
+    def save(self, path) -> Path:
+        """Write the page to a file that any browser opens."""
+        path = Path(path)
+        path.write_text(self.page, encoding="utf8")
+        return path
 
     def _repr_html_(self) -> str:
         style = "width:100%;height:30rem;border:0"
@@ -49,7 +56,7 @@ def register(shell):
         given = _options(line)
         problem = parse(cell)
         result = solve(problem, time_limit=given.time_limit)
-        display(_Frame(page(problem, result, given.lang, model=False)))
+        display(Page(page(problem, result, given.lang, model=False)))
         if given.name:
             shell.user_ns[given.name] = result
 

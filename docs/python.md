@@ -62,6 +62,8 @@ They need finite limits for the decisions involved.
 
 The result has `status`, `objective`, `values`, `bound`, `gap`, `elapsed` and `details`. Index it with a decision, an expression, an array or a dictionary of decisions: `plan[x]`, `plan[cost @ x]`. `plan.to_frame()` returns a pandas DataFrame.
 
+`m.draw(plan)` shows the plan in a notebook: routes on a map, schedules over time, full boxes, or the numbers if nothing can be drawn. `m.draw(plan).save("plan.html")` writes a page to mail or print. Names with keys, such as `drive[Depot,Bakery]` or `start[Gate,Welding]`, appear in the picture.
+
 A model comes from other places too: `read_problem("plan.xlsx")` reads `.eiya`, `.xlsx`, `.json`, `.lp`, `.mps` and `.nl` files, `parse(text)` reads formulas, and `m.problem()` gives the data behind a model.
 
 ## Questions about a plan

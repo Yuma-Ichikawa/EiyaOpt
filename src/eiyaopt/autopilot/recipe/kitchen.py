@@ -9,7 +9,7 @@ from itertools import product
 from ... import functions
 from ...expressions import Expr, Relation, Var, quicksum
 from ...model import Model
-from ..material import Table
+from ..material import Row, Table
 
 MAX_LENGTH = 2_000_000
 
@@ -55,12 +55,12 @@ class Kitchen:
             "maximize": self.maximize, "minimize": self.minimize, "today": self.now,
             "columns": self.heads, "len": len, "abs": self.size, "round": round, "int": int,
             "float": float, "str": self.text, "bool": bool, "min": self.least, "max": self.most,
-            "range": self.count, "list": list, "set": set, "dict": dict, "tuple": tuple,
+            "range": self.count, "list": list, "set": set, "dict": self.lookup, "tuple": tuple,
             "sorted": sorted, "reversed": lambda x: list(reversed(x)), "enumerate": enumerate,
             "zip": zip, "any": any, "all": all, "ceil": math.ceil, "floor": math.floor,
             "sqrt": functions.sqrt, "exp": functions.exp, "log": functions.log,
             "product": self.pairs, "next": self.first,
-            "trips": self.trips, "carry": self.carry, "clock": self.clock,
+            "trips": self.trips, "carry": self.carry, "clock": self.clock, "distance": self.distance,
         }  # fmt: skip
 
     # Decisions
@@ -208,6 +208,51 @@ class Kitchen:
             raise ValueError(f"{name} has no number for {place}")  # noqa: TRY004
         return x
 
+    def _ways(self, ways, drive, name) -> dict:
+        """A number for every road, from a table with a row and a column per place, from a table
+        with one row per road, or from a dictionary."""
+        known = self.columns.get(id(ways))
+        if known is not None:
+            places = {str(p) for road in drive for p in road}
+            first, *others = known
+            found = {}
+            if sum(c.strip() in places for c in others) >= 2:
+                for row in ways:
+                    for c in others:
+                        found[str(row[first]).strip(), c.strip()] = row[c]
+            elif len(known) >= 3:  # from, to, number
+                number = next(
+                    (c for c in known[2:] if all(isinstance(r[c], (int, float)) for r in ways)), known[2]
+                )  # fmt: skip
+                for row in ways:
+                    found[str(row[first]).strip(), str(row[known[1]]).strip()] = row[number]
+            ways = found
+        elif isinstance(ways, dict) and ways and all(isinstance(v, dict) for v in ways.values()):
+            ways = {(a, b): x for a, row in ways.items() for b, x in row.items()}
+        if isinstance(ways, Expr) or not isinstance(ways, (dict, int, float)):
+            raise TypeError(f"{name} needs the table of distances or times between the places")
+        out = {}
+        for a, b in drive:
+            x = ways
+            if isinstance(ways, dict):
+                a1, b1 = str(a).strip(), str(b).strip()
+                x = next(
+                    (
+                        ways[k]
+                        for k in ((a, b), (a1, b1), (b, a), (b1, a1))
+                        if ways.get(k) is not None
+                    ),
+                    None,
+                )
+            out[a, b] = self._number_of({(a, b): x}, (a, b), name)
+        return out
+
+    def distance(self, drive, ways):
+        """The sum over all roads that are driven."""
+        self._stops(drive)
+        way = self._ways(ways, drive, "distance()")
+        return self.total(way[k] * y for k, y in drive.items())
+
     def carry(self, drive, what, amounts, max=None):
         """What a vehicle has loaded after every stop. It never exceeds the room."""
         _, stops = self._stops(drive)
@@ -225,7 +270,7 @@ class Kitchen:
     def clock(self, drive, what, minutes, stay=0, opens=0, closes=None, latest=None):
         """When a vehicle arrives at every stop. It leaves the depot at 0 and may wait."""
         depot, stops = self._stops(drive)
-        way = {k: self._number_of(minutes, k, "clock()") for k in drive}
+        way = self._ways(minutes, drive, "clock()")
         rest = {s: self._number_of(stay, s, "stay", 0) for s in stops}
         early = {s: self._number_of(opens, s, "opens", 0) for s in stops}
         longest = latest
@@ -372,8 +417,15 @@ class Kitchen:
 
     # Data
 
+    def lookup(self, items=(), **more):
+        """dict(...), where a table becomes its rows by their first column."""
+        known = self.columns.get(id(items))
+        if known is not None:
+            return {row[known[0]]: row for row in items} | more
+        return dict(items, **more)
+
     def heads(self, table):
-        known = self.columns.get(id(table))
+        known = list(table) if isinstance(table, Row) else self.columns.get(id(table))
         if known is None:
             raise TypeError("columns() needs one of the tables")
         return list(known)

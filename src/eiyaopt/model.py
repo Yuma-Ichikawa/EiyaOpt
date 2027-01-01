@@ -228,5 +228,15 @@ class Model(Definitions):
             goals=self._goals,
         )
 
+    def draw(self, plan, lang: str = "en"):
+        """The plan as a page: routes on a map, schedules over time, full boxes, and the numbers.
+
+        A notebook shows it below the cell. `draw(plan).save("plan.html")` writes a file.
+        """
+        from .notebook import Page
+        from .report import page
+
+        return Page(page(self.problem(), plan, lang, model=False))
+
     def solve(self, **options):
         return solve(self.problem(), **options)

@@ -29,14 +29,13 @@ def run(p: Problem, structure, o: Options, deadline: float, context) -> Result:
     """Small models are proven right away. Otherwise search the original variables first, then
     let semidefinite bounds and the race prove what is not too large."""
     linear, edges, _ = structure
-    s = signs.recognize(p) if o.engine in ("auto", "semidefinite") else None
-    if s is not None and (
-        len(linear) <= _SMALL or o.engine == "semidefinite" or not qubo.available()
-    ):
+    s = signs.recognize(p) if o.engine == "auto" else None
+    if s is not None and (len(linear) <= _SMALL or not qubo.available()):
         return prove(p, s, o, deadline, context)
     n, now = len(linear), perf_counter()
     left = max(0.05, deadline - now)
-    provable = o.engine == "auto" and n <= 300 and len(edges) <= 4000
+    linear_proof = o.engine == "auto" and n <= 300 and len(edges) <= 4000
+    provable = linear_proof or s is not None
     until = now + (min(0.1 * left, 0.05 + n / 400) if provable else left)
     trace = []
     sign = 1 if p.sense == "min" else -1
@@ -64,6 +63,22 @@ def run(p: Problem, structure, o: Options, deadline: float, context) -> Result:
     r = qubo.heuristic_result(p, x, {"trace": trace, "products": len(edges), **details})
     if not provable or stop.is_set():
         return r
+    if linear_proof:
+        # Linear programs are strong if almost every decision has few partners.
+        share = 1 if s is None else 0.3 if len(edges) <= 3 * n else 0.05
+        proof = _race(p, r, o, min(deadline, now + share * left), context)
+        if proof.values:
+            proof.details["trace"] = [*trace, *proof.details.get("trace", [])]
+            r = proof.model_copy(update={"values": {k: proof.values[k] for k in r.values}})
+    if s is None or r.status == "optimal" or stop.is_set():
+        return r
+    better = prove(p, s, o, deadline, context, begin=r.values)
+    better.details["trace"] = [*r.details.get("trace", []), *better.details["trace"]]
+    return _tighter(better, r, p.sense)
+
+
+def _race(p: Problem, r: Result, o: Options, deadline: float, context) -> Result:
+    """The general solvers on the linear form, from a known plan."""
     q, _ = products.linearize(p)
     names = {v.name for v in p.variables}
     envelope = {c.name.rsplit("#", 1)[0]: c for c in q.constraints if c.name.endswith("#d")}
@@ -74,16 +89,7 @@ def run(p: Problem, structure, o: Options, deadline: float, context) -> Result:
         else:
             a, b = (k for k in envelope[v.name].terms if k != v.name)
             start.append(r.values[a] * r.values[b])
-    # Linear programs are strong if almost every decision has few partners.
-    until = deadline if s is None else now + left * (0.3 if len(edges) <= 3 * n else 0.05)
-    proof = race.run(q, o, until, **context, begin=start)
-    if not proof.values:
-        return r
-    if s is not None and proof.status != "optimal" and not stop.is_set():
-        better = prove(p, s, o, deadline, context, begin=proof.values)
-        return _tighter(better, proof, p.sense)
-    proof.details["trace"] = [*trace, *proof.details.get("trace", [])]
-    return proof.model_copy(update={"values": {k: proof.values[k] for k in r.values}})
+    return race.run(q, o, deadline, **context, begin=start)
 
 
 def beside(p: Problem, s, o: Options, deadline: float, context, other) -> Result:

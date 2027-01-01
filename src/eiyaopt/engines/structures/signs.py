@@ -250,7 +250,7 @@ def run(p: Problem, s: Signs, o: Options, deadline: float, *, start, cancel=None
         if handle is not None:
             _spins.stop(handle)
     details = {"trace": trace[:200] + trace[200:][-200:], "nodes": nodes, "products": len(p.quadratic),
-               "method": "semidefinite bounds"}  # fmt: skip
+               "method": "branch and bound"}  # fmt: skip
     if status == "impossible":
         return Result(status="infeasible", engine="semidefinite", details=details,
                       message="No feasible solution exists")  # fmt: skip

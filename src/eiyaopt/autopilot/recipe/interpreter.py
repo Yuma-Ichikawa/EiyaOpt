@@ -147,6 +147,12 @@ class Cook:
     def do_Assign(self, node, scope):
         value = self.eval(node.value, scope)
         for target in node.targets:
+            if isinstance(target, ast.Name) and isinstance(value, dict):
+                # A table may be looked up in another way, as long as it comes from the table.
+                read = {n.id for n in ast.walk(node.value) if isinstance(n, ast.Name)}
+                if target.id in self.kitchen.values["tables"] and target.id in read:
+                    scope[target.id] = value
+                    continue
             self.bind(target, value, scope)
 
     def do_AnnAssign(self, node, scope):
@@ -198,7 +204,8 @@ class Cook:
             if target.id in self.kitchen.values["tables"] and not own:
                 raise RecipeError(
                     f"{target.id} is a table and already holds all of its rows. Read them with "
-                    f"for row in {target.id}, and never type them again"
+                    f"for row in {target.id}, and never type them again. Functions such as "
+                    "clock and distance take it as it is"
                 )
             scope[target.id] = value
         elif isinstance(target, (ast.Tuple, ast.List)):

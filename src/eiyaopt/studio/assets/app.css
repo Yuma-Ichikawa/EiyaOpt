@@ -612,7 +612,8 @@ dialog.wide { width: min(var(--content), 92vw); max-width: none; }
 .way { fill: none; stroke: var(--tone); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
 .way.thin { stroke-width: 1.5; opacity: 0.6; }
 .way.drawn { stroke-dasharray: 1; animation: trace var(--draw) both; }
-.way.drawn ~ .arrow { animation: appear var(--smooth) both; }
+.way.drawn ~ .arrow { animation: appear var(--smooth) 1.2s both; }
+@media (prefers-reduced-motion: reduce) { .way.drawn ~ .arrow { animation: none; } }
 @keyframes trace { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
 .place { fill: var(--tone, var(--chart-1)); stroke: var(--surface); stroke-width: 2; }
 .place.depot { fill: var(--text); }
