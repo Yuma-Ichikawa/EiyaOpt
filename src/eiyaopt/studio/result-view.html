@@ -30,7 +30,7 @@ footer{font:var(--text-caption);color:var(--text-2)}
 </style>
 </head>
 <body>
-<main id="root" aria-live="polite"><p>…</p></main>
+<main id="root" class="eiyaopt" aria-live="polite"><p>…</p></main>
 <template id="seal"><!--SEAL--></template>
 <script>
 "use strict";
@@ -64,7 +64,7 @@ function meter(share) {
   box.setAttribute("aria-hidden", "true");
   return box;
 }
-function show(r) {
+function show(r, drawing) {
   const tone = r.status === "optimal" ? "good" : ["feasible", "limit"].includes(r.status) ? "warn" : "bad";
   const values = Object.entries(r.values || {});
   const top = Math.max(1e-12, ...values.map(([, x]) => Math.abs(x)));
@@ -73,7 +73,10 @@ function show(r) {
   const seal = r.status === "optimal" ? h("span", "seal", document.getElementById("seal").content.cloneNode(true)) : null;
   if (Number.isFinite(r.objective)) parts.push(h("div", "verdict", h("p", "hero", fmt(r.objective)), seal));
   if (r.explanation?.headline) parts.push(h("p", "strong", r.explanation.headline));
-  const points = r.explanation?.points || [];
+  // Our own server drew it, with all names escaped.
+  const picture = drawing && new DOMParser().parseFromString(drawing, "text/html").body.firstElementChild;
+  if (picture) parts.push(document.adoptNode(picture));
+  const points = (r.explanation?.points || []).filter(p => !picture || !["drivers", "bottleneck"].includes(p.kind));
   if (points.length) parts.push(h("ul", "", ...points.map(p => h("li", "", p.text))));
   if (values.length) parts.push(h("section", "", h("h2", "", w("plan")), h("div", "scroller", h("table", "", h("tbody", "",
     ...values.slice(0, 200).map(([k, x]) => h("tr", "", h("th", "", k), h("td", "number strong", fmt(x)), h("td", "", meter(Math.abs(x) / top)))))))));
@@ -103,7 +106,7 @@ addEventListener("message", event => {
   }
   if (m.method === "ui/notifications/tool-result") {
     const r = m.params?.structuredContent;
-    if (r?.status) show(r);
+    if (r?.status) show(r, m.params._meta?.["eiyaopt/picture"]);
     else root.replaceChildren(h("p", "", (m.params?.content || []).map(c => c.text || "").join("\n")));
   } else if (m.method === "ui/notifications/tool-input") {
     if (m.params?.arguments?.language) lang = m.params.arguments.language === "ja" ? "ja" : "en";

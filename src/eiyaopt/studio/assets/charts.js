@@ -3,7 +3,7 @@
 import { h, s } from "./dom.js";
 import { format, t } from "./i18n.js";
 
-function ticks(lo, hi, count = 4) {
+export function ticks(lo, hi, count = 4) {
   if (lo === hi) return [lo];
   const raw = (hi - lo) / count;
   const power = 10 ** Math.floor(Math.log10(raw));
@@ -16,8 +16,8 @@ const compact = x => Math.abs(x) >= 10000
   ? x.toLocaleString(document.documentElement.lang, { notation: "compact", maximumFractionDigits: 1 })
   : format(x, 4);
 
-function responsive(draw) {
-  const plot = h("div", { class: "plot" });
+export function responsive(draw, className = "") {
+  const plot = h("div", { class: `plot ${className}`.trim() });
   let width = 0;
   new ResizeObserver(([entry]) => {
     const next = Math.round(entry.contentRect.width);
@@ -26,7 +26,7 @@ function responsive(draw) {
   return plot;
 }
 
-function place(tip, plot, x, y) {
+export function place(tip, plot, x, y) {
   const w = tip.offsetWidth;
   tip.style.left = `${Math.max(0, Math.min(x + 12, plot.clientWidth - w))}px`;
   tip.style.top = `${Math.max(0, y - tip.offsetHeight - 12)}px`;
@@ -157,7 +157,7 @@ export function curveChart({ points, xLabel, yLabel, onchoose }) {
   };
 }
 
-function numbers(head, rows) {
+export function numbers(head, rows) {
   return h("details", { class: "footnote" }, h("summary", null, t("dataTable")),
     h("div", { class: "scroller" }, h("table", null,
       h("thead", null, h("tr", null, head.map(x => h("th", { scope: "col", class: "number" }, x)))),

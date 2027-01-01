@@ -9,7 +9,7 @@ import { chooseAI, composer, examples, repeats } from "./autopilot.js";
 
 const tile = (symbol, title, text, onclick, tint = 1) => h("button", { type: "button", class: "tile", onclick },
   h("span", { class: `symbol tint-${tint}` }, icon(symbol)), h("span", { class: "strong" }, title), h("span", { class: "footnote secondary" }, text));
-const TINTS = { production: 2, budget: 5, assignment: 4, transport: 3, blend: 6, facility: 7, portfolio: 8, pricing: 1 };
+const TINTS = { routes: 4, schedule: 7, shifts: 3, packing: 2, production: 2, budget: 5, assignment: 4, transport: 3, blend: 6, facility: 7, portfolio: 8, pricing: 1 };
 
 export function home(hooks) {
   const grid = h("div", { class: "grid" });

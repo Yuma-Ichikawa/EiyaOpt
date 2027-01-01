@@ -60,6 +60,16 @@ def test_contract(shared):
     assert TOKEN not in r.text
 
 
+def test_a_whole_answer_can_be_sent_back(local):
+    """Clients may return exactly what they received, with the explanation and the picture."""
+    model = next(t for t in local.get("/api/templates").json() if t["id"] == "routes")["model"]
+    answer = events(local.post("/api/solve/stream", json={"model": model}))[-1]["data"]
+    assert answer["picture"]["kind"] == "map"
+    body = {"model": model, "result": answer, "target": "html"}
+    r = local.post("/api/document", json=body)
+    assert r.status_code == 200 and 'class="picture"' in r.json()["content"]
+
+
 @pytest.mark.parametrize(
     "path", ["/api/solve", "/api/solve/stream", "/api/convert", "/api/export", "/api/analyze",
              "/api/relax", "/api/sweep", "/api/stop/x", "/api/tradeoff", "/api/replan",

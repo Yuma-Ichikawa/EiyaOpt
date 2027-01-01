@@ -137,6 +137,21 @@ def _dispatch(
     return r
 
 
+def _plain(p: Problem, values: dict, check):
+    """Values without the noise of floating-point sums, such as 20 for 19.999999999999993, if they
+    satisfy the model just as well."""
+    if p.quadratic or p.definitions or len(values) > 50_000:
+        return values, check
+    plain = {k: round(x, 9) + 0.0 if isinstance(x, float) else x for k, x in values.items()}
+    if plain == values:
+        return values, check
+    again = verify(p, plain)
+    same = again.valid and again.max_violation <= max(check.max_violation, 1e-9)
+    if same and math.isclose(again.objective, check.objective, rel_tol=1e-9, abs_tol=1e-9):
+        return plain, again
+    return values, check
+
+
 def _checked(p: Problem, r: Result, exact: bool) -> Result:
     """Evaluate a solution on the original model. Nothing unverified leaves this function."""
     values = {v.name: r.values[v.name] for v in p.decisions}
@@ -159,6 +174,8 @@ def _checked(p: Problem, r: Result, exact: bool) -> Result:
             message="The solution failed verification on the original model. Check the units of the coefficients",
             details={"violations": check.violations, "reported_objective": r.objective},
         )
+    if not exact:
+        values, check = _plain(p, values, check)
     update = {"objective": check.objective, "values": values}
     if r.status == "optimal" and not exact:
         update["bound"] = check.objective

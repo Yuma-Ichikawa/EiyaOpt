@@ -78,6 +78,8 @@ export function travel(back) {
   remember();
   return true;
 }
+// A result without what the server derived from it, to send it back with a question.
+export const slim = ({ explanation, constraints, model, advice, calendar, picture, ...result }) => result;
 // Models with functions are edited as formulas.
 export const isCurved = m => Boolean(m?.definitions?.length);
 export const decisionsOf = m => {

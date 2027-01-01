@@ -3,10 +3,9 @@ import { button, h, icon, segmented, sheet, toast } from "./dom.js";
 import { call } from "./api.js";
 import { curveChart } from "./charts.js";
 import { format, parseNumber, said, t } from "./i18n.js";
-import { persist, state } from "./store.js";
+import { persist, slim, state } from "./store.js";
 
 const signed = x => `${x > 0 ? "+" : ""}${format(x)}`;
-const slim = ({ explanation, constraints, model, advice, calendar, ...result }) => result;
 const waiting = () => h("div", { class: "empty" }, icon("busy", "busy"), h("p", null, t("solving")));
 const share = x => `${format(100 * x, 0)}%`;
 

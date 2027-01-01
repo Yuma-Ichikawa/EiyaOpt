@@ -7,7 +7,8 @@ from functools import cache
 from html import escape
 from pathlib import Path
 
-from .insights import explain, number, rows
+from .insights import explain, number, picture, rows
+from .insights.pictures import drawing
 from .schema import Problem, Result
 from .text import dump
 
@@ -81,6 +82,7 @@ def fragment(p: Problem, r: Result, lang: str = "en", *, limit: int = 1000, mode
     points = "".join(f"<li>{escape(q['text'])}</li>" for q in story["points"])
     parts.append(f"<section><h2>{escape(story['headline'])}</h2><ul>{points}</ul></section>")
     if r.values:
+        parts.append(drawing.draw(picture(p, r.values), lang))
         shown = [(k, number(x)) for k, x in r.values.items() if abs(x) > 1e-9]
         parts.append(
             f"<section><h2>{w['plan']}</h2>{_table([w['name'], w['value']], shown, limit, w)}</section>"
@@ -119,7 +121,7 @@ def page(p: Problem, r: Result, lang: str = "en", *, model: bool = True) -> str:
         "style-src 'unsafe-inline'\">"
         f"<title>{escape(p.name)}</title><style>{tokens}"
         "body{margin:0;background:var(--surface)}"
-        f"{_STYLE}</style></head><body>{fragment(p, r, lang, model=model)}</body></html>"
+        f"{_STYLE}{drawing.STYLE}</style></head><body>{fragment(p, r, lang, model=model)}</body></html>"
     )
 
 

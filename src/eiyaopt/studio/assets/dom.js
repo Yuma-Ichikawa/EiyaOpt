@@ -40,6 +40,7 @@ const PATHS = {
   expand: "M14 5h5v5M19 5l-6 6M10 19H5v-5M5 19l6-6",
   more: "M6 12v.01M12 12v.01M18 12v.01",
   factory: "M4 20V10l5 3v-3l5 3V5h5v15zM8 16.5v.01M12 16.5v.01M16 16.5v.01",
+  box: "M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8",
   tag: "M4 12V4h8l8 8-8 8zM8.500 8.500v.01",
   bag: "M6 8h12l1 12H5zM9 8a3 3 0 0 1 6 0",
   people: "M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6M3.5 19a5.5 5.5 0 0 1 11 0M16 11a2.5 2.5 0 1 0 0-5M17 14a5 5 0 0 1 3.5 5",
@@ -143,9 +144,9 @@ export function toast(message, action) {
   setTimeout(() => node.remove(), action ? 8000 : 4000);
 }
 
-export function sheet(title, body, { actions = [], closeLabel, onclose } = {}) {
+export function sheet(title, body, { actions = [], closeLabel, onclose, class: kind = null } = {}) {
   const heading = h("h2", { id: "sheet-title" }, title);
-  const dialog = h("dialog", { "aria-labelledby": "sheet-title" },
+  const dialog = h("dialog", { "aria-labelledby": "sheet-title", class: kind },
     h("div", { class: "sheet-head" }, heading, iconButton("close", closeLabel, () => dialog.close())),
     h("div", { class: "sheet-body" }, body),
     actions.length ? h("div", { class: "sheet-foot" }, actions) : null);

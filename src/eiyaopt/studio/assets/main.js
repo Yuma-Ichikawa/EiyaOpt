@@ -7,7 +7,7 @@ import { results } from "./results.js";
 import { grids, sheetOf } from "./grid.js";
 import * as stage from "./stage.js";
 import { ACCEPT, attach, planPage } from "./autopilot.js";
-import { blank, canRedo, canUndo, change, initialLanguage, isCurved, isSmall, persist, state, travel } from "./store.js";
+import { blank, canRedo, canUndo, change, initialLanguage, isCurved, isSmall, persist, slim, state, travel } from "./store.js";
 
 const app = document.getElementById("app");
 const NAV = ["home", "plan", "model", "compare", "settings"];
@@ -45,7 +45,9 @@ function load(model, result = null) {
   state.tab = "answer";
   if (result) { state.result = result; state.stale = false; }
   go("model");
-  if (!result) scheduleSolve(0);
+  // Opening a model shows its plan. While it is edited, only small ones are solved at once.
+  const size = model.variables.length;
+  if (!result && state.settings.auto && size && size <= 3000) timer = setTimeout(solve, 0);
 }
 
 function nav() {
@@ -85,8 +87,11 @@ function page() {
   if (state.route === "connect") return connect(hooks);
   if (state.route === "settings") return settings(hooks);
   resultSlot = h("div", { class: "span-result" }, results(hooks));
-  return h("div", { class: "page grid" }, h("h1", { class: "visually-hidden" }, state.current.name),
-    h("div", { class: "span-model" }, editor(hooks)), resultSlot);
+  const model = h("div", { class: "span-model" }, editor(hooks));
+  // A model that is too large for a table leaves the space to its plan.
+  const large = !isSmall(state.current) && state.view === "table";
+  return h("div", { class: `page grid ${large ? "plan-first" : ""}` }, h("h1", { class: "visually-hidden" }, state.current.name),
+    large ? [resultSlot, model] : [model, resultSlot]);
 }
 
 function render() {
@@ -229,10 +234,9 @@ async function exportAs(form, extension) {
 }
 async function exportDocument(target) {
   try {
-    const { explanation, constraints, model, advice, calendar, ...result } = state.result || {};
     const current = state.result && !state.stale;
     const { content } = await api.call("/api/document", {
-      model: state.current, result: current ? result : null, target, lang: document.documentElement.lang,
+      model: state.current, result: current ? slim(state.result) : null, target, lang: document.documentElement.lang,
     });
     if (target === "html") await api.save(`${safeName()}.html`, content, "text/html");
     else if (target === "ics") await api.save(`${safeName()}.ics`, content, "text/calendar");

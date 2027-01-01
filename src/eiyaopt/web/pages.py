@@ -44,7 +44,7 @@ def mount(app: FastAPI, gate: Gate, *, in_window: bool, has_mcp: bool):
 
     @app.get("/api/templates")
     async def templates(lang: Literal["ja", "en"] = "en"):
-        return catalog(lang)
+        return catalog(lang, large=True)
 
     @app.get("/api/info", dependencies=[Depends(gate.guard)])
     async def info(request: Request):

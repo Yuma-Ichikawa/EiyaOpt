@@ -4,10 +4,16 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import Field
+from pydantic import ConfigDict, Field
 
 from ..schema import Problem, Result, Strict
 from ..schema import Request as Job
+
+
+class Given(Result):
+    """A result that comes back. What the server told about it, such as its picture, is ignored."""
+
+    model_config = ConfigDict(extra="ignore")
 
 
 class SolveRequest(Job):
@@ -34,14 +40,14 @@ class ModelRequest(Strict):
 
 class DocumentRequest(Strict):
     model: Problem
-    result: Result | None = None
+    result: Given | None = None
     target: Literal["xlsx", "html", "ics"]
     lang: Literal["ja", "en"] = "en"
 
 
 class AlternativesRequest(Strict):
     model: Problem
-    result: Result
+    result: Given
     count: int = Field(default=3, ge=1, le=10)
     within: float = Field(default=0.05, ge=0, le=1)
     time_limit: float = Field(default=5, gt=0, le=60)
@@ -92,7 +98,7 @@ class SafetyRequest(Strict):
 
 class WhyRequest(Strict):
     model: Problem
-    result: Result
+    result: Given
     name: str
     value: float | None = None
     time_limit: float = Field(default=10, gt=0, le=60)

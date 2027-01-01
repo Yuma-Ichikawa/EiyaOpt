@@ -147,7 +147,10 @@ def explain(p: Problem, r: Result, lang: str = "en") -> dict[str, Any]:
         )
         shown = [item for item in impact if item[0]][:3] or impact[:3]
         if shown:
-            names = t("、", ", ").join(f"{k} = {number(x)}" for _, k, x in shown)
+            kinds = {v.name: v.kind for v in p.variables}
+            names = t("、", ", ").join(
+                k if kinds.get(k) == "binary" else f"{k} = {number(x)}" for _, k, x in shown
+            )
             add("drivers", f"値への影響が大きいのは {names} です。", f"Main drivers: {names}.")
         table = rows(p, r.values)
         binding = [q for q in table if q["binding"] and q["op"] != "=="]

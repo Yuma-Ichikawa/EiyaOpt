@@ -21,7 +21,8 @@ export function editor({ refresh, changed }) {
   const switcher = segmented(t("viewAs"), [!curved && ["table", t("table")], ["text", t("formula")], ["json", t("json")]].filter(Boolean),
     curved ? view : state.view, value => { state.view = value; state.source = null; state.sourceError = ""; refresh(); });
   const body = view === "table" ? table(m, { refresh, changed })
-    : view === "large" ? h("p", { class: "secondary" }, t("largeModel", format(m.variables.length), format(m.constraints.length)))
+    : view === "large" ? h("div", { class: "stack" }, h("p", { class: "secondary" }, t("largeModel", format(m.variables.length), format(m.constraints.length))),
+      h("h3", null, `${t("goal")}: ${t(m.sense === "max" ? "maximize" : "minimize")}`), formula(m))
       : source(view, { refresh, changed });
   return h("section", { class: "card stack", "aria-label": t("model") },
     h("div", { class: "row spread row-wrap" }, h("h2", null, t("model")), switcher), body);
@@ -78,17 +79,18 @@ function nameCell(label, value, used, apply, key) {
   return h("th", { scope: "row" }, input);
 }
 
+const MOST_TERMS = 12;
 export function formula(m) {
   const node = h("p", { class: "formula" });
   const terms = [...Object.entries(m.objective).map(([k, c]) => [c, k]),
     ...(m.quadratic || []).map(q => [q.c, q.a === q.b ? `${q.a}²` : `${q.a} × ${q.b}`])].filter(([c]) => c);
   if (m.offset || !terms.length) terms.push([m.offset || 0, ""]);
-  terms.slice(0, 40).forEach(([c, name], i) => {
+  terms.slice(0, MOST_TERMS).forEach(([c, name], i) => {
     node.append(i ? (c < 0 ? " − " : " + ") : c < 0 ? "−" : "");
     if (Math.abs(c) !== 1 || !name) node.append(`${format(Math.abs(c), 6)} `);
     if (name) node.append(h("em", null, name));
   });
-  if (terms.length > 40) node.append(" …");
+  if (terms.length > MOST_TERMS) node.append(" + … ", h("span", { class: "secondary" }, t("moreChanges", terms.length - MOST_TERMS)));
   return node;
 }
 

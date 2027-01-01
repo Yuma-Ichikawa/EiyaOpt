@@ -195,6 +195,7 @@ def _explained(p: Problem, r: Result, lang: str) -> dict:
     out["explanation"] = insights.explain(p, r, lang)
     out["constraints"] = insights.rows(p, r.values) if r.values else []
     out["advice"] = insights.advise(p, lang)
+    out["picture"] = insights.picture(p, r.values)
     out["calendar"] = bool(r.values and calendars.events(p, r.values, calendars.next_monday()))
     return out
 

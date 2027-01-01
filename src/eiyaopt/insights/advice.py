@@ -81,6 +81,24 @@ _TEXTS = {
         "「{name}」の数の大きさが {factor:.0e} 倍も違います。単位を確認してください。",
     ),
 }  # fmt: skip
+_MANY = {  # the same remark about more than two things
+    "unused": (
+        "“{name}” and {count} more appear neither in the goal nor in a limit.",
+        "「{name}」ほか {count} 件は、目標にも条件にも出てきません。",
+    ),
+    "empty": (
+        "“{name}” and {count} more limit nothing: all their numbers are 0.",
+        "「{name}」ほか {count} 件の係数はすべて 0 で、何も制限していません。",
+    ),
+    "idle": (
+        "“{name}” and {count} more hold for every plan, so they change nothing.",
+        "「{name}」ほか {count} 件はどんな計画でも満たされるので、効いていません。",
+    ),
+    "units": (
+        "The numbers of “{name}” and {count} more differ by a factor of {factor:.0e}. Check the units.",
+        "「{name}」ほか {count} 件の数の大きさが {factor:.0e} 倍も違います。単位を確認してください。",
+    ),
+}
 _SERIOUS = ("impossible", "endless")
 
 
@@ -104,13 +122,21 @@ def advise(p: Problem, lang: str = "en", *, most: int = 6) -> list[dict[str, Any
         if sizes and max(sizes) / min(sizes) >= 1e7:
             found.append(("units", {"name": row.name, "factor": max(sizes) / min(sizes)}))
     found.sort(key=lambda q: q[0] not in _SERIOUS)
+    texts, short = {}, []
+    for kind, more in found:
+        count = sum(k == kind for k, _ in found) - 1
+        if kind in _MANY and count > 1:
+            if kind in texts:
+                continue
+            texts[kind], more = _MANY[kind], more | {"count": count}
+        short.append((kind, more, texts.get(kind, _TEXTS[kind])))
     language = 1 if lang == "ja" else 0
     return [
         {
             "kind": kind,
             "serious": kind in _SERIOUS,
             "name": more["name"],
-            "text": _TEXTS[kind][language].format(**more),
+            "text": text[language].format(**more),
         }
-        for kind, more in found[:most]
+        for kind, more, text in short[:most]
     ]

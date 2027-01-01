@@ -8,6 +8,7 @@ import { countTo, seal } from "./brand.js";
 import { samples } from "./samples.js";
 import { withAI } from "./pages.js";
 import { bar, plan } from "./grid.js";
+import { pictureOf } from "./pictures.js";
 
 export const ACCEPT = ".csv,.tsv,.xlsx,.xlsm,.docx,.pdf,.txt,.md,.png,.jpg,.jpeg,.webp";
 const draft = { goal: "", files: [] };
@@ -219,6 +220,7 @@ function finished(run, hooks) {
         button(t("newPlan"), () => { state.plan = null; draft.goal = ""; draft.files = []; hooks.go("home"); }, { icon: "plus" }))),
     h("div", { class: "grid" },
       h("div", { class: "span-main stack" }, solved ? headline(out) : impossible(out),
+        solved && r.picture && h("section", { class: "card" }, pictureOf(r.picture)),
         solved && out.groups.map(g => plan(g, r.values, new Set(run.read?.tables.flatMap(x => x.numbers)))).filter(Boolean)),
       h("div", { class: "span-side stack" }, solved && saved(out), solved && usage(out.impact), reading(out, run), followUp(run, hooks))));
 }

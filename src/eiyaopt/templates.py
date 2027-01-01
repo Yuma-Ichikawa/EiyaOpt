@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from functools import cache
 
+from . import showcase
 from .text import parse
 
 # (id, symbol, Japanese title, summary, text, English title, summary, text)
@@ -200,8 +201,9 @@ stock: 900 exp(0.01 blue - 0.05 red) + 1400 exp(0.01 red - 0.05 blue) <= 420
 
 
 @cache
-def catalog(lang: str = "en") -> list[dict]:
-    """Templates with their parsed models, in display order."""
+def catalog(lang: str = "en", *, large: bool = False) -> list[dict]:
+    """Templates with their parsed models, in display order. The large ones come first. They
+    have too many rows to be read, by people or by assistants."""
     out = []
     for ident, symbol, *rest in _SOURCES:
         title, summary, source = rest[:3] if lang == "ja" else rest[3:]
@@ -209,4 +211,13 @@ def catalog(lang: str = "en") -> list[dict]:
         out.append(
             {"id": ident, "symbol": symbol, "title": title, "summary": summary, "model": model}
         )
-    return out
+    if not large:
+        return out
+    first = []
+    for ident, symbol, *texts, build in showcase.MODELS:
+        title, summary = texts[:2] if lang == "ja" else texts[2:]
+        model = build(lang == "ja").model_dump()
+        first.append(
+            {"id": ident, "symbol": symbol, "title": title, "summary": summary, "model": model}
+        )
+    return first + out

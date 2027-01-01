@@ -16,16 +16,18 @@ from mcp.server import MCPServer
 from mcp.server.apps import Apps
 from mcp.server.mcpserver import Context
 from mcp.server.mcpserver.exceptions import ToolError
-from mcp_types import ToolAnnotations
+from mcp_types import CallToolResult, TextContent, ToolAnnotations
 from pydantic import BaseModel, Field
 
 from . import __version__, jobs
 from .insights import number
+from .insights.pictures import drawing, words
 from .schema import Problem, Result
 from .templates import catalog
 from .workers import Busy, WorkerFailed, Workers
 
 VIEW = "ui://eiyaopt/result.html"
+PICTURE = "eiyaopt/picture"
 _HERE = Path(__file__).parent
 _READ = ToolAnnotations(read_only_hint=True, destructive_hint=False, open_world_hint=False)
 
@@ -50,6 +52,10 @@ class Solution(BaseModel):
     zero_variables: int = 0
     bound: float | None = None
     gap: float | None = None
+    plan: list[str] = Field(
+        default_factory=list,
+        description="The plan in words: routes, machines, boxes or deliveries",
+    )
     explanation: dict[str, Any] = Field(default_factory=dict)
     constraints: list[dict[str, Any]] = Field(default_factory=list)
     shadow_prices: dict[str, float] = Field(default_factory=dict)
@@ -71,7 +77,8 @@ def _view() -> str:
     page = (_HERE / "studio" / "result-view.html").read_text(encoding="utf8")
     tokens = (_HERE / "studio" / "assets" / "tokens.css").read_text(encoding="utf8")
     seal = (_HERE / "studio" / "assets" / "seal.svg").read_text(encoding="utf8")
-    return page.replace("/*TOKENS*/", tokens).replace("<!--SEAL-->", seal.strip())
+    page = page.replace("/*TOKENS*/", tokens + drawing.STYLE)
+    return page.replace("<!--SEAL-->", seal.strip())
 
 
 class _Desk:
@@ -118,7 +125,7 @@ def _solving(apps: Apps, desk: _Desk):
         time_limit: Annotated[float, Field(gt=0, le=600, description="Seconds")] = 20,
         relative_gap: Annotated[float, Field(ge=0, le=1)] = 0,
         language: Lang = "en",
-    ) -> Solution:
+    ) -> Annotated[CallToolResult, Solution]:
         problem = (await desk.read(model))["model"]
         limit = desk.budget(time_limit)
 
@@ -131,14 +138,15 @@ def _solving(apps: Apps, desk: _Desk):
         r = await desk.ask(request, timeout=limit + 30, on_progress=progress)
         values = {k: v for k, v in r["values"].items() if abs(v) > 1e-9}
         shown = dict(sorted(values.items(), key=lambda kv: -abs(kv[1]))[:500])
-        rows = sorted(r["constraints"], key=lambda q: not q["binding"])[:200]
-        return Solution(
+        rows = sorted(r["constraints"], key=lambda q: not q["binding"])[:80]
+        answer = Solution(
             status=r["status"],
             objective=r["objective"],
             values={k: v for k, v in values.items() if k in shown},
             zero_variables=len(r["values"]) - len(values),
             bound=r["bound"],
             gap=r["gap"],
+            plan=words.describe(r["picture"])[:200],
             explanation=r["explanation"],
             constraints=rows,
             shadow_prices={
@@ -148,6 +156,13 @@ def _solving(apps: Apps, desk: _Desk):
             elapsed=r["elapsed"],
             model_name=problem["name"],
             sense=problem["sense"],
+        )
+        # The card in the chat shows the picture. The assistant has the same facts as numbers.
+        picture = drawing.draw(r["picture"], language)
+        return CallToolResult(
+            content=[TextContent(type="text", text=answer.model_dump_json())],
+            structured_content=answer.model_dump(),
+            _meta={PICTURE: picture} if picture else None,
         )
 
 

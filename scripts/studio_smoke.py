@@ -40,7 +40,7 @@ def open_page(browser, *, width=1366, height=900, language=None, picture=None, *
         saved = json.dumps({"settings": {k: v for k, v in chosen.items() if v}})
         page.add_init_script(f"localStorage.setItem('eiyaopt-studio', {json.dumps(saved)})")
     page.goto(URL)
-    expect(page.locator(".span-tile .tile")).to_have_count(8, timeout=15000)
+    expect(page.locator(".span-tile .tile")).to_have_count(12, timeout=15000)
     return page
 
 
@@ -297,6 +297,39 @@ def ground(browser):
     expect(value(page)).to_have_text("1.081", timeout=15000)
 
 
+def plans(browser):
+    """Plans that are drawn: routes on a map, tasks over time, full boxes."""
+    page = open_page(browser)
+    page.locator(".span-tile .tile", has_text="Delivery routes").click()
+    drawing = page.locator(".picture").first
+    expect(value(page)).to_have_text("182", timeout=20000)
+    expect(drawing.locator(".place")).to_have_count(13)
+    audit(page, "routes")
+    route = drawing.locator(".ways button").first
+    route.click()
+    expect(route).to_have_attribute("aria-pressed", "true")
+    expect(drawing.locator("[aria-live]")).to_contain_text("Depot → ")
+    assert drawing.locator("circle.dim").count() > 0
+    route.click()
+    expect(drawing.locator("circle.dim")).to_have_count(0)
+    drawing.get_by_role("button", name="Fill the window").click()
+    large = page.locator("dialog .picture")
+    expect(large.locator(".place")).to_have_count(13)
+    audit(page, "large routes")
+    page.keyboard.press("Escape")
+    expect(page.locator("dialog")).to_have_count(0)
+    page.context.close()
+
+    page = open_page(browser, width=390, height=844, language="ja")
+    for name, result, parts in (("工場の予定", "300", 15), ("引っ越し", "4", 12)):
+        page.evaluate("location.hash = 'home'")
+        page.locator(".span-tile .tile", has_text=name).click()
+        expect(value(page)).to_have_text(result, timeout=20000)
+        expect(page.locator(".picture .segment")).to_have_count(parts)
+        audit(page, name)
+    page.context.close()
+
+
 def guided(browser):
     page = open_page(browser)
     page.locator(".tile", has_text="Answer three questions").click()
@@ -415,6 +448,7 @@ def main():
             repair_and_compare,
             picture,
             ground,
+            plans,
             guided,
             assistant,
             autopilot,

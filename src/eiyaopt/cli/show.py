@@ -5,7 +5,8 @@ from __future__ import annotations
 import os
 import sys
 
-from ..insights import explain, number
+from ..insights import explain, number, picture
+from ..insights.pictures import words
 
 
 def painter():
@@ -29,8 +30,14 @@ def show(problem, r):
         mark = paint(tone, seal) + " Proven optimal" if seal else label.get(r.status, r.status)
         print(f"\n  {paint('1', number(r.objective))}   {mark}")
     print(f"  {story['headline']}\n")
+    lines = words.describe(picture(problem, r.values))
+    for line in lines[:40]:
+        print(f"  {line}")
+    if lines:
+        more = f"  and {len(lines) - 40} more.\n" if len(lines) > 40 else ""
+        print(f"{more}  Use --json for all values\n")
     shown = [(k, x) for k, x in r.values.items() if abs(x) > 1e-9] or list(r.values.items())
-    if shown:
+    if shown and not lines:
         width = min(40, max(len(k) for k, _ in shown[:40]))
         figures = [number(x) for _, x in shown[:40]]
         right = max(map(len, figures))
@@ -42,6 +49,8 @@ def show(problem, r):
             print(f"  and {len(shown) - 40} more. Use --json to see all")
         print()
     for point in story["points"]:
+        if lines and point["kind"] in ("drivers", "bottleneck"):
+            continue  # names of single decisions, which the lines above already explain
         print(f"  · {point['text']}")
     if hint := r.details.get("hint"):
         print(f"  · {hint}")

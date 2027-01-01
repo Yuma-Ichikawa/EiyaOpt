@@ -7,6 +7,7 @@ import { change, isCurved, isSmall, persist, state } from "./store.js";
 import { countTo, gauge, seal } from "./brand.js";
 import * as stage from "./stage.js";
 import { grids, matrix } from "./grid.js";
+import { pictureOf } from "./pictures.js";
 import { pin, pinned, questions, whyNot } from "./questions.js";
 
 const TONES = {
@@ -70,6 +71,9 @@ function picture(chart) {
 function finished(r, hooks) {
   const story = r.explanation;
   const model = r.model;
+  // What a picture shows needs no words. The names of its lines would only hide the rest.
+  const drawing = !state.stale && pictureOf(r.picture);
+  const points = drawing ? story.points.filter(p => !["drivers", "bottleneck"].includes(p.kind)) : story.points;
   const head = [
     h("div", { class: "row spread" }, h("h2", null, t("result")), statusChip(r.status)),
     state.stale && h("div", { class: "notice warn" }, h("div", null, t("stale")),
@@ -79,7 +83,8 @@ function finished(r, hooks) {
     isGround(model) && r.values && !state.stale && stage.wanted() ? landscape(model, r)
       : state.watched && !state.stale && stage.wanted() && stage.element(),
     h("p", { class: "strong" }, story.headline),
-    story.points.length ? h("ul", { class: "points" }, story.points.map(p =>
+    drawing,
+    points.length ? h("ul", { class: "points" }, points.map(p =>
       h("li", null, icon("info"), h("span", null, p.text)))) : null,
     r.advice?.length > 0 && !state.stale && h("ul", { class: "points", "aria-label": t("advice") }, r.advice.map(a =>
       h("li", { class: a.serious ? "strong" : "" }, icon(a.serious ? "warning" : "help"), h("span", null, a.text)))),
@@ -161,6 +166,7 @@ function answer(r, m, hooks) {
   const names = Object.keys(r.values);
   const { found, rest } = grids(names, r.values);
   const ask = name => whyNot(name, r, m, hooks);
+  if (r.picture && !state.stale) return list(names, r, m, ask);
   if (!found.length || state.asList) {
     return h("div", { class: "stack-tight" }, found.length > 0 && listing(true), list(names, r, m, ask));
   }
@@ -182,7 +188,7 @@ function list(names, r, m, ask) {
   const kinds = new Map(m.variables.map(v => [v.name, v.kind]));
   const straight = !isCurved(m) && !m.quadratic?.length; // only then every decision has a share
   return h("div", { class: "stack-tight" },
-    h("div", { class: "scroller" }, h("table", null,
+    h("div", { class: `scroller ${r.picture ? "short" : ""}` }, h("table", null,
       h("thead", null, h("tr", null, h("th", { scope: "col" }, t("name")), h("th", { scope: "col", class: "number" }, t("value")),
         h("th", { scope: "col" }, h("span", { class: "visually-hidden" }, t("graph"))),
         straight && h("th", { scope: "col", class: "number" }, t("contribution")))),
