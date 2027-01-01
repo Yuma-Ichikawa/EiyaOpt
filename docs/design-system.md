@@ -50,7 +50,7 @@ Below 600 px, the last three step down.
 
 ## Color and material
 
-Colors are named by role. Indigo is the accent: only things you can press or have selected use it. Good, warning and bad always come with an icon or a word. Charts use a separate pair of colors that was tested for color vision deficiencies.
+Colors are named by role. Indigo is the accent: only things you can press or have selected use it. Good, warning and bad always come with an icon or a word. Charts use a separate pair of colors, and pictures of plans a fixed row of eight.
 
 The sidebar, tab bar and toolbar controls are translucent and float above the content. Content itself stays on opaque cards, so text never sits on a moving background. “Reduce transparency” and “Increase contrast” make every surface opaque.
 
@@ -99,6 +99,19 @@ python scripts/studio_smoke.py   # real use in a browser at four widths, with th
 ## Plan page
 
 The page answers in the order in which people ask: what do I gain, what do I do, what limits me, how was it read. One number is large. Before is gray, after is blue, and both carry their value. A plan over two keys, such as people and days, is a grid, and a plan over one key is a list of bars. The result of a model shows the same grid when the names of its decisions hold two keys, as in `shift[Anna,Mon]`.
+
+## Pictures of plans
+
+A picture stands directly below the value and its sentence, before any list. It replaces words: remarks that only name its lines are left out.
+
+- Eight colors tell groups apart, always in the same order, and every group carries its name in a list or on the bar. They were tested for color vision deficiencies. More than eight groups share one color, and pressing or pointing at a group singles it out.
+- Names avoid each other and the lines. What finds no space appears under the pointer and in the table.
+- A text that does not fit into its bar is left out, never cut.
+- Lines are drawn once, when the result is new.
+- A picture opens in a large window, and every picture has its numbers as a table.
+- A map made from distances says that it is no street map.
+
+If a model is too large for the table of the editor, its plan takes the wide column and the model the narrow one.
 
 ## 3D stage
 

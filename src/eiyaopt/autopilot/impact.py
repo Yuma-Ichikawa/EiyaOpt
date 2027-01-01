@@ -2,15 +2,18 @@
 
 The plan is compared with the one in use today if the material contains it. Otherwise it is
 compared with what a careful person does without a solver: meet each requirement in turn with the
-cheapest option that is left, then add what pays most until something runs out.
+cheapest option that is left, then add what pays most until something runs out. Drivers go to the
+nearest stop that still fits.
 """
 
 from __future__ import annotations
 
 import math
+from itertools import pairwise
 
 import numpy as np
 
+from ..engines.structures import routes
 from ..matrix import Matrix
 from ..schema import Problem
 from ..verify import evaluate, verify
@@ -104,10 +107,54 @@ class _Hand:
                 self.raise_by(j, step)
 
 
+def _rounds(p: Problem, d) -> dict[str, float] | None:
+    """Routes as most people plan them: always to the nearest stop that still fits, or to the one
+    that closes first. When nothing fits any more, the next vehicle starts."""
+    n, kinds = len(d.cost) - 1, range(len(d.pause))
+    best, plan = math.inf, None
+    for urgent in (0.0, 0.3, 1.0):
+        left, rounds = set(range(1, n + 1)), []
+        while left and len(rounds) < d.most:
+            at, level, way = 0, [0] * len(d.pause), []
+            while True:
+                options = []
+                for j in left:
+                    then = [
+                        max((level[k] if at else 0) + int(d.pause[k, at, j]), int(d.low[k, j]))
+                        for k in kinds
+                    ]
+                    fits = all(
+                        then[k] <= min(int(d.high[k, j]), int(d.last[k, j])) for k in kinds
+                    )
+                    if fits and math.isfinite(d.cost[at, j]) and math.isfinite(d.cost[j, 0]):
+                        closes = min(float(d.high[k, j]) * d.unit[k] for k in kinds)
+                        key = (1 - urgent) * float(d.cost[at, j]) + urgent * closes
+                        options.append((key, j, then))
+                if not options:
+                    break
+                _, at, level = min(options)
+                way.append(at)
+                left.discard(at)
+            if not way:
+                break
+            rounds.append(way)
+        if left or len(rounds) < d.fewest:
+            continue
+        cost = sum(float(d.cost[a, b]) for w in rounds for a, b in pairwise([0, *w, 0]))
+        if cost < best:
+            best, plan = cost, rounds
+    if plan is None:
+        return None
+    values = d.values(p, plan)
+    return values if verify(p, values).valid else None
+
+
 def by_hand(p: Problem) -> dict[str, float] | None:
     """The plan of a person who decides one thing after the other. None if that leads nowhere."""
     if p.quadratic or p.definitions or sum(len(r.terms) for r in p.constraints) > _MAX_NONZEROS:
         return None
+    if deliveries := routes.recognize(p):
+        return _rounds(p, deliveries)
     hand = _Hand(p)
     hand.require()
     hand.improve()

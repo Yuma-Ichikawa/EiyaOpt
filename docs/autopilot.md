@@ -39,6 +39,8 @@ A language model can misread a sentence. EiyaOpt makes that visible.
 
 The recipe is a small part of Python and runs in an interpreter of its own. It cannot open files, use the network or reach anything else, and its time and memory are limited. Instructions hidden in a document can therefore do no harm beyond a wrong model.
 
+Routes need no special knowledge either. If a table holds the distances or times between places, the AI passes it on as it is, and EiyaOpt writes the limits for loads, arrival times and the way back.
+
 ## What you gain
 
 If your material contains today's plan, the result is compared with it, including the rules that today's plan breaks. Otherwise EiyaOpt builds the plan of a careful person without a solver: meet each requirement in turn with the cheapest option that is left, then add what pays most. Both values are calculated, never estimated by the AI.

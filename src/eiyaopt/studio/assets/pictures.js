@@ -6,6 +6,7 @@ import { format, t } from "./i18n.js";
 
 const TONES = 8; // colors that stay apart. More groups share one, and a press tells them apart
 const tone = (i, count) => (count <= TONES ? `tone-${i + 1}` : "tone-1");
+const stopsOf = way => { const n = way.places.length - 2; return n === 1 ? t("oneStop") : t("stopsCount", n); };
 const shown = new WeakSet(); // lines are drawn once, not on every repaint
 const TITLES = { trip: "pictureTrip", routes: "pictureRoutes", sites: "pictureSites", network: "pictureNetwork" };
 
@@ -106,7 +107,7 @@ function map(picture) {
       const color = tone(g, ways.length);
       if (!w.places) return s("g", { "data-group": g, class: color }, w.to.map(i => s("path", { class: "way thin", d: leg(w.site, i) })));
       const legs = w.places.slice(1).map((j, k) => [w.places[k], j]);
-      return s("g", { "data-group": g, class: color, "data-tip": what === "routes" ? `${t("route", g + 1)}\n${t("stopsCount", w.places.length - 2)}` : null },
+      return s("g", { "data-group": g, class: color, "data-tip": what === "routes" ? `${t("route", g + 1)}\n${stopsOf(w)}` : null },
         s("path", { class: `way ${fresh ? "drawn" : ""}`, pathLength: 1, d: `M${w.places.map(i => at[i].join(" ")).join("L")}` }),
         legs.map(([i, j]) => arrow(i, j, "way arrow")));
     });
@@ -147,7 +148,7 @@ function map(picture) {
     },
   }, ways.length <= TONES && h("i", { class: `swatch ${tone(g, ways.length)}` }),
   h("span", { class: "strong" }, w.places ? t("route", g + 1) : places[w.site].name),
-  h("span", { class: "secondary" }, t(w.places ? "stopsCount" : "servedCount", w.places ? w.places.length - 2 : w.to.length)),
+  h("span", { class: "secondary" }, w.places ? stopsOf(w) : t("servedCount", w.to.length)),
   h("span", { class: "number" }, format(w.cost, 2))))));
   const table = picture.lines
     ? numbers([t("sender"), t("receiver"), t("amount")], picture.lines.filter(l => l.value > 1e-7).map(l => [places[l.from].name, places[l.to].name, format(l.value)]))

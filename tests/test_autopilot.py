@@ -772,6 +772,9 @@ def test_routes_from_tables():
     first = next(w for w in ways if 5 in w["places"])["places"][1]
     assert r.values["arrive[School]"] <= 25 and first >= 1
     assert not built.hollow
+    assert recipe.idle(DELIVERIES, delivery_tables()) == ([], [])
+    without = DELIVERIES.replace(', closes={s["stop"]: s["closes"] for s in shops}', "")
+    assert recipe.idle(without, delivery_tables()) == ([], ["shops: closes"])
 
 
 @pytest.mark.parametrize(
@@ -824,3 +827,12 @@ def test_distances_in_other_forms():
     assert solve(recipe.build(same, tables).problem, time_limit=20).objective == expected
     with pytest.raises(recipe.RecipeError, match="table of distances"):
         recipe.build(DELIVERIES.replace("(drive, distances)", "(drive, 'km')"), tables)
+
+
+def test_routes_are_compared_with_the_nearest_stop_first():
+    p = recipe.build(DELIVERIES.replace("max=10", "max=14"), delivery_tables()).problem
+    r = solve(p, time_limit=20)
+    found = impact.compare(p, r.values)
+    assert found["kind"] == "by_hand" and verify(p, found["plan"]).valid
+    assert found["before"] >= found["best"] == r.objective
+    assert found["gain"] == pytest.approx(found["before"] - found["best"])

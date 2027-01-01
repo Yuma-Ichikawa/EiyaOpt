@@ -8,8 +8,8 @@
 
 **Solving**
 
-- Deliveries with loads and time windows have a method of their own (engine `routes`). Typical plans for 50 to 100 stops are proven in seconds to a minute. Earlier, 25 stops could stay open. It recognizes the usual ways to write such models.
-- Quadratic yes/no models are proven with semidefinite bounds (engine `semidefinite`): maximum cut, equal halves, dense groups, group assignment, quadratic assignment. Dense models with 100 decisions take seconds. Linear methods do not finish 40.
+- Deliveries with loads and time windows have a method of their own (engine `routes`). Plans with 50 stops are proven in about a second, and many with 100 in less than a minute. Earlier, 25 stops could stay open. It recognizes the usual ways to write such models.
+- Quadratic yes/no models are proven with semidefinite bounds (engine `semidefinite`): maximum cut, equal halves, dense groups, group assignment, quadratic assignment. All 190 problems with up to 150 decisions that we took from the Biq Mac Library are proven within a minute each. Before, dense models with 40 decisions stayed open.
 - Portfolios with few positions and regressions with few variables (engine `selection`): hundreds of candidates in about a second.
 - Opening sites without capacities (engine `location`): 1,000 customers and 250 sites in about five seconds.
 - Round trips are proven with a linear program over edges, for 250 cities in seconds.
@@ -21,6 +21,8 @@
 
 - The Studio draws what a plan is about: routes and round trips on a map, schedules as bars over time, full boxes, who supplies whom, flows in a network. Press a route to see its stops, or open the picture in a large window.
 - The same pictures are part of reports, notebooks and the card in AI chats. In a terminal and for assistants, the plan is written out: `Depot → School → Bakery → Depot`.
+- Deliveries can be planned from documents: hand over a table of stops and a table of driving times. The plan is compared with the usual way of always driving to the nearest stop.
+- `m.draw(plan)` shows the picture in a notebook and saves it as a page.
 - Four new examples: delivery routes, a workshop schedule, a shift plan, moving house.
 - Large models show their plan first and wide. Opening a model solves it.
 - Remarks about many similar limits are one line.

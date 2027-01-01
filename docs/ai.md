@@ -31,7 +31,7 @@ If you use the desktop app without Python, replace `eiyaopt` with `/Applications
 
 | Name | What it does |
 | --- | --- |
-| `solve_optimization` | Solves a model. Returns the plan, the limits without room and an explanation, and reports progress on the way |
+| `solve_optimization` | Solves a model. Returns the plan, in words as well if it consists of routes, tasks or boxes, the limits without room and an explanation, and reports progress on the way |
 | `check_model` | Reads a model without solving it. Returns its size, a tidy version and a link that opens it in the Studio |
 | `suggest_relaxation` | If no plan exists, finds which limits to relax, and by how much |
 | `compare_scenarios` | Solves several variants of one model |
@@ -44,7 +44,7 @@ If you use the desktop app without Python, replace `eiyaopt` with `/Applications
 | `list_examples` | Small models for common situations |
 | `submit_job`, `job_status`, `cancel_job` | Queue runs that take minutes or longer. Not available on shared servers |
 
-Clients that support [MCP Apps](https://github.com/modelcontextprotocol/ext-apps) show the result as an interactive view inside the chat. If a model contains a mistake, the reply names the line and the reason, so the assistant can repair it.
+Clients that support [MCP Apps](https://github.com/modelcontextprotocol/ext-apps) show the result as a card inside the chat, with a map, a schedule or full boxes where that fits. If a model contains a mistake, the reply names the line and the reason, so the assistant can repair it.
 
 ## Without MCP
 

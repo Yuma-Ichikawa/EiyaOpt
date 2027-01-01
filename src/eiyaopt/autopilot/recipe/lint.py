@@ -69,6 +69,10 @@ def unfounded(code: str, sources: str, tables: list[Table]) -> list[str]:
     return out
 
 
+# Functions that read every column of a table they are given.
+_WHOLE = ("columns", "clock", "distance", "dict")
+
+
 def idle(code: str, tables: list[Table]) -> tuple[list[str], list[str]]:
     """Tables that a recipe never touches, and columns that play no part."""
     names, words, looped, dynamic = set(), set(), set(), False
@@ -79,7 +83,7 @@ def idle(code: str, tables: list[Table]) -> tuple[list[str], list[str]]:
             words.add(node.value)
         elif isinstance(node, ast.Subscript):
             dynamic |= not isinstance(node.slice, (ast.Constant, ast.Tuple, ast.Slice))
-        elif isinstance(node, ast.Call) and getattr(node.func, "id", "") == "columns":
+        elif isinstance(node, ast.Call) and getattr(node.func, "id", "") in _WHOLE:
             looped |= {a.id for a in node.args if isinstance(a, ast.Name)}
     unused = [t.name for t in tables if t.name not in names]
     if dynamic:  # row[site] reaches the columns whose names are values of another table
