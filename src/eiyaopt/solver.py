@@ -32,6 +32,15 @@ def _special(p: Problem, o: Options, deadline: float, context):
         options = {}
         if key == "tour":
             options = {k: context[k] for k in ("cancel", "emit")} | {"threads": o.threads}
+        if key == "location":
+
+            def solve_rest(q: Problem, begin, until, emit):
+                inner = context | {"emit": emit, "on_view": None}
+                small = o.model_copy(update={"engine": "auto", "relative_gap": 0.0})
+                plan = None if begin is None else [begin[v.name] for v in q.variables]
+                return race.run(q, small, until, **inner, begin=plan)
+
+            options = {"emit": context["emit"], "solve_rest": solve_rest}
         if key == "coloring":
             options = {"cancel": context["cancel"], "threads": o.threads}
         try:

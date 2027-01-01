@@ -43,6 +43,7 @@ Engine = Literal[
     "parity",
     "packing",
     "tour",
+    "location",
     "coloring",
     "makespan",
     "stable",
