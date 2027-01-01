@@ -156,7 +156,8 @@ class Flat:
             self.cost, np.array(self.lb, float), np.array(self.ub, float),
             np.array(self.low, float), np.array(self.high, float), allowed,
             np.array(self.integral, np.uint8), np.array(self.codes, np.int32).reshape(-1),
-            np.array(self.powers, float), threads, seed, max(0.01, seconds), gap, draw,
+            np.array(self.powers, float), threads, seed, max(0.01, seconds), gap,
+            self.sign * self.offset, draw,
         )  # fmt: skip
 
     def values(self, x) -> dict[str, int | float]:

@@ -19,6 +19,7 @@
 #include "curvature.hpp"
 #include "rigor.hpp"
 #include "shrink.hpp"
+#include "switches.hpp"
 
 namespace eiya {
 
@@ -38,6 +39,7 @@ public:
         int threads = 1;
         std::uint64_t seed = 0;
         double seconds = 1e9, relative = 1e-6, absolute = 1e-7;
+        double offset = 0;  // constant of the goal, which counts for relative distances
         bool draw = false;
     };
     struct Found { std::vector<double> x; double value; };
@@ -45,6 +47,7 @@ public:
 
     Landscape land;
     Settings settings;
+    Switches switches;
     std::atomic<bool> stop{false};
     std::mutex news_mutex;
     std::deque<Found> found;
@@ -53,7 +56,7 @@ public:
     std::atomic<double> best{inf}, bound{-inf};
     std::atomic<bool> finished{false}, exhausted{false}, endless{false}, unlimited{false};
 
-    Spatial(Landscape l, Settings s) : land(std::move(l)), settings(s) { trace(), lattice(), records_.resize(land.base.n); }
+    Spatial(Landscape l, Settings s) : land(std::move(l)), settings(s), switches(land) { trace(), lattice(), records_.resize(land.base.n); }
     ~Spatial() { halt(); }
     void start() { main_ = std::thread([this] { run(); }); }
     void halt() {
@@ -139,7 +142,7 @@ private:
         const double v = best.load(std::memory_order_relaxed);
         return std::isfinite(v) ? v - room(v) : inf;
     }
-    double room(double v) const { return std::max(settings.absolute, settings.relative * std::fabs(v)); }
+    double room(double v) const { return std::max(settings.absolute, settings.relative * std::fabs(v + settings.offset)); }
     void draw(const Box& n, int state) {
         if (!settings.draw) return;
         std::lock_guard<std::mutex> lock(news_mutex);

@@ -3,9 +3,11 @@
 from importlib import resources
 
 import eiyaopt
-from eiyaopt import _core, _graph, _knapsack, _search, _spatial
+from eiyaopt import _core, _graph, _knapsack, _search, _selection, _spatial
 
-assert all((_core, _graph, _knapsack, _search, _spatial)), "the native kernels are missing"
+assert all((_core, _graph, _knapsack, _search, _selection, _spatial)), (
+    "the native kernels are missing"
+)
 files = resources.files("eiyaopt")
 for path in ("assistant.md", "py.typed", "studio/index.html", "studio/assets/main.js"):
     assert (files / path).is_file(), path

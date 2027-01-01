@@ -35,6 +35,7 @@ Engine = Literal[
     "highs",
     "cpsat",
     "spatial",
+    "selection",
     "knapsack",
     "assignment",
     "interval",

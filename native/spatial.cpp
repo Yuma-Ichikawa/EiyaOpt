@@ -22,9 +22,9 @@ PyObject* start(PyObject*, PyObject* args) {
     unsigned long long seed;
     int draw;
     PyObject *starts, *index, *value, *cost, *lb, *ub, *lo, *hi, *allowed, *integral, *ops, *powers;
-    if (!PyArg_ParseTuple(args, "iinnOOOOOOOOOOOOiKddp", &p.n, &p.m, &entries, &count, &starts, &index,
+    if (!PyArg_ParseTuple(args, "iinnOOOOOOOOOOOOiKdddp", &p.n, &p.m, &entries, &count, &starts, &index,
                           &value, &cost, &lb, &ub, &lo, &hi, &allowed, &integral, &ops, &powers,
-                          &o.threads, &seed, &o.seconds, &o.relative, &draw))
+                          &o.threads, &seed, &o.seconds, &o.relative, &o.offset, &draw))
         return nullptr;
     if (p.n < 1 || p.m < 0 || o.threads < 1 || o.threads > 256) {
         PyErr_SetString(PyExc_ValueError, "invalid size");

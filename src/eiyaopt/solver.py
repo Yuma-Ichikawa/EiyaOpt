@@ -8,7 +8,7 @@ from time import perf_counter
 
 from .engines import binary, goals, parts, race
 from .engines.rewrite import blocks, functions, products
-from .engines.solvers import cuopt, highs, spatial
+from .engines.solvers import cuopt, highs, selection, spatial
 from .engines.structures import SPECIAL, knapsack, qubo, recognize
 from .schema import Engine, Options, Problem, Result
 from .verify import evaluate, verify
@@ -102,6 +102,14 @@ def _dispatch(
                 return _dispatch(*args, split=False)
 
             return parts.run(p, pieces, o, deadline, context, solve_part)
+    if mip and p.quadratic and o.engine in ("auto", "portfolio", "selection"):
+        pairs = selection.recognize(p)
+        if pairs is not None:
+            return selection.run(p, pairs, o, deadline, **context)
+    if o.engine == "selection":
+        raise ValueError(
+            "This model does not have the structure that selection needs. Choose auto"
+        )
     if curved:
         return _curved(p, o, deadline, context)
     if mip:

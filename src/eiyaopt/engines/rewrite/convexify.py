@@ -19,6 +19,28 @@ def _lone(terms: dict[str, float]) -> str | None:
     return next(iter(terms)) if len(terms) == 1 and 1 in terms.values() else None
 
 
+def _switched(p: Problem) -> dict[str, float]:
+    """Variables that are zero unless a yes/no decision is taken, and their largest size."""
+    kinds = {v.name: v for v in p.variables}
+    sides: dict[tuple[str, str], dict[int, float]] = {}
+    for r in p.constraints:
+        if r.rhs or len(r.terms) != 2 or r.op == "==":
+            continue
+        for x, z in (r.terms, reversed(r.terms)):
+            if kinds[z].kind != "binary" or kinds[x].kind == "binary" or not r.terms[x]:
+                continue
+            upper = (r.terms[x] > 0) == (r.op == "<=")
+            sides.setdefault((x, z), {})[1 if upper else -1] = -r.terms[z] / r.terms[x]
+    out: dict[str, float] = {}
+    for (x, _), limit in sides.items():
+        low = limit.get(-1, 0.0 if kinds[x].lb == 0 else None)
+        high = limit.get(1, 0.0 if kinds[x].ub == 0 else None)
+        if low is not None and high is not None:
+            size = max(abs(low), abs(high))
+            out[x] = min(size, out.get(x, size))
+    return {k: size for k, size in out.items() if size}
+
+
 class _Work:
     def __init__(self, p: Problem):
         self.p = p
@@ -38,6 +60,7 @@ class _Work:
             if plain and all(sides) and defined.isdisjoint(sides):
                 self.parts[d.variable] = tuple(sorted(sides)), 0.0
         self.known = {pair: k for k, (pair, shift) in self.parts.items() if not shift}
+        self.switched = _switched(p)
 
     def variable(self, name: str) -> Expr:
         return Expr(self.made, {name: 1.0})
@@ -67,7 +90,7 @@ class _Work:
             key = (q.a, q.b) if q.a <= q.b else (q.b, q.a)
             quadratic[key] = quadratic.get(key, 0.0) + sign * q.c
         linear = {k: sign * c for k, c in p.objective.items()}
-        found, products, linear, constant = squares.complete(quadratic, linear)
+        found, products, linear, constant = squares.complete(quadratic, linear, self.switched)
         mixed = {k for a, b in products if a != b for k in (a, b)}
         total = dict(linear)
 
@@ -99,7 +122,7 @@ class _Work:
             if shift:
                 linear[pair[0]] = linear.get(pair[0], 0.0) + 2 * c * shift
                 constant += c * shift * shift
-        found, products, linear, moved = squares.complete(quadratic, linear)
+        found, products, linear, moved = squares.complete(quadratic, linear, self.switched)
         if not any(len(form) > 1 for _, form, _ in found):
             return r
         total = dict(linear)

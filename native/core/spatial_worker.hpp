@@ -164,6 +164,7 @@ struct Spatial::Worker {
                         kept.push_back(l), states.push_back(eiya::basic), more = true;
                 };
                 support(c, n.b, x, add);
+                if (c.op != Op::product) s.switches.support(c, n.b, x, add);
                 if (c.op != Op::product && std::isfinite(s.base_[c.a]))
                     between(c, n.b.lb[c.a], n.b.ub[c.a], x[c.a], s.base_[c.a], add);
             }

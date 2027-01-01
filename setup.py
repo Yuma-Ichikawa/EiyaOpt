@@ -55,6 +55,7 @@ setup(
         extension("_graph", "graph.cpp", flags),
         extension("_core", "core.cpp", flags),
         extension("_spatial", "spatial.cpp", flags),
+        extension("_selection", "selection.cpp", flags),
     ],
     options={"bdist_wheel": {"py_limited_api": "cp311"}} if stable else {},
 )
