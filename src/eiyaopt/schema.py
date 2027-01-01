@@ -44,6 +44,7 @@ Engine = Literal[
     "packing",
     "tour",
     "location",
+    "routes",
     "coloring",
     "makespan",
     "stable",

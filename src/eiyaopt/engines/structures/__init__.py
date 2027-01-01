@@ -17,6 +17,7 @@ from . import (
     packing,
     parity,
     qubo,
+    routes,
     tour,
 )
 
@@ -29,6 +30,7 @@ SPECIAL = {
     "parity": (parity.recognize, parity.run),
     "packing": (packing.recognize, packing.run),
     "tour": (tour.recognize, tour.run),
+    "routes": (routes.recognize, routes.run),
     "location": (location.recognize, location.run),
     "coloring": (graphs.recognize_coloring, graphs.run_coloring),
     "makespan": (makespan.recognize, makespan.run),

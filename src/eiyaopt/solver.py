@@ -32,7 +32,7 @@ def _special(p: Problem, o: Options, deadline: float, context):
         options = {}
         if key == "tour":
             options = {k: context[k] for k in ("cancel", "emit")} | {"threads": o.threads}
-        if key == "location":
+        if key in ("location", "routes"):
 
             def solve_rest(q: Problem, begin, until, emit):
                 inner = context | {"emit": emit, "on_view": None}
@@ -41,6 +41,8 @@ def _special(p: Problem, o: Options, deadline: float, context):
                 return race.run(q, small, until, **inner, begin=plan)
 
             options = {"emit": context["emit"], "solve_rest": solve_rest}
+            if key == "routes":
+                options |= {"cancel": context["cancel"], "threads": o.threads}
         if key == "coloring":
             options = {"cancel": context["cancel"], "threads": o.threads}
         try:
