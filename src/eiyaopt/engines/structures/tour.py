@@ -9,6 +9,11 @@ and Or-opt give a tour, CP-SAT's circuit constraint improves it and proves the b
 
 from __future__ import annotations
 
+import itertools
+import math
+import os
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from time import perf_counter
 
@@ -18,7 +23,13 @@ from ...matrix import common_step
 from ...schema import Problem, Result
 from ...verify import dot
 from ..solvers import cpsat
+from . import circuit
 from .knapsack import Unsupported
+
+try:
+    from eiyaopt import _tour
+except ImportError:
+    _tour = None
 
 
 @dataclass(frozen=True)
@@ -191,6 +202,91 @@ def _start(cost, deadline, seed):
     return best, value
 
 
+def _same_both_ways(cost: np.ndarray, top: float) -> bool:
+    """Every pair exists and costs the same in both directions."""
+    return bool((cost <= top).sum() >= len(cost) * (len(cost) - 1) and (cost == cost.T).all())
+
+
+class _Trip:
+    """The best trip and the best bound so far, in whole units."""
+
+    def __init__(self, cost: np.ndarray, top: float, deadline: float, threads: int, tell):
+        self.cost, self.top, self.deadline, self.threads = cost, top, deadline, threads
+        self.tell, self.tour, self.value, self.bound = tell, None, math.inf, -math.inf
+
+    def length(self, tour) -> float:
+        return float(self.cost[tour, np.roll(tour, -1)].sum())
+
+    def offer(self, tour):
+        value = self.length(tour)
+        if value < self.value and value <= self.top * len(tour):
+            self.tour, self.value = tour, value
+            self.report()
+
+    def report(self, bound: float | None = None):
+        if bound is not None:
+            self.bound = max(self.bound, bound)
+        if self.tour is not None and math.isfinite(self.bound):
+            self.tell(self.value, min(self.value, self.bound))
+
+    @property
+    def done(self) -> bool:
+        return math.ceil(self.bound - 1e-6) >= self.value
+
+    def search(self, order_by: np.ndarray, seconds: float, seed: int, threads: int = 0):
+        """Several searches at once, over the cities that order_by calls near."""
+        n = len(self.cost)
+        whole = np.ascontiguousarray(
+            np.where(self.cost <= self.top, self.cost, 4 * n * (self.top + 1))
+        )
+        whole = whole.astype(np.int64)
+        near = np.argsort(order_by + np.diag(np.full(n, np.inf)), axis=1)[:, : min(10, n - 1)]
+        near = np.ascontiguousarray(near.astype(np.int32))
+        start = np.arange(n) if self.tour is None else self.tour
+        start = np.ascontiguousarray(start.astype(np.int32))
+
+        def one(k):
+            _, raw = _tour.improve(n, near.shape[1], whole, near, start, seconds, seed + k)
+            return np.frombuffer(raw, np.int32).copy()
+
+        threads = threads or self.threads
+        with ThreadPoolExecutor(threads) as pool:
+            for tour in pool.map(one, range(threads)):
+                self.offer(tour)
+
+    def prove(self, cancel=None) -> bool:
+        """Bound the length, remove hopeless pairs, and search the rest. True if it is settled."""
+        budget = perf_counter() + 0.6 * (self.deadline - perf_counter())
+        _, through, lp = circuit.tighten(self.cost, self.tour, self.value, budget, self.report)
+        if through is None:
+            return False
+        if self.done:
+            return True
+        # The prices show which cities belong together.
+        seconds = min(0.002 * len(self.cost), 0.1 * (self.deadline - perf_counter()))
+        self.search(through, seconds, 100)
+        stop = threading.Event()
+
+        def go_on():
+            for seed in itertools.count(1000, 1000):
+                if stop.is_set() or self.threads < 2:
+                    return
+                self.search(through, 0.5, seed, self.threads - 1)
+
+        helper = threading.Thread(target=go_on, daemon=True)
+        helper.start()
+        try:
+            _, final = circuit.branch(
+                lp, through, lambda: self.value, self.deadline, self.report, self.offer
+            )
+        finally:
+            stop.set()
+            helper.join()
+        if final:
+            self.bound = self.value
+        return final
+
+
 def _none() -> Result:
     return Result(status="infeasible", engine="tour", message="No route visits every stop")
 
@@ -214,11 +310,32 @@ def run(p: Problem, data: _Tour, deadline: float, *, threads=0, cancel=None, emi
     cost = np.full((n, n), float(forbidden))
     for (i, j), c in whole.items():
         cost[i, j] = c
-    left = deadline - perf_counter()
-    tour, value = _start(cost, perf_counter() + min(0.08 * left, 0.004 * n), 0)
-    if value >= forbidden - top * n:
-        tour = None
+    threads = threads or min(8, os.cpu_count() or 1)
 
+    def tell(best, bound):
+        if emit:
+            best, bound = (sign * v * unit + p.offset for v in (best, bound))
+            gap = abs(best - bound) / max(1e-10, abs(best))
+            emit({"t": round(perf_counter() - began, 3), "objective": best, "bound": bound,
+                  "gap": gap, "source": "circuit"})  # fmt: skip
+
+    began = perf_counter()
+    trip = _Trip(cost, top, deadline, threads, tell)
+    left = deadline - began
+    settled = False
+    symmetric = n >= 8 and _tour is not None and _same_both_ways(cost, top)
+    if symmetric and (cost[cost <= top] >= 0).all():
+        trip.search(cost, min(0.05 * left, 0.002 * n), 0)
+        settled = trip.tour is not None and trip.prove(cancel)
+    else:
+        found, value = _start(cost, began + min(0.08 * left, 0.004 * n), 0)
+        if value < forbidden - top * n:
+            trip.offer(found)
+    if settled:
+        return _answer(p, data, trip.tour, sign, unit, None, n)
+    if trip.tour is not None and perf_counter() > deadline - 0.1:
+        return _answer(p, data, trip.tour, sign, unit, trip.bound, n)
+    tour = trip.tour
     cp_model = cpsat.cp_model
     model = cp_model.CpModel()
     arcs = {ij: model.new_bool_var("") for ij in whole}
@@ -235,18 +352,10 @@ def run(p: Problem, data: _Tour, deadline: float, *, threads=0, cancel=None, emi
     solver = cp_model.CpSolver()
     solver.parameters.num_workers = threads
     solver.parameters.max_time_in_seconds = max(0.05, deadline - perf_counter())
-    began = perf_counter()
-
-    def tell(best, bound):
-        if emit:
-            best, bound = (sign * v * unit + p.offset for v in (best, bound))
-            gap = abs(best - bound) / max(1e-10, abs(best))
-            emit({"t": round(perf_counter() - began, 3), "objective": best, "bound": bound,
-                  "gap": gap, "source": "circuit"})  # fmt: skip
 
     class Watch(cp_model.CpSolverSolutionCallback):
         def on_solution_callback(self):
-            tell(self.objective_value, self.best_objective_bound)
+            tell(self.objective_value, max(trip.bound, self.best_objective_bound))
 
     with cpsat.stopping(solver, cancel):
         status = solver.solve(model, Watch())
@@ -254,29 +363,43 @@ def run(p: Problem, data: _Tour, deadline: float, *, threads=0, cancel=None, emi
         return _none()
     if status in (cp_model.OPTIMAL, cp_model.FEASIBLE):
         following = {i: j for (i, j), v in arcs.items() if solver.boolean_value(v)}
-    elif tour is not None:
-        following = dict(chosen)
-    else:
+        order, city = [], n - 1
+        for _ in range(n):
+            order.append(city)
+            city = following[city]
+        trip.offer(np.array(order))
+    if trip.tour is None:
         return Result(status="limit", engine="tour", message="The time limit was reached")
+    done = status == cp_model.OPTIMAL
+    bound = None if done else max(trip.bound, solver.best_objective_bound)
+    return _answer(p, data, trip.tour, sign, unit, bound, n)
+
+
+def _answer(p: Problem, data: _Tour, tour, sign, unit, bound, n: int) -> Result:
+    """The result for a round trip. Without a bound it is proven."""
+    order = np.roll(tour, -int(np.flatnonzero(tour == n - 1)[0])).tolist()
     values = {v.name: 0 for v in p.variables}
-    city = n - 1
-    for position in range(n):
+    for position, (city, after) in enumerate(zip(order, order[1:] + order[:1], strict=True)):
         if data.order[city] is not None:
             values[data.order[city]] = data.first + position - 1
-        values[data.arcs[city, following[city]]] = 1
-        city = following[city]
+        values[data.arcs[city, after]] = 1
     objective = dot(p.objective, values, p.offset)
-    done = status == cp_model.OPTIMAL
-    bound = objective if done else sign * solver.best_objective_bound * unit + p.offset
+    done = bound is None
+    limit = objective if done else sign * bound * unit + p.offset
     return Result(
         status="optimal" if done else "feasible",
         engine="tour",
         values=values,
         objective=objective,
-        bound=bound,
-        gap=0.0 if done else abs(objective - bound) / max(1e-10, abs(objective)),
+        bound=limit,
+        gap=0.0 if done else abs(objective - limit) / max(1e-10, abs(objective)),
         message="Found the shortest tour"
         if done
         else "Found a feasible solution. Optimality is not proven",
-        details={"method": "circuit", "cities": n},
+        details={"method": "circuit", "cities": n, "picture": _picture(p, data, order)},
     )
+
+
+def _picture(p: Problem, data: _Tour, order: list[int]) -> dict:
+    """The stops in their order, for a drawing of the trip."""
+    return {"kind": "trip", "order": order}

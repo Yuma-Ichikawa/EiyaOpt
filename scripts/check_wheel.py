@@ -3,9 +3,9 @@
 from importlib import resources
 
 import eiyaopt
-from eiyaopt import _core, _graph, _knapsack, _search, _selection, _spatial
+from eiyaopt import _core, _graph, _knapsack, _search, _selection, _spatial, _tour
 
-assert all((_core, _graph, _knapsack, _search, _selection, _spatial)), (
+assert all((_core, _graph, _knapsack, _search, _selection, _spatial, _tour)), (
     "the native kernels are missing"
 )
 files = resources.files("eiyaopt")
