@@ -20,6 +20,10 @@ eiyaopt serve --open
 
 Without a token, the service answers only requests from this computer that are addressed to `localhost` or `127.0.0.1`. With a token, the Studio asks for it once and keeps it until you close the tab.
 
+**What leaves your computer.** Nothing by itself. Documents go to the AI you choose, and only if it runs elsewhere. “Check for updates” asks GitHub for the number of the latest version, when you press it or if you switch it on. A shared server does not offer it.
+
+**Where your work is kept.** The Studio keeps models, plans and settings in the browser. The apps keep them in a file: `~/Library/Application Support/EiyaOpt/studio/state.json` on a Mac, `%LOCALAPPDATA%\EiyaOpt\studio\state.json` on Windows. “Clear saved data” in the settings empties both.
+
 ## Docker Compose
 
 You need Linux, Docker Engine and Compose v2. The token must be at least 32 printable ASCII characters without spaces. In production, inject it from your secret store.

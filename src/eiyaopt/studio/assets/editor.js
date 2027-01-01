@@ -13,19 +13,85 @@ const unique = (base, used) => {
 const rekey = (terms, from, to) =>
   Object.fromEntries(Object.entries(terms).map(([k, v]) => [k === from ? to : k, v]));
 
-export function editor({ refresh, changed }) {
+// Put the cursor into a cell, ready to type over what is there.
+export function focusCell(key) {
+  const cell = document.querySelector(`[data-cell="${key}"]`);
+  cell?.focus();
+  cell?.select?.();
+  return cell;
+}
+
+// Enter and the arrows move through a table as in a spreadsheet. Leaving a cell can draw the
+// whole table again, so the next cell is looked up afterwards, also for Tab.
+function move(event) {
+  const { target, key, shiftKey } = event;
+  const at = target.dataset.cell;
+  if (!at || event.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
+  if (key === "Tab") {
+    const places = () => [...document.getElementById("content").querySelectorAll("button:not(:disabled), input, select, textarea, summary, a[href]")];
+    const step = shiftKey ? -1 : 1;
+    const here = list => list.findIndex(x => x.dataset.cell === at);
+    if (!places()[here(places()) + step]) return;
+    event.preventDefault();
+    target.blur();
+    const list = places();
+    const next = list[here(list) + step];
+    next.focus();
+    return;
+  }
+  const step = { Enter: shiftKey ? -1 : 1, ArrowDown: 1, ArrowUp: -1 }[key];
+  if (!step || target.tagName === "SELECT") return;
+  event.preventDefault();
+  const [kind, row, column] = at.split(":");
+  target.blur();
+  if (!focusCell(`${kind}:${Number(row) + step}:${column}`)) focusCell(at);
+}
+
+export function editor({ refresh, refreshResult, changed }) {
   const m = state.current;
   const small = isSmall(m);
   const curved = isCurved(m);
   const view = state.view !== "table" ? state.view : curved ? "text" : small ? "table" : "large";
   const switcher = segmented(t("viewAs"), [!curved && ["table", t("table")], ["text", t("formula")], ["json", t("json")]].filter(Boolean),
-    curved ? view : state.view, value => { state.view = value; state.source = null; state.sourceError = ""; refresh(); });
+    curved ? view : state.view, value => {
+      const unfinished = state.sourceError && { view, source: state.source };
+      const back = state.sourceError;
+      state.view = value; state.source = null; state.sourceError = "";
+      if (state.result) state.stale = JSON.stringify(state.result.model) !== JSON.stringify(state.current);
+      refresh();
+      if (unfinished) toast(t("brokenDropped"), { label: t("undo"), run: () => { Object.assign(state, unfinished, { sourceError: back, stale: Boolean(state.result) }); refresh(); } });
+    });
   const body = view === "table" ? table(m, { refresh, changed })
-    : view === "large" ? h("div", { class: "stack" }, h("p", { class: "secondary" }, t("largeModel", format(m.variables.length), format(m.constraints.length))),
-      h("h3", null, `${t("goal")}: ${t(m.sense === "max" ? "maximize" : "minimize")}`), formula(m))
-      : source(view, { refresh, changed });
+    : view === "large" ? overview(m) : source(view, { refreshResult, changed });
   return h("section", { class: "card stack", "aria-label": t("model") },
     h("div", { class: "row spread row-wrap" }, h("h2", null, t("model")), switcher), body);
+}
+
+// A large model in a few lines: what kinds of decisions and limits there are, and how many.
+function overview(m) {
+  // Names such as drive[Depot,Bakery] tell what the keys are. “leave Bakery” then belongs to “leave …”.
+  const keys = new Set(m.variables.flatMap(v => v.name.match(/\[(.+)\]$/)?.[1].split(/\s*,\s*/) ?? []));
+  const family = name => name.match(/^(.+?)\[/)?.[1]
+    ?? name.split(/(\s+|[:→,_·・])/).map(x => (keys.has(x) || /^\d+$/.test(x) ? "…" : x)).join("").replace(/\d+$/, "…");
+  const count = (list, kindOf) => {
+    const groups = new Map();
+    for (const x of list) {
+      const id = `${family(x.name) || "…"}\n${kindOf(x)}`;
+      const g = groups.get(id) || { first: x.name, count: 0 };
+      g.count += 1;
+      groups.set(id, g);
+    }
+    return [...groups].map(([id, g]) => [...id.split("\n"), g]).sort((a, b) => b[2].count - a[2].count);
+  };
+  const MOST = 12;
+  const list = (title, rows) => h("div", { class: "stack-tight" }, h("h3", null, title),
+    h("div", { class: "scroller" }, h("table", null, h("tbody", null, rows.slice(0, MOST).map(([name, kind, g]) => h("tr", null,
+      h("th", { scope: "row", title: g.first }, g.count > 1 ? name : g.first), h("td", { class: "secondary" }, kind), h("td", { class: "number strong" }, format(g.count))))))),
+    rows.length > MOST && h("p", { class: "footnote secondary" }, t("moreChanges", format(rows.length - MOST))));
+  const signs = { "<=": "≤", ">=": "≥", "==": "=" };
+  return h("div", { class: "stack" }, h("p", { class: "secondary" }, t("largeModel", format(m.variables.length), format(m.constraints.length))),
+    h("p", null, h("span", { class: "strong" }, `${t("goal")}: `), t(m.sense === "max" ? "maximize" : "minimize")),
+    list(t("decisions"), count(m.variables, v => t(v.kind))), list(t("limits"), count(m.constraints, c => signs[c.op])));
 }
 
 function commit(edit, { refresh, changed }, structural = false) {
@@ -99,9 +165,10 @@ function table(m, hooks) {
   const names = new Set(m.variables.map(v => v.name));
   const rowNames = new Set(m.constraints.map(c => c.name));
   const preview = h("div", null, formula(m));
-  const act = (edit, structural) => {
+  const act = (edit, structural, then) => {
     commit(edit, hooks, structural);
     preview.replaceChildren(formula(state.current));
+    if (then) focusCell(then);
   };
   const setTerm = (terms, name, value) => { if (value) terms[name] = value; else delete terms[name]; };
 
@@ -123,14 +190,14 @@ function table(m, hooks) {
     return null;
   };
 
-  const variables = h("table", { class: "sheet-table", onpaste: event => paste(event, hooks) },
+  const variables = h("table", { class: "sheet-table", onpaste: event => paste(event, hooks), onkeydown: move },
     h("caption", { class: "visually-hidden" }, t("decisions")),
     h("thead", null, h("tr", null, [t("name"), t("kind"), t("lower"), t("upper"), t("effect"), ...goals.map(g => t("effectOn", g.name))].map((x, i) =>
       h("th", { scope: "col", class: i > 1 ? "number" : "" }, x)), actions())),
     h("tbody", null, m.variables.map((v, i) => h("tr", null,
       nameCell(t("fieldOf", v.name, t("name")), v.name, names, to => rename(v.name, to), `v:${i}:0`),
       h("td", null, h("select", {
-        "aria-label": t("fieldOf", v.name, t("kind")), value: v.kind,
+        "aria-label": t("fieldOf", v.name, t("kind")), value: v.kind, "data-cell": `v:${i}:1`,
         onchange: event => act(n => {
           const q = n.variables[i];
           if (event.target.value === "binary") { q.lb = 0; q.ub = 1; }
@@ -152,7 +219,7 @@ function table(m, hooks) {
         n.quadratic = (n.quadratic || []).filter(q => q.a !== v.name && q.b !== v.name);
       }, true), { disabled: m.variables.length === 1 }))))));
 
-  const limits = h("table", { class: "sheet-table", onpaste: event => paste(event, hooks) },
+  const limits = h("table", { class: "sheet-table", onpaste: event => paste(event, hooks), onkeydown: move },
     h("caption", { class: "visually-hidden" }, t("limits")),
     h("thead", null, h("tr", null, h("th", { scope: "col" }, t("name")),
       h("th", { scope: "col" }, t("relation")), h("th", { scope: "col", class: "number" }, t("limit")),
@@ -161,7 +228,7 @@ function table(m, hooks) {
       nameCell(t("fieldOf", c.name, t("name")), c.name, rowNames,
         to => act(n => { n.constraints[i].name = to; }, true), `c:${i}:0`),
       h("td", null, h("select", {
-        class: "relation", "aria-label": t("fieldOf", c.name, t("relation")), value: c.op,
+        class: "relation", "aria-label": t("fieldOf", c.name, t("relation")), value: c.op, "data-cell": `c:${i}:1`,
         onchange: event => act(n => { n.constraints[i].op = event.target.value; }),
       }, [["<=", "≤"], [">=", "≥"], ["==", "="]].map(([k, x]) => h("option", { value: k }, x)))),
       numberCell(t("fieldOf", c.name, t("limit")), c.rhs,
@@ -184,11 +251,13 @@ function table(m, hooks) {
         n.goals = [...(n.goals || []), { name: unique(t("goalName"), new Set(goals.map(g => g.name))), sense: "min", objective: {}, offset: 0, within: 0.05 }];
       }, true), { icon: "plus", class: "plain" }))),
     group(t("decisions"), t("decisionsHint"), variables, button(t("addVariable"), () => act(n => {
-      n.variables.push({ name: unique("x", names), kind: "continuous", lb: 0, ub: null });
-    }, true), { icon: "plus", class: "plain" })),
+      // Most tables hold one kind of decision, so a new row is like the one above it.
+      const { kind } = n.variables.at(-1);
+      n.variables.push({ name: unique(t("newItem"), names), kind, lb: 0, ub: kind === "binary" ? 1 : null });
+    }, true, `v:${m.variables.length}:0`), { icon: "plus", class: "plain" })),
     group(t("limits"), t("limitsHint"), limits, button(t("addConstraint"), () => act(n => {
-      n.constraints.push({ name: unique("c", rowNames), terms: {}, op: "<=", rhs: 0 });
-    }, true), { icon: "plus", class: "plain" })));
+      n.constraints.push({ name: unique(t("newLimit"), rowNames), terms: {}, op: n.constraints.at(-1)?.op || "<=", rhs: 0 });
+    }, true, `c:${m.constraints.length}:0`), { icon: "plus", class: "plain" })));
 }
 
 // Then, among the plans that are good enough so far: another direction, name and allowance.
@@ -232,8 +301,8 @@ function paste(event, hooks) {
     const at = Number(row) + i;
     while (list.length <= at) {
       const used = new Set(list.map(x => x.name));
-      if (kind === "v") list.push({ name: unique("x", used), kind: "continuous", lb: 0, ub: null });
-      else list.push({ name: unique("c", used), terms: {}, op: "<=", rhs: 0 });
+      if (kind === "v") list.push({ name: unique(t("newItem"), used), kind: "continuous", lb: 0, ub: null });
+      else list.push({ name: unique(t("newLimit"), used), terms: {}, op: "<=", rhs: 0 });
     }
     for (const [j, raw] of line.entries()) {
       const target = Number(column) + j;
@@ -294,7 +363,17 @@ function source(form, hooks) {
     state.sourceError = error;
     area.toggleAttribute("aria-invalid", Boolean(error));
     if (error) area.setAttribute("aria-invalid", "true");
-    message.replaceChildren(error ? h("div", { class: "notice bad" }, h("div", null, error)) : "");
+    const line = Number(error.match(/^Line (\d+)|^(\d+) 行目/)?.slice(1).find(Boolean));
+    message.replaceChildren(error ? h("div", { class: "notice bad" }, h("div", null, error),
+      line > 0 && button(t("goToLine", line), () => select(line), { class: "plain" })) : "");
+    // The answer on the screen no longer belongs to what is written here.
+    if (error && state.result && !state.stale) { state.stale = true; hooks.refreshResult(); }
+  };
+  const select = line => {
+    const lines = area.value.split("\n");
+    const from = lines.slice(0, line - 1).join("\n").length + (line > 1 ? 1 : 0);
+    area.focus();
+    area.setSelectionRange(from, from + (lines[line - 1] || "").length);
   };
   async function apply() {
     const content = area.value;
@@ -321,5 +400,13 @@ function source(form, hooks) {
     show(state.sourceError);
   }
   return h("div", { class: "stack-tight" },
-    form === "text" && h("p", { class: "footnote secondary" }, t("formulaHint")), area, message);
+    form === "text" && h("p", { class: "footnote secondary" }, t("formulaHint")), area, message, form === "text" && phrases());
 }
+
+// What can be written, by example.
+const PHRASES = [["max: 45 chair + 70 desk", "sayGoal"], ["wood: 2 chair + 5 desk <= 100", "sayLimit"], ["0 <= chair <= 40", "sayRange"],
+  ["int chair, desk", "sayInt"], ["bin open", "sayBin"], ["desk <= 30 open", "sayIf"], ["bin a, b, c\none: a + b + c = 1", "sayOne"],
+  ["max: 9 x - x^2", "sayCurve"], ["then min within 5%: hours = 3 chair + 2 desk", "sayThen"], ["# …", "sayNote"]];
+const phrases = () => h("details", null, h("summary", { class: "footnote strong" }, t("phrases")),
+  h("div", { class: "scroller" }, h("table", null, h("tbody", null, PHRASES.map(([text, key]) =>
+    h("tr", null, h("th", { scope: "row", class: "secondary" }, t(key)), h("td", null, h("code", null, text))))))));

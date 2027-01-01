@@ -129,6 +129,8 @@ def hero(browser):
     page = film.page
     film.shoot(2.6)
     film.click(page.locator(".composer ~ .row button", has_text="Shift plan"))
+    # An example brings its recipe along. Words of one's own are read by the AI.
+    page.locator("#goal").press_sequentially(" ")
     film.shoot(1.6, frozen=True)
     film.click(page.locator("#plan"))
     started = page.evaluate("performance.now()")

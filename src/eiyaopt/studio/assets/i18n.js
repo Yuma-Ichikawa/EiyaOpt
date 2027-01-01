@@ -2,7 +2,7 @@ import { MESSAGES_JA } from "./messages.js";
 
 const JA = {
   home: "ホーム", model: "モデル", compare: "比較", connect: "AI 連携", settings: "設定",
-  recent: "最近のモデル", skip: "本文へ移動", toggleSidebar: "サイドバーの表示を切り替え",
+  recent: "最近の作業", skip: "本文へ移動", toggleSidebar: "サイドバーの表示を切り替え",
   heroTitle: "何を決めますか？", heroText: "資料を渡すと、最良の計画と、その証明が出ます。",
   leapFrom: "いまの案", leapTo: "証明された最良", proven: "これより良い答えはないと証明済み", certain: "理論上の限界まで、あと最大 {0}%",
   aboutTitle: "「えいや」について", aboutText: "「えいや！」は、迷いを断ち切る掛け声です。EiyaOpt は、その思い切りに証明を添えます。朱い印は、これより良い答えがないという証明です。",
@@ -51,7 +51,7 @@ const JA = {
   dataTable: "数値を表で見る", noGraph: "この結果に図はありません。",
   engine: "解法", elapsed: "計算時間", gap: "改善余地", verified: "検算", passed: "合格", nodes: "探索ノード", members: "並行した解法",
   whatIf: "もし限度を変えたら", whatIfText: "動かすと計算し直します。モデルは変わりません。", useThis: "この限度にする", reset: "戻す", change: "{0}（{1}）", same: "変化なし",
-  others: "別の案を探す", separator: "、", othersTitle: "値がほぼ同じ、別の案", othersText: "最良の値から 5% 以内で、内容ができるだけ違う案です。", noOthers: "5% 以内に、内容の違う案はありません。", plan: "案 {0}", moreChanges: "ほか {0} 件",
+  others: "別の案を探す", separator: "、", othersTitle: "値がほぼ同じ、別の案", othersText: "最良の値から 5% 以内で、内容ができるだけ違う案です。", noOthers: "5% 以内に、内容の違う案はありません。", moreChanges: "ほか {0} 件",
   gpu: "GPU", gpuNone: "見つかりません。計算は CPU で行います", gpuReady: "{0} を利用できます", saveScenario: "比較に追加", scenarioSaved: "「{0}」を比較に追加しました", view: "見る",
   compareTitle: "条件を変えて比べる", compareText: "結果を並べる。数字をひとつ動かして影響を見る。",
   saved: "保存した結果", noScenarios: "保存した結果はまだありません", noScenariosText: "モデルの結果で「比較に追加」を押すと、ここに並びます。",
@@ -61,12 +61,12 @@ const JA = {
   connectTitle: "AI から EiyaOpt を使う", connectText: "MCP に対応した AI から使えます。計算はこのコンピュータで行います。",
   client: "接続する AI", copy: "コピー", copied: "コピーしました", openApp: "{0} で追加",
   tryAsking: "登録したら、こう聞いてみてください", example: "「椅子は利益 45、机は 70。木材 100、作業 90 時間で、椅子は木材 2 と 3 時間、机は 5 と 2 時間使う。何個ずつ作るのが最適？ EiyaOpt で計算して」",
-  noMcp: "このサーバーでは MCP が無効です。pip install \"eiyaopt[studio]\" で有効になります。",
+  noMcp: "このサーバーでは MCP が無効です。Studio を付けて EiyaOpt を導入し直すと有効になります。",
   httpNote: "Studio の起動中だけ使えます。", chatgptNote: "ChatGPT から直接接続できるのは、HTTPS で公開した MCP サーバーです。EIYAOPT_TOKEN を設定したサーバーを用意し、開発者モードのコネクタに次の URL を登録してください。",
   aiTitle: "AI で作る", aiStep1: "決めたいことを書く", aiPlaceholder: "例: 3 つの店舗に 2 つの倉庫から商品を送ります。運賃は…",
   aiStep2: "依頼文をコピーして、お使いの AI に貼り付ける", aiCopy: "依頼文をコピー", aiStep3: "AI の返事を貼り付ける", aiPaste: "返事をそのまま貼り付けてください", aiImport: "モデルを作る", aiPrivacy: "EiyaOpt がこの文章を外部に送ることはありません。",
   appearance: "外観", system: "自動", light: "ライト", dark: "ダーク", language: "言語", autoSolve: "変更したら自動で計算", autoSolveText: "小さなモデルで有効です",
-  timeLimit: "計算時間の上限（秒）", threads: "使うコア数", threadsText: "0 は自動です。1 にすると毎回同じ手順で計算します", method: "解法", methodAuto: "自動（おすすめ）", methodPortfolio: "複数の解法を並行", clearData: "保存データを消去", clearDataText: "最近のモデルと比較の結果をこのブラウザから消します", clear: "消去", cleared: "消去しました", undo: "取り消す",
+  timeLimit: "計算時間の上限（秒）", threads: "使うコア数", threadsText: "0 は自動です。1 にすると毎回同じ手順で計算します", method: "解法", methodAuto: "自動（おすすめ）", methodPortfolio: "複数の解法を並行", clearData: "保存データを消去", clearDataText: "最近のモデル、計画、比較の結果をこのコンピュータから消します", clear: "消去", cleared: "消去しました", undo: "取り消す",
   shortcuts: "キーボードショートカット", commands: "コマンドを検索", redo: "やり直す", exportAs: "書き出し", exportMenu: "書き出しと共有",
   exportText: "数式テキスト (.eiya)", exportJson: "モデル JSON", exportExcel: "Excel (.xlsx)", exportReport: "レポート (HTML)", copyTable: "結果を表としてコピー", exportLp: "LP 形式", exportMps: "MPS 形式", exportPython: "Python コード", exportCsv: "結果の CSV", exportResult: "結果の JSON", copyLink: "モデルを含むリンクをコピー", print: "結果を印刷",
   noResults: "見つかりません", close: "閉じる", cancel: "キャンセル", newModel: "新しいモデル", help: "使い方", dropHere: "ここにドロップして開く", more: "その他",
@@ -81,8 +81,8 @@ const JA = {
   moreThan: "{1}より {0} 多くなります。", lessThan: "{1}より {0} 少なくなります。", keepsRules: "今の計画は条件を破っています。これは、すべての条件を守る中で最良の計画です。", alreadyBest: "今の計画がすでに最良です。証明できました。", sameAsByHand: "手作業で順に決めた計画と同じ値です。最良だと証明できました。",
   todayPlan: "今", byHandPlan: "手作業", bestPlan: "最良", todayBreaks: "今の計画は次の条件を満たしていません: {0}", notProven: "証明の前に時間切れになりました。改善の余地は最大 {0}% です。",
   nothingChosen: "最良の計画では使いません。", notChosen: "選ばなかったもの {0} 件", yes: "する",
-  timeSaved: "減らせる時間", tookSeconds: "この計画は {0} 秒でできました。", minutesByHand: "手作業での分数", howOften: "頻度", daily: "毎営業日", weekly: "毎週", monthly: "毎月", yearly: "毎年", savesHours: "1 年で {0} 時間減らせます。", enterMinutes: "手作業でかかる時間を入れてください。",
-  usageTitle: "限度の使い方", howRead: "読み取った内容", doubtIdle: "この計画では「{0}」が一度も使われていません。条件が抜けていないか確かめてください。", doubtToday: "最良の計画が今の計画と同じです。今の計画が条件として扱われていないか確かめてください。", secondDraft: "{0} 本目の定式化で、結果を照らし合わせています", draftsAgree: "独立に書いた 2 本のモデルが同じ結果になりました。", draftsDiffer: "独立に書いたモデルの結果が一致しませんでした。下の条件を確かめるか、より高性能な AI を選んでください。", missed: "計画に反映していない文: {0}", unused: "計算に使っていない列: {0}", unfounded: "資料に見当たらない数字: {0}", assumed: "仮定したこと", pleaseCheck: "確認してください", rulesUsed: "条件と定式化（{0}）",
+  timeSaved: "減らせる時間", tookSeconds: "この計画は {0} 秒でできました。", tookMoment: "この計画は、すぐにできました。", minutesByHand: "手作業での分数", howOften: "頻度", daily: "毎営業日", weekly: "毎週", monthly: "毎月", yearly: "毎年", savesHours: "1 年で {0} 時間減らせます。", enterMinutes: "手作業でかかる時間を入れてください。",
+  usageTitle: "限度の使い方", howRead: "読み取った内容", doubtIdle: "この計画では「{0}」が一度も使われていません。条件が抜けていないか確かめてください。", doubtToday: "最良の計画が今の計画と同じです。今の計画が条件として扱われていないか確かめてください。", secondDraft: "{0} 本目の定式化で、結果を照らし合わせています", draftsAgree: "独立に書いた 2 本のモデルが同じ結果になりました。", draftsDiffer: "独立に書いたモデルの結果が一致しませんでした。下の条件を確かめるか、より高性能な AI を選んでください。", missed: "計画に反映していない文: {0}", unused: "計算に使っていない列: {0}", unfounded: "資料に見当たらない数字: {0}", assumed: "仮定したこと", pleaseCheck: "確認してください", rulesUsed: "守っている条件", asRecipe: "定式化を見る",
   changeTitle: "変更する", changePlaceholder: "青木さんは月曜に入れない", changeWord: "変更", change2: "作り直す", newData: "新しいデータで", newDataText: "同じ条件を新しいファイルに使います。AI は不要です。", repeatTitle: "新しいデータで繰り返す",
   impossibleTitle: "条件が矛盾しています",
   aiSetup: "使う AI", aiSetupText: "資料を読み、モデルを書きます", choose: "選ぶ", showHow: "方法を見る", aiChoose: "AI を選ぶ", aiHere: "{0}・外に出ません", aiThere: "{0}・クラウド",
@@ -97,10 +97,19 @@ const JA = {
   usePlan: "使用中にする", pinnedNote: "使用中の計画にしました。条件が変わったら、変更の少ない計画を探せます。", inUse: "使用中の計画と同じです。", differs: "使用中の計画と {0} か所違います", stayClose: "変更を減らす", closeTitle: "変更の少ない計画", closeText: "変更を減らすと、値がどれだけ下がるかを示します。", changesCount: "変更の数",
   notifyMe: "終わったら知らせる", willNotify: "終わったら通知します。",
   then: "次に", mayGiveUp: "譲る幅", addSecondGoal: "2 つ目の目標を追加", addGoal: "目標を追加", goalName: "目標", effectOn: "「{0}」への効果",
+  crowded: "サーバーが混み合っています。少し待ってからお試しください。", newItem: "項目", newLimit: "条件", saveFile: "ファイルに保存", searchHint: "コマンド、モデル、例を検索",
+  continue: "続きから", justNow: "たった今", showAll: "すべて表示（{0}）", showLess: "一部だけ表示", removed: "「{0}」を削除しました",
+  startModel: "モデルを作る", startModelText: "近い例を開いて数字を変えるのが、いちばん早い方法です。",
+  exampleReady: "例・AI なしで動きます", exampleNote: "この例の条件は、あらかじめ用意したものです。ご自身の資料は AI が読み取ります。", otherAI: "別の AI を選ぶ",
+  how1: "資料を渡す", how1Text: "表、文書、写真。文章だけでもかまいません。", how2: "読み取りを確かめる", how2Text: "条件がすべて並びます。違っていれば、ふだんの言葉で直せます。", how3: "計画を受け取る", how3Text: "図、表、Excel で。証明できた計画には朱印が付きます。",
+  planNumber: "案 {0}", notDone: "しない", saveCurrent: "いまの結果を追加",
+  brokenSource: "数式に誤りがあります。これは、誤りのなかったときの結果です。", brokenDropped: "書きかけの数式を取り下げました", goToLine: "{0} 行目へ",
+  phrases: "書き方の一覧", sayGoal: "目標（最小化は min）", sayLimit: "名前を付けた条件", sayRange: "1 つの範囲", sayInt: "整数", sayBin: "する / しない", sayIf: "open のときだけ作れる", sayOne: "ちょうど 1 つ選ぶ", sayCurve: "曲がった目標", sayThen: "次の目標と、譲る幅", sayNote: "メモ。1 行目なら題名",
+  checkUpdates: "更新を確認", upToDate: "最新の版です。", updateFound: "バージョン {0} があります。", download: "ダウンロード", autoUpdates: "起動したときに更新を確認", autoUpdatesText: "GitHub に最新の版の番号だけを問い合わせます。作業の内容は送りません。",
 };
 const EN = {
   home: "Home", model: "Model", compare: "Compare", connect: "Connect AI", settings: "Settings",
-  recent: "Recent models", skip: "Skip to content", toggleSidebar: "Toggle sidebar",
+  recent: "Recent", skip: "Skip to content", toggleSidebar: "Toggle sidebar",
   heroTitle: "What do you need to decide?", heroText: "Hand over your spreadsheets. Get the best plan, and the proof.",
   leapFrom: "Today’s plan", leapTo: "Proven best", proven: "Proven: no better plan exists", certain: "At most {0}% from the theoretical limit",
   aboutTitle: "About the name", aboutText: "Eiya! (えいや！) is what people in Japan shout when they stop hesitating and go for it. EiyaOpt adds the proof: the red seal means that no better plan exists.",
@@ -149,7 +158,7 @@ const EN = {
   dataTable: "Show the numbers", noGraph: "No chart for this result.",
   engine: "Method", elapsed: "Time", gap: "Possible improvement", verified: "Verification", passed: "Passed", nodes: "Search nodes", members: "Parallel methods",
   whatIf: "What if a limit changes", whatIfText: "Drag to solve again. The model stays as it is.", useThis: "Use this limit", reset: "Reset", change: "{0} ({1})", same: "No change",
-  others: "Find other plans", separator: ", ", othersTitle: "Different plans of similar value", othersText: "Within 5% of the best value and as different as possible.", noOthers: "No different plan lies within 5%.", plan: "Plan {0}", moreChanges: "{0} more",
+  others: "Find other plans", separator: ", ", othersTitle: "Different plans of similar value", othersText: "Within 5% of the best value and as different as possible.", noOthers: "No different plan lies within 5%.", moreChanges: "{0} more",
   gpu: "GPU", gpuNone: "None found. Solving uses the CPU", gpuReady: "{0} is available", saveScenario: "Add to compare", scenarioSaved: "Added “{0}” to Compare", view: "View",
   compareTitle: "Compare what-ifs", compareText: "Results side by side, or the effect of one number.",
   saved: "Saved results", noScenarios: "No saved results yet", noScenariosText: "Choose “Add to compare” on a result to keep it here.",
@@ -159,12 +168,12 @@ const EN = {
   connectTitle: "Use EiyaOpt from your AI", connectText: "Works with every AI app that supports MCP. Solving happens on this computer.",
   client: "AI app", copy: "Copy", copied: "Copied", openApp: "Add to {0}",
   tryAsking: "Then try asking", example: "“A chair earns 45 and a desk 70. I have 100 wood and 90 hours. A chair takes 2 wood and 3 hours, a desk 5 and 2. How many of each should I make? Use EiyaOpt.”",
-  noMcp: "MCP is off on this server. Install it with pip install \"eiyaopt[studio]\".",
+  noMcp: "MCP is off on this server. Install EiyaOpt together with its Studio to turn it on.",
   httpNote: "Available while the Studio is running.", chatgptNote: "ChatGPT needs a server published over HTTPS. Set EIYAOPT_TOKEN there and register this URL as a connector.",
   aiTitle: "Create with AI", aiStep1: "Describe the decision", aiPlaceholder: "Example: We ship goods from two warehouses to three stores. Freight costs…",
   aiStep2: "Copy the request into the AI you use", aiCopy: "Copy request", aiStep3: "Paste the reply", aiPaste: "Paste the whole reply here", aiImport: "Create model", aiPrivacy: "EiyaOpt never sends this text anywhere.",
   appearance: "Appearance", system: "Automatic", light: "Light", dark: "Dark", language: "Language", autoSolve: "Solve after each change", autoSolveText: "For small models",
-  timeLimit: "Time limit (seconds)", threads: "Cores to use", threadsText: "0 is automatic. 1 repeats the same steps every time", method: "Method", methodAuto: "Automatic (recommended)", methodPortfolio: "Several methods in parallel", clearData: "Clear saved data", clearDataText: "Removes recent models and compared results from this browser", clear: "Clear", cleared: "Cleared", undo: "Undo",
+  timeLimit: "Time limit (seconds)", threads: "Cores to use", threadsText: "0 is automatic. 1 repeats the same steps every time", method: "Method", methodAuto: "Automatic (recommended)", methodPortfolio: "Several methods in parallel", clearData: "Clear saved data", clearDataText: "Removes recent models, plans and compared results from this computer", clear: "Clear", cleared: "Cleared", undo: "Undo",
   shortcuts: "Keyboard shortcuts", commands: "Search commands", redo: "Redo", exportAs: "Export", exportMenu: "Export and share",
   exportText: "Formula text (.eiya)", exportJson: "Model JSON", exportExcel: "Excel (.xlsx)", exportReport: "Report (HTML)", copyTable: "Copy result as a table", exportLp: "LP format", exportMps: "MPS format", exportPython: "Python code", exportCsv: "Result CSV", exportResult: "Result JSON", copyLink: "Copy link with this model", print: "Print the result",
   noResults: "No matches", close: "Close", cancel: "Cancel", newModel: "New model", help: "Help", dropHere: "Drop to open", more: "More",
@@ -179,8 +188,8 @@ const EN = {
   moreThan: "{0} more than {1}.", lessThan: "{0} less than {1}.", keepsRules: "Today’s plan breaks rules. This is the best plan that keeps them all.", alreadyBest: "Today’s plan is already the best one. Now it is certain.", sameAsByHand: "Working step by step by hand gives the same value. Now it is certain.",
   todayPlan: "Today", byHandPlan: "By hand", bestPlan: "Best plan", todayBreaks: "Today’s plan breaks: {0}", notProven: "Time ran out before the proof. At most {0}% better is possible.",
   nothingChosen: "Nothing here in the best plan.", notChosen: "{0} not chosen", yes: "Yes",
-  timeSaved: "Time saved", tookSeconds: "This plan took {0} seconds.", minutesByHand: "Minutes by hand", howOften: "How often", daily: "Every workday", weekly: "Weekly", monthly: "Monthly", yearly: "Yearly", savesHours: "Saves {0} hours a year.", enterMinutes: "Enter how long it takes by hand.",
-  usageTitle: "Use of limits", howRead: "How it was read", doubtIdle: "This plan never uses “{0}”. Is a rule missing?", doubtToday: "The best plan equals today’s plan. Check that today’s plan was not taken as a rule.", secondDraft: "Draft {0}, to compare the results", draftsAgree: "Two independent drafts of the model gave the same result.", draftsDiffer: "Independent drafts of the model gave different results. Check the rules below, or choose a stronger AI.", missed: "Not reflected in the plan: {0}", unused: "Columns that play no part: {0}", unfounded: "Numbers that are not in your material: {0}", assumed: "Assumed", pleaseCheck: "Please check", rulesUsed: "Rules and recipe ({0})",
+  timeSaved: "Time saved", tookSeconds: "This plan took {0} seconds.", tookMoment: "This plan was ready at once.", minutesByHand: "Minutes by hand", howOften: "How often", daily: "Every workday", weekly: "Weekly", monthly: "Monthly", yearly: "Yearly", savesHours: "Saves {0} hours a year.", enterMinutes: "Enter how long it takes by hand.",
+  usageTitle: "Use of limits", howRead: "How it was read", doubtIdle: "This plan never uses “{0}”. Is a rule missing?", doubtToday: "The best plan equals today’s plan. Check that today’s plan was not taken as a rule.", secondDraft: "Draft {0}, to compare the results", draftsAgree: "Two independent drafts of the model gave the same result.", draftsDiffer: "Independent drafts of the model gave different results. Check the rules below, or choose a stronger AI.", missed: "Not reflected in the plan: {0}", unused: "Columns that play no part: {0}", unfounded: "Numbers that are not in your material: {0}", assumed: "Assumed", pleaseCheck: "Please check", rulesUsed: "Rules it keeps", asRecipe: "Show the recipe",
   changeTitle: "Change something", changePlaceholder: "Ann cannot work on Monday", changeWord: "Change", change2: "Plan again", newData: "Use new data", newDataText: "Same rules, new files, no AI needed.", repeatTitle: "Repeat with new data",
   impossibleTitle: "The rules contradict each other",
   aiSetup: "Your AI", aiSetupText: "Reads documents and writes the model", choose: "Choose", showHow: "Show how", aiChoose: "Choose an AI", aiHere: "{0} · private", aiThere: "{0} · cloud",
@@ -195,6 +204,15 @@ const EN = {
   usePlan: "Use this plan", pinnedNote: "This is now the plan in use. If something changes, EiyaOpt can stay close to it.", inUse: "Same as the plan in use.", differs: "{0} decisions differ from the plan in use", stayClose: "Change less", closeTitle: "Few changes", closeText: "See what the value loses if fewer decisions change.", changesCount: "Changes",
   notifyMe: "Notify me", willNotify: "You will get a notification.",
   then: "Then", mayGiveUp: "giving up", addSecondGoal: "Add a second goal", addGoal: "Add a goal", goalName: "goal", effectOn: "Effect on “{0}”",
+  crowded: "The server is busy. Try again in a moment.", newItem: "item", newLimit: "limit", saveFile: "Save as a file", searchHint: "Search commands, models and examples",
+  continue: "Pick up where you left off", justNow: "just now", showAll: "Show all {0}", showLess: "Show fewer", removed: "Removed “{0}”",
+  startModel: "Start a model", startModelText: "The quickest way is to open a similar example and change its numbers.",
+  exampleReady: "Example · works without an AI", exampleNote: "The rules of this example were prepared in advance. Your own documents are read by an AI.", otherAI: "Choose another AI",
+  how1: "Hand it over", how1Text: "Spreadsheets, documents, pictures, or just a few sentences.", how2: "See how it was read", how2Text: "Every rule is listed. Correct it in your own words.", how3: "Take the plan", how3Text: "As a picture, a table or an Excel file. A red seal marks a proven plan.",
+  planNumber: "Plan {0}", notDone: "No", saveCurrent: "Add the current result",
+  brokenSource: "The formula has an error. This is the result from before it.", brokenDropped: "The unfinished formula was set aside", goToLine: "Go to line {0}",
+  phrases: "What you can write", sayGoal: "The goal (or min)", sayLimit: "A limit with a name", sayRange: "A range", sayInt: "Whole numbers", sayBin: "Yes or no", sayIf: "Only possible if open", sayOne: "Exactly one of them", sayCurve: "A curved goal", sayThen: "A further goal, and what it may cost", sayNote: "A note. In the first line, the title",
+  checkUpdates: "Check for updates", upToDate: "This is the latest version.", updateFound: "Version {0} is available.", download: "Download", autoUpdates: "Look for updates at the start", autoUpdatesText: "Asks GitHub for the number of the latest version. Nothing about your work is sent.",
 };
 const TABLES = { ja: JA, en: EN };
 let lang = "en";
@@ -218,6 +236,14 @@ export function said(message) {
     if (found) return japanese.replace(/\{(\d)\}/g, (_, i) => said(found.groups[`v${i}`]));
   }
   return message;
+}
+
+// How long ago something happened, in the words of the language.
+export function ago(at) {
+  const seconds = Math.min(0, (at - Date.now()) / 1000);
+  if (seconds > -60) return t("justNow");
+  const [unit, size] = seconds > -3600 ? ["minute", 60] : seconds > -86400 ? ["hour", 3600] : ["day", 86400];
+  return new Intl.RelativeTimeFormat(lang, { numeric: "auto" }).format(Math.ceil(seconds / size), unit);
 }
 
 export function format(x, digits = 4) {

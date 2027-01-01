@@ -10,9 +10,13 @@ const stopsOf = way => { const n = way.places.length - 2; return n === 1 ? t("on
 const shown = new WeakSet(); // lines are drawn once, not on every repaint
 const TITLES = { trip: "pictureTrip", routes: "pictureRoutes", sites: "pictureSites", network: "pictureNetwork" };
 
-export function pictureOf(picture) {
+// On a page whose cards start with larger headings, the picture follows with the same.
+export function pictureOf(picture, heading = "h3") {
   const draw = { map, timeline, boxes, flows }[picture?.kind];
-  return draw ? draw(picture) : null;
+  const node = draw ? draw(picture) : null;
+  const title = heading !== "h3" && node?.querySelector("h3");
+  if (title) title.replaceWith(h(heading, { class: "row spread" }, ...title.childNodes));
+  return node;
 }
 
 // A picture can be opened in a large window, where it is drawn again for the space there.

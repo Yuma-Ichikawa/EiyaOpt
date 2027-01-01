@@ -235,6 +235,10 @@ def test_desktop_requests():
         def answer(self, value):
             self.calls.append(value)
 
+        recall = lambda self: self.kept
+        keep = lambda self, content: setattr(self, "kept", content)
+        kept = None
+
     host = Host()
     with TestClient(create_app(TOKEN, shared=False, desktop=host), **LOCAL) as client:
         assert (
@@ -248,10 +252,72 @@ def test_desktop_requests():
         assert client.post("/api/desktop/open", json={"url": "file:///etc"}).json() == {
             "opened": False
         }
+        assert client.get("/api/desktop/state").json() == {"content": None}
+        client.post("/api/desktop/state", json={"content": "{}"})
+        assert client.get("/api/desktop/state").json() == {"content": "{}"}
+        del client.headers["Authorization"]
+        assert client.get("/api/desktop/state").status_code == 401
     with TestClient(create_app(TOKEN), **LOCAL) as client:
         client.headers["Authorization"] = "Bearer " + TOKEN
         r = client.post("/api/desktop/save", json={"name": "a", "content": "b"})
         assert r.status_code == 404
+
+
+def test_work_of_the_app_survives(tmp_path):
+    from eiyaopt.desktop import Store
+
+    store = Store(tmp_path / "state.json")
+    assert store.recall() is None and store.setting("lang") is None
+    store.keep('{"settings": {"lang": "ja"}, "recents": ["計画"]}')
+    assert "計画" in Store(tmp_path / "state.json").recall() and store.setting("lang") == "ja"
+    store.keep("damaged")
+    assert store.setting("lang") is None
+    assert [x.name for x in tmp_path.iterdir()] == ["state.json"]
+
+
+def test_looking_for_a_new_version(monkeypatch):
+    import io
+
+    from eiyaopt import updates
+
+    asked = []
+
+    def answer(text):
+        def urlopen(request, timeout):
+            asked.append(request)
+            if text is None:
+                raise OSError("offline")
+            return io.BytesIO(text.encode())
+
+        monkeypatch.setattr(updates.urllib.request, "urlopen", urlopen)
+
+    monkeypatch.setattr(updates, "__version__", "0.9.1")
+    with TestClient(create_app(""), **LOCAL) as client:
+        assert client.get("/api/info").json()["updates"] and not asked  # nobody asked yet
+        for tag, newer in (("v0.10.0", True), ("v0.9.1", False), ("v0.8.9", False)):
+            answer(f'{{"tag_name": "{tag}"}}')
+            assert client.get("/api/update").json()["newer"] is newer
+        assert dict(asked[0].header_items()) == {"User-agent": "EiyaOpt"}
+        for broken in (None, "<html>", "[]"):
+            answer(broken)
+            assert client.get("/api/update").status_code == 502
+    with TestClient(create_app(TOKEN), **LOCAL) as client:
+        client.headers["Authorization"] = "Bearer " + TOKEN
+        assert client.get("/api/update").status_code == 403
+
+
+def test_port_of_the_studio():
+    import socket
+
+    from eiyaopt.cli.serve import choose_port
+
+    with socket.socket() as taken:
+        taken.bind(("127.0.0.1", 0))
+        taken.listen()
+        port = taken.getsockname()[1]
+        with pytest.raises(ValueError, match=f"Port {port} is in use"):
+            choose_port("127.0.0.1", port)
+        assert choose_port("127.0.0.1", None) != port
 
 
 def test_studio_link_round_trip():

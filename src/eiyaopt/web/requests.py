@@ -117,6 +117,10 @@ class SaveRequest(Strict):
     base64: bool = False
 
 
+class StateRequest(Strict):
+    content: str
+
+
 class LinkRequest(Strict):
     url: str = Field(max_length=20_000)
 

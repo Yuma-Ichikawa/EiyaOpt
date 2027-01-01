@@ -29,13 +29,14 @@ function certainty(r) {
   }
   return r.gap != null && r.gap < 1 ? gauge(1 - r.gap, t("certain", format(100 * r.gap, 2))) : null;
 }
-const statusName = s => t(s === "limit" ? "limitStatus" : s);
+export const statusName = s => t(s === "limit" ? "limitStatus" : s);
 export const statusChip = s => chip(TONES[s][0], statusName(s), TONES[s][1]);
 
 export function results(hooks) {
   const { run, result } = state;
   const card = h("section", { class: "card stack", "aria-label": t("result"), "aria-busy": String(Boolean(run)) });
   if (run) card.append(running(hooks));
+  else if (!result && state.soon) card.append(h("div", { class: "row spread" }, h("h2", null, t("result")), h("span", { class: "chip" }, icon("busy", "busy"), t("solving"))));
   else if (!result) card.append(h("h2", null, t("result")), h("div", { class: "empty" }, icon("play"),
     h("p", { class: "strong" }, t("noResult")), h("p", { class: "footnote" }, t("noResultText")),
     button(t("solve"), hooks.solve, { class: "primary" })));
@@ -75,16 +76,16 @@ function finished(r, hooks) {
   const drawing = !state.stale && pictureOf(r.picture);
   const points = drawing ? story.points.filter(p => !["drivers", "bottleneck"].includes(p.kind)) : story.points;
   const head = [
-    h("div", { class: "row spread" }, h("h2", null, t("result")), statusChip(r.status)),
-    state.stale && h("div", { class: "notice warn" }, h("div", null, t("stale")),
-      button(t("solve"), hooks.solve, { class: "plain" })),
+    h("div", { class: "row spread" }, h("h2", null, t("result")), !state.stale && statusChip(r.status)),
+    state.stale && h("div", { class: "notice warn" }, h("div", null, t(state.sourceError ? "brokenSource" : "stale")),
+      !state.sourceError && button(t("solve"), hooks.solve, { class: "plain" })),
     Number.isFinite(r.objective) && h("div", { class: "verdict" }, large(r.objective, state.stale ? "stale" : ""), !state.stale && certainty(r)),
     // Two decisions: the ground itself says more than the tree that searched it.
     isGround(model) && r.values && !state.stale && stage.wanted() ? landscape(model, r)
       : state.watched && !state.stale && stage.wanted() && stage.element(),
-    h("p", { class: "strong" }, story.headline),
+    h("p", { class: state.stale ? "secondary" : "strong" }, story.headline),
     drawing,
-    points.length ? h("ul", { class: "points" }, points.map(p =>
+    points.length && !state.stale ? h("ul", { class: "points" }, points.map(p =>
       h("li", null, icon("info"), h("span", null, p.text)))) : null,
     r.advice?.length > 0 && !state.stale && h("ul", { class: "points", "aria-label": t("advice") }, r.advice.map(a =>
       h("li", { class: a.serious ? "strong" : "" }, icon(a.serious ? "warning" : "help"), h("span", null, a.text)))),
@@ -98,7 +99,7 @@ function finished(r, hooks) {
     h("div", { class: "row row-wrap" },
       button(t("usePlan"), () => { pin(r, model); hooks.refreshResult(); }, { icon: "pin", disabled: state.stale }),
       button(t("saveScenario"), () => keep(r, model, hooks), { icon: "camera" }),
-      iconButton("share", t("exportMenu"), event => hooks.exportMenu(event.currentTarget))),
+      iconButton("share", t("exportMenu"), event => hooks.exportMenu(event.currentTarget), { class: "compact-hide" })),
     !state.stale && pinned(r, model, hooks),
     segmented(t("resultView"), tabs, state.tab, value => { state.tab = value; hooks.refreshResult(); }),
     body[state.tab](),
@@ -184,18 +185,19 @@ function list(names, r, m, ask) {
   const entries = names.map(k => [k, r.values[k]]);
   const zeros = entries.filter(([, x]) => Math.abs(x) < 1e-9).length;
   const shown = entries.filter(([, x]) => state.showZero || zeros === entries.length || Math.abs(x) >= 1e-9);
-  const largest = Math.max(1e-12, ...shown.map(([, x]) => Math.abs(x)));
   const kinds = new Map(m.variables.map(v => [v.name, v.kind]));
+  const largest = Math.max(1e-12, ...shown.filter(([k]) => kinds.get(k) !== "binary").map(([, x]) => Math.abs(x)));
+  const counted = shown.some(([k]) => kinds.get(k) !== "binary"); // a bar says nothing about yes or no
   const straight = !isCurved(m) && !m.quadratic?.length; // only then every decision has a share
   return h("div", { class: "stack-tight" },
     h("div", { class: `scroller ${r.picture ? "short" : ""}` }, h("table", null,
       h("thead", null, h("tr", null, h("th", { scope: "col" }, t("name")), h("th", { scope: "col", class: "number" }, t("value")),
-        h("th", { scope: "col" }, h("span", { class: "visually-hidden" }, t("graph"))),
+        counted && h("th", { scope: "col" }, h("span", { class: "visually-hidden" }, t("graph"))),
         straight && h("th", { scope: "col", class: "number" }, t("contribution")))),
       h("tbody", null, shown.slice(0, 300).map(([k, x]) => h("tr", null,
         h("th", { scope: "row" }, h("button", { type: "button", class: "why", title: t("whyTitle", k), onclick: () => ask(k) }, k)),
-        h("td", { class: "number strong" }, kinds.get(k) === "binary" && x === 1 ? h("span", { title: "1" }, "✓ 1") : format(x)),
-        h("td", null, meter(Math.abs(x) / largest)),
+        h("td", { class: "number strong" }, kinds.get(k) === "binary" ? yesNo(x) : format(x)),
+        counted && h("td", null, kinds.get(k) !== "binary" && meter(Math.abs(x) / largest)),
         straight && h("td", { class: "number secondary" }, format((m.objective[k] || 0) * x)))))) ),
     shown.length > 300 && h("p", { class: "footnote secondary" }, t("andMore", shown.length - 300)),
     h("div", { class: "row spread row-wrap footnote" }, zeros > 0 && zeros < entries.length && h("label", { class: "row" }, h("input", {
@@ -203,6 +205,8 @@ function list(names, r, m, ask) {
       onchange: event => { state.showZero = event.target.checked; document.dispatchEvent(new CustomEvent("refresh-result")); },
     }), t("showZero")), h("span", { class: "secondary" }, t("whyHint"))));
 }
+
+const yesNo = x => h("span", { class: "row yes-no", title: format(x) }, x > 0.5 ? [icon("check"), t("yes")] : t("notDone"));
 
 function meter(share) {
   const bar = h("i");
@@ -280,7 +284,7 @@ function relaxation(model, hooks) {
   return box;
 }
 
-function keep(r, model, hooks) {
+export function keep(r, model, hooks) {
   const used = new Set(state.scenarios.map(x => x.name));
   let name = model.name;
   for (let i = 2; used.has(name); i += 1) name = `${model.name} ${i}`;

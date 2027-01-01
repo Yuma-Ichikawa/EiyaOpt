@@ -27,6 +27,19 @@
 - Large models show their plan first and wide. Opening a model solves it.
 - Remarks about many similar limits are one line.
 
+**First steps, and every step after**
+
+- **The cursor stays where you type.** Solving in the background could end an edit, so that “1234567” became “123”. This concerns all earlier versions of the Studio.
+- The examples on the home page run without an AI: one press to fill them in, one to get the proven plan.
+- Work is kept. Plans and models wait on the home page with their value and time, on phones too. Opening an example again no longer replaces the copy you changed.
+- The Mac and Windows apps keep your work, language and settings. Before, they forgot them at every start.
+- Enter and the arrows move through a table as in a spreadsheet, and a new row is ready for its name.
+- A formula with an error no longer shows the old answer with a seal. One press leads to the line, and a list shows what can be written.
+- ⌘K or Ctrl+K finds your models and the examples as well. ⌘S or Ctrl+S saves the model as a file.
+- Large models are summed up by kind instead of being cut off.
+- “Check for updates” in the settings. It asks GitHub for the version number, and only if you want it to.
+- The command line solves a file without further words (`eiya plan.lp`), suggests the command you meant, and says so if a file is missing. `eiya serve` takes the next port if the usual one is in use.
+
 ## 0.3.0
 
 EiyaOpt is now free software under the [BSD 3-Clause Clear License](LICENSE).

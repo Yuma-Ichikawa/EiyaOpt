@@ -8,11 +8,11 @@ import sys
 from pathlib import Path
 from typing import Literal
 
-from fastapi import Depends, FastAPI, Request
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
-from .. import __version__, gpu
+from .. import __version__, gpu, updates
 from ..engines.solvers.cpsat import HAS_CPSAT
 from ..schema import Request as Job
 from ..templates import catalog
@@ -46,6 +46,16 @@ def mount(app: FastAPI, gate: Gate, *, in_window: bool, has_mcp: bool):
     async def templates(lang: Literal["ja", "en"] = "en"):
         return catalog(lang, large=True)
 
+    @app.get("/api/update", dependencies=[Depends(gate.guard)])
+    def update():
+        """Whether there is a newer version. Runs only when a person asks for it."""
+        if gate.limits.shared:
+            raise HTTPException(403, "The operator of this server takes care of updates")
+        try:
+            return updates.look()
+        except OSError as exc:
+            raise HTTPException(502, "GitHub could not be reached") from exc
+
     @app.get("/api/info", dependencies=[Depends(gate.guard)])
     async def info(request: Request):
         """What the Studio needs to show connection instructions for AI clients."""
@@ -61,6 +71,7 @@ def mount(app: FastAPI, gate: Gate, *, in_window: bool, has_mcp: bool):
             "gpu": await asyncio.to_thread(gpu.describe),
             "max_seconds": gate.limits.seconds,
             "desktop": in_window,
+            "updates": not gate.limits.shared,
             "mcp": has_mcp,
             "mcp_command": None if gate.limits.shared else launcher,
             "mcp_url": f"{str(request.base_url).rstrip('/')}/mcp",

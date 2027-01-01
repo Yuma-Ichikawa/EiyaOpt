@@ -99,6 +99,130 @@ def editing(browser):
     assert "Maximize" in Path(download.value.path()).read_text(encoding="utf8")
 
 
+def typing(browser):
+    """At the pace of a person. Solving in the background must never take the cursor away."""
+    page = open_page(browser)
+    cell = lambda key: page.locator(f'[data-cell="{key}"]')
+    page.locator(".tile", has_text="Production plan").click()
+    expect(value(page)).to_have_text("4,610", timeout=15000)
+    cell("c:0:2").click()
+    page.keyboard.type("310")
+    page.keyboard.press("Tab")
+    page.keyboard.type("1234567", delay=120)
+    expect(cell("c:0:3")).to_have_value("1234567")
+    page.keyboard.press("Enter")  # down, as in a spreadsheet
+    expect(cell("c:1:3")).to_be_focused()
+    page.keyboard.press("ArrowUp")
+    expect(cell("c:0:3")).to_be_focused()
+    page.keyboard.type("2")
+    page.keyboard.press("Enter")
+    cell("v:0:0").click()
+    page.keyboard.press("ControlOrMeta+a")
+    page.keyboard.type("stool")
+    page.keyboard.press("Tab")  # a new name draws the table again
+    expect(cell("v:0:1")).to_be_focused()
+    page.get_by_role("button", name="Add decision").click()
+    page.keyboard.type("lamp")  # the cursor waits in the new row
+    page.keyboard.press("Enter")
+    expect(cell("v:3:0")).to_have_value("lamp")
+
+    page.get_by_role("button", name="Formula", exact=True).click()
+    source = page.locator("textarea.source")
+    expect(source).to_have_value(re.compile("max: 45 stool"), timeout=15000)
+    source.fill("max: 3 x + 2 y\nhours: x + y <= 4")
+    expect(value(page)).to_have_text("12", timeout=15000)
+    page.keyboard.type("\nmore: x <= 3", delay=30)
+    expect(value(page)).to_have_text("11", timeout=15000)
+    page.keyboard.type("\nlast: y <=", delay=30)
+    expect(page.locator("#source-message .notice")).to_be_visible(timeout=15000)
+    # An answer that no longer belongs to the text carries no seal.
+    expect(page.locator(".seal")).to_have_count(0)
+    expect(page.get_by_text("This is the result from before it.")).to_be_visible()
+    audit(page, "formula with an error")
+    page.get_by_role("button", name="Go to line 4").click()
+    chosen = "a => a.value.slice(a.selectionStart, a.selectionEnd)"
+    assert source.evaluate(chosen) == "last: y <="
+    page.get_by_role("button", name="Table", exact=True).click()
+    page.locator(".toast button", has_text="Undo").click()
+    expect(source).to_have_value(re.compile("last: y <=$"))
+
+
+def first_steps(browser):
+    """Every example runs without an AI, and work is still there after a reload."""
+    for language, names in (
+        (None, ("Shift plan", "Deliveries", "Budget", "Routes")),
+        ("ja", ("シフト表", "配送", "予算配分", "配送ルート")),
+    ):
+        page = open_page(browser, language=language)
+        for name in names:
+            page.locator(".composer ~ .row").get_by_role("button", name=name, exact=True).click()
+            page.locator("#plan").click()
+            expect(page.locator(".impact .seal")).to_be_visible(timeout=20000)
+            expect(page.locator("main h1")).to_have_text(name)
+            audit(page, f"example {name}")
+            page.locator(".sidebar button", has_text="ホーム" if language else "Home").click()
+        expect(page.locator(".entry")).to_have_count(4)
+        page.context.close()
+
+    page = open_page(browser)
+    page.locator(".tile", has_text="Production plan").click()
+    expect(value(page)).to_have_text("4,610", timeout=15000)
+    page.get_by_label("chair: Effect per unit").fill("60")
+    page.keyboard.press("Tab")
+    expect(value(page)).to_have_text("5,450", timeout=15000)
+    edited = "5,450"
+    page.locator(".sidebar button", has_text="Home").click()
+    page.locator(".tile", has_text="Start blank").click()
+    page.keyboard.type("lamp")  # the cursor is in the first cell
+    page.wait_for_timeout(700)
+    page.keyboard.type("s")
+    page.keyboard.press("Enter")
+    expect(page.locator('[data-cell="v:0:0"]')).to_have_value("lamps")
+    page.keyboard.press("ControlOrMeta+1")
+    page.locator(".tile", has_text="Production plan").click()  # fresh, beside the edited one
+    expect(value(page)).to_have_text("4,610", timeout=15000)
+    page.locator(".sidebar button", has_text="Home").click()
+    expect(page.locator(".entry")).to_have_count(3)
+    page.reload()
+    page.locator(".entry button", has_text=edited).click()
+    expect(value(page)).to_have_text(edited, timeout=15000)
+    page.locator(".sidebar button", has_text="Home").click()
+    page.get_by_role("button", name="Delete: Production plan").first.click()
+    expect(page.locator(".entry")).to_have_count(2)
+    page.locator(".toast button", has_text="Undo").click()
+    expect(page.locator(".entry")).to_have_count(3)
+    audit(page, "home with work")
+    page.keyboard.press("ControlOrMeta+k")
+    page.keyboard.type("routes")
+    expect(page.locator(".palette-list li")).to_have_count(1)
+    page.keyboard.press("Enter")
+    expect(value(page)).to_have_text("182", timeout=30000)
+
+
+def app_window(browser):
+    """The address of the app changes with every start. The work and the language must not."""
+    from eiyaopt.desktop import Host, _serve
+
+    os.environ["EIYAOPT_HOME"] = tempfile.mkdtemp()
+    token = "t" * 40
+    for start in range(2):
+        server, port = _serve(token, Host())
+        page = browser.new_context(viewport={"width": 1280, "height": 860}).new_page()
+        page.goto(f"http://127.0.0.1:{port}/#token={token}&desktop=1")
+        if start == 0:
+            page.locator(".tile", has_text="Production plan").click()
+            expect(value(page)).to_have_text("4,610", timeout=20000)
+            page.locator(".sidebar-foot button").click()
+            expect(page.locator("#solve")).to_contain_text("計算する")
+            page.wait_for_timeout(500)
+        else:
+            expect(page.locator("h1").first).to_contain_text("何を決めますか")
+            page.locator(".entry button", has_text="4,610").click()
+            expect(value(page)).to_have_text("4,610", timeout=20000)
+        page.context.close()
+        server.should_exit = True
+
+
 def files(browser):
     page = open_page(browser)
     names = {"cargo.json": "22", "assignment.json": "5", "interval.json": "16"}
@@ -129,7 +253,7 @@ def explore(browser):
     expect(value(page)).to_have_text("4,610", timeout=15000)
 
     page.locator(".list button", has_text="Find other plans").click()
-    expect(page.locator("dialog .notice").first).to_be_visible(timeout=20000)
+    expect(page.locator("dialog .notice").first).to_contain_text("Plan 1", timeout=20000)
     audit(page, "alternatives")
     page.keyboard.press("Escape")
 
@@ -404,7 +528,7 @@ def autopilot(browser):
     audit(page, "plan")
     page.locator("#change").fill("No desks")
     page.get_by_role("button", name="Plan again").click()
-    expect(page.locator(".timeline")).to_be_visible()
+    expect(page.locator(".steps")).to_be_visible()
     expect(value(page)).to_have_text("+27%", timeout=30000)
     assert "No desks" in fake.requests[-3]["messages"][1]["content"]
     page.get_by_role("button", name="Open model").click()
@@ -412,9 +536,7 @@ def autopilot(browser):
     page.locator(".sidebar button", has_text="Home").click()
     asked = len(fake.requests)
     with page.expect_file_chooser() as chooser:
-        page.locator(".setting", has_text="Weekly production").get_by_role(
-            "button", name="Use new data"
-        ).click()
+        page.get_by_role("button", name="Use new data: Weekly production").first.click()
     data[2]["buffer"] = data[2]["buffer"].replace(b"100", b"200")
     chooser.value.set_files(data)
     expect(page.locator(".impact")).to_be_visible(timeout=30000)
@@ -447,6 +569,9 @@ def main():
         browser = p.chromium.launch()
         for test in (
             editing,
+            typing,
+            first_steps,
+            app_window,
             files,
             explore,
             questions,

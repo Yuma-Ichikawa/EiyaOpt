@@ -16,10 +16,47 @@ import webbrowser
 from pathlib import Path
 
 LINKS = ("https://", "cursor://", "vscode:")
+GUIDES = "https://github.com/Yuma-Ichikawa/EiyaOpt#readme"
+PROBLEMS = "https://github.com/Yuma-Ichikawa/EiyaOpt/issues/new/choose"
 TYPES = (
     "EiyaOpt (*.eiya;*.xlsx;*.json;*.lp;*.mps;*.txt)",
     "All files (*.*)",
 )
+
+
+def _storage() -> Path:
+    from .jobs import home
+
+    path = home() / "studio"
+    path.mkdir(exist_ok=True)
+    return path
+
+
+class Store:
+    """The work of a person in one file. A browser would keep it under the address of the page,
+    and the address of this window changes with every start."""
+
+    def __init__(self, path: Path):
+        self.path = path
+        self.lock = threading.Lock()
+
+    def recall(self) -> str | None:
+        try:
+            return self.path.read_text(encoding="utf8")
+        except (OSError, UnicodeDecodeError):
+            return None
+
+    def keep(self, content: str) -> None:
+        with self.lock:
+            fresh = self.path.with_suffix(".new")
+            fresh.write_text(content, encoding="utf8")
+            fresh.replace(self.path)  # never half a file, also if the computer stops now
+
+    def setting(self, key: str):
+        try:
+            return json.loads(self.recall() or "{}")["settings"][key]
+        except (ValueError, KeyError, TypeError):
+            return None
 
 
 class Host:
@@ -29,6 +66,8 @@ class Host:
     def __init__(self):
         self.window = None
         self.answers: queue.Queue = queue.Queue()
+        self.store = Store(_storage() / "state.json")
+        self.recall, self.keep = self.store.recall, self.store.keep
 
     def save(self, name: str, content: str, encoded: bool = False) -> bool:
         import webview
@@ -111,7 +150,7 @@ def _run(file: str | None, probe: str | None) -> int:
     webview.settings["ALLOW_DOWNLOADS"] = True
     window = webview.create_window(
         "EiyaOpt",
-        f"http://127.0.0.1:{port}/#token={token}",
+        f"http://127.0.0.1:{port}/#token={token}&desktop=1",
         width=1280,
         height=860,
         min_size=(400, 560),
@@ -147,21 +186,42 @@ def _run(file: str | None, probe: str | None) -> int:
             f"{{key:{json.dumps(key)},{flags},bubbles:true}}))"
         )
 
+    say = (lambda en, ja: ja) if host.store.setting("lang") == "ja" else (lambda en, ja: en)
     menus = [
         Menu(
-            "File",
+            say("File", "ファイル"),
             [
-                MenuAction("Open…", choose),
-                MenuAction("Search Commands", lambda: press("k")),
+                MenuAction(
+                    say("New Model", "新しいモデル"),
+                    lambda: window.run_js("window.eiyaopt.create()"),
+                ),
+                MenuAction(say("Open…", "開く…"), choose),
+                MenuAction(say("Save As…", "保存…"), lambda: press("s")),
+                MenuSeparator(),
+                MenuAction(say("Search Commands", "コマンドを検索"), lambda: press("k")),
             ],
         ),
         Menu(
-            "Model",
+            say("Model", "モデル"),
             [
-                MenuAction("Solve", lambda: press("Enter")),
+                MenuAction(say("Solve", "計算する"), lambda: press("Enter")),
                 MenuSeparator(),
-                MenuAction("Undo", lambda: press("z")),
-                MenuAction("Redo", lambda: press("z", True)),
+                MenuAction(say("Undo", "取り消す"), lambda: press("z")),
+                MenuAction(say("Redo", "やり直す"), lambda: press("z", True)),
+            ],
+        ),
+        Menu(
+            say("Help", "ヘルプ"),
+            [
+                MenuAction(
+                    say("Keyboard Shortcuts", "キーボードショートカット"), lambda: press("/")
+                ),
+                MenuAction(
+                    say("Guides and Examples", "使い方と例"), lambda: webbrowser.open(GUIDES)
+                ),
+                MenuAction(
+                    say("Report a Problem", "問題を報告"), lambda: webbrowser.open(PROBLEMS)
+                ),
             ],
         ),
     ]
@@ -181,14 +241,6 @@ def _run(file: str | None, probe: str | None) -> int:
     )
     server.should_exit = True
     return 0
-
-
-def _storage() -> Path:
-    from .jobs import home
-
-    path = home() / "studio"
-    path.mkdir(exist_ok=True)
-    return path
 
 
 def _probe(host: Host, report: Path):

@@ -12,6 +12,8 @@ flowchart LR
   C -. mistakes .-> C
 ```
 
+To see it at once, press one of the examples on the home page. Their recipes are prepared, so they run without an AI.
+
 ## Choose an AI
 
 | | Good for | Your documents |

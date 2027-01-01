@@ -3,14 +3,15 @@ import { said, t } from "./i18n.js";
 let token = "";
 let askToken = null;
 let desktop = false; // the packaged app offers native dialogs through the local API
-export const setDesktop = value => { desktop = value; };
 export const isDesktop = () => desktop;
 
 export function readFragment() {
   // The fragment never reaches a server or a log. Remove it once it has been read.
   const fragment = new URLSearchParams(location.hash.slice(1));
   if (fragment.has("token")) sessionStorage.setItem("eiyaopt-token", fragment.get("token"));
+  if (fragment.has("desktop")) sessionStorage.setItem("eiyaopt-desktop", "1");
   token = sessionStorage.getItem("eiyaopt-token") || "";
+  desktop = Boolean(sessionStorage.getItem("eiyaopt-desktop"));
   if (location.hash.length > 1 && (fragment.has("token") || fragment.has("model"))) {
     history.replaceState(null, "", location.pathname);
   }
@@ -37,6 +38,7 @@ async function send(path, body, options = {}) {
   }
   if (response.status === 401 && askToken && await askToken()) return send(path, body, options);
   if (!response.ok) {
+    if (response.status === 503) throw new Error(t("crowded"));
     const detail = await response.json().catch(() => ({}));
     const error = new Error(typeof detail.detail === "string" ? said(detail.detail) : response.statusText);
     error.status = response.status;
@@ -78,6 +80,13 @@ export async function save(name, content, type = "text/plain", base64 = false) {
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 10000);
   return true;
+}
+
+// A page of another site, in the browser of the person.
+export function visit(url) {
+  if (desktop) return call("/api/desktop/open", { url });
+  open(url, "_blank", "noopener");
+  return undefined;
 }
 
 export async function copy(text) {

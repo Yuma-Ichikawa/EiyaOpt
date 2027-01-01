@@ -1,31 +1,81 @@
 import { button, h, icon, iconButton, segmented, sheet, toast } from "./dom.js";
-import { call, copy, isDesktop } from "./api.js";
+import { call, copy, isDesktop, visit } from "./api.js";
 import { lineChart } from "./charts.js";
-import { format, parseNumber, t } from "./i18n.js";
-import { decisionsOf, persist, state } from "./store.js";
-import { statusChip } from "./results.js";
+import { ago, format, language, parseNumber, t } from "./i18n.js";
+import { decisionsOf, forget, history, persist, state } from "./store.js";
+import { keep, statusChip, statusName } from "./results.js";
 import { leap, seal } from "./brand.js";
-import { chooseAI, composer, examples, repeats } from "./autopilot.js";
+import { chooseAI, composer, examples, renew, repeats, withUnit } from "./autopilot.js";
 
 const tile = (symbol, title, text, onclick, tint = 1) => h("button", { type: "button", class: "tile", onclick },
   h("span", { class: `symbol tint-${tint}` }, icon(symbol)), h("span", { class: "strong" }, title), h("span", { class: "footnote secondary" }, text));
 const TINTS = { routes: 4, schedule: 7, shifts: 3, packing: 2, production: 2, budget: 5, assignment: 4, transport: 3, blend: 6, facility: 7, portfolio: 8, pricing: 1 };
 
-export function home(hooks) {
+// The ready-made models. They are fetched once, so the page does not flicker when it is drawn again.
+const catalog = {};
+const fetchExamples = () => {
+  const lang = language();
+  return call(`/api/templates?lang=${lang}`).then(list => { catalog[lang] = list; return list; });
+};
+export function examplesOf() {
+  if (!catalog[language()]) fetchExamples().catch(() => {});
+  return catalog[language()] || [];
+}
+function exampleTiles(hooks) {
   const grid = h("div", { class: "grid" });
-  call(`/api/templates?lang=${state.settings.lang || document.documentElement.lang}`).then(list => grid.replaceChildren(
-    ...list.map(x => h("div", { class: "span-tile" }, tile(x.symbol, x.title, x.summary, () => hooks.load(x.model), TINTS[x.id])))),
-  error => grid.replaceChildren(h("div", { class: "notice bad" }, h("div", null, error.message))));
+  const draw = list => grid.replaceChildren(
+    ...list.map(x => h("div", { class: "span-tile" }, tile(x.symbol, x.title, x.summary, () => hooks.load(x.model), TINTS[x.id]))));
+  if (catalog[language()]) draw(catalog[language()]);
+  else fetchExamples().then(draw, error => grid.replaceChildren(h("div", { class: "notice bad" }, h("div", null, error.message))));
+  return h("section", { class: "stack" }, h("h2", null, t("templates")), grid);
+}
+
+// Work that was kept. Opening it continues it, with its own place in the list.
+export function openEntry(entry, hooks) {
+  if (entry.kind === "plan") { state.plan = entry; return hooks.go("plan"); }
+  return entry.id === state.currentId ? hooks.go("model") : hooks.load(entry.model, { id: entry.id });
+}
+const summary = x => [
+  x.kind === "plan" ? withUnit(x.out.result.objective, x.out.unit) : x.status && statusName(x.status),
+  x.kind === "model" && Number.isFinite(x.objective) && format(x.objective), ago(x.at),
+].filter(Boolean).join(" · ");
+const FEW = 4;
+let everything = false;
+export function continued(hooks, kind = null) {
+  const list = history().filter(x => !kind || x.kind === kind);
+  if (!list.length) return null;
+  const row = x => h("li", { class: "entry" },
+    h("button", { type: "button", onclick: () => openEntry(x, hooks) }, icon(x.kind),
+      h("span", { class: "grow" }, h("span", { class: "strong" }, x.title), h("span", { class: "footnote secondary" }, summary(x)))),
+    x.kind === "plan" && iconButton("open", `${t("newData")}: ${x.title}`, () => renew({ ...x.out, goal: x.task.goal }, hooks)),
+    iconButton("trash", `${t("delete")}: ${x.title}`, () => {
+      const undo = forget(x);
+      hooks.refresh();
+      toast(t("removed", x.title), { label: t("undo"), run: () => { undo(); hooks.refresh(); } });
+    }));
+  return h("section", { class: "stack" }, h("h2", null, t("continue")),
+    h("ul", { class: "card entries" }, (everything ? list : list.slice(0, FEW)).map(row)),
+    list.length > FEW && h("div", { class: "row" }, button(t(everything ? "showLess" : "showAll", list.length), () => { everything = !everything; hooks.refresh(); }, { class: "plain" })));
+}
+
+const otherWays = hooks => h("div", { class: "grid" },
+  h("div", { class: "span-third" }, tile("help", t("startGuide"), t("startGuideText"), () => guided(hooks))),
+  h("div", { class: "span-third" }, tile("open", t("startFile"), t("startFileText"), hooks.open)),
+  h("div", { class: "span-third" }, tile("plus", t("startBlank"), t("startBlankText"), hooks.create)));
+
+// The page of the model before there is one.
+export const modelStart = hooks => h("div", { class: "page stack-loose" },
+  h("div", { class: "stack-tight reading" }, h("h1", null, t("startModel")), h("p", { class: "secondary" }, t("startModelText"))),
+  otherWays(hooks), exampleTiles(hooks));
+
+export function home(hooks) {
   return h("div", { class: "page stack-loose" },
     h("section", { class: "welcome" },
       h("div", { class: "stack" }, h("h1", null, t("heroTitle")), h("p", { class: "lead" }, t("heroText")),
         composer(hooks), examples(hooks)), leap()),
-    repeats(hooks),
-    h("section", { class: "stack" }, h("h2", null, t("startOther")), h("div", { class: "grid" },
-      h("div", { class: "span-third" }, tile("help", t("startGuide"), t("startGuideText"), () => guided(hooks))),
-      h("div", { class: "span-third" }, tile("open", t("startFile"), t("startFileText"), hooks.open)),
-      h("div", { class: "span-third" }, tile("plus", t("startBlank"), t("startBlankText"), hooks.create)))),
-    h("section", { class: "stack" }, h("h2", null, t("templates")), grid));
+    continued(hooks), repeats(hooks),
+    h("section", { class: "stack" }, h("h2", null, t("startOther")), otherWays(hooks)),
+    exampleTiles(hooks));
 }
 
 // Three questions that end in an ordinary model. Lines such as "chair 45" become rows.
@@ -145,7 +195,10 @@ let sweepState = null;
 export function compare(hooks) {
   const names = [...new Set(state.scenarios.flatMap(x => Object.keys(x.values)))].slice(0, 100);
   const saved = !state.scenarios.length
-    ? h("div", { class: "empty" }, icon("compare"), h("p", { class: "strong" }, t("noScenarios")), h("p", { class: "footnote" }, t("noScenariosText")))
+    ? h("div", { class: "empty" }, icon("compare"), h("p", { class: "strong" }, t("noScenarios")), h("p", { class: "footnote" }, t("noScenariosText")),
+      state.result && !state.stale && Object.keys(state.result.values).length > 0
+        ? button(t("saveCurrent"), () => { keep(state.result, state.result.model, hooks); hooks.refresh(); }, { icon: "camera" })
+        : button(t("openModel"), () => hooks.go("model"), { icon: "model" }))
     : h("div", { class: "scroller" }, h("table", null,
       h("thead", null, h("tr", null, h("th", { scope: "col" }, t("name")), state.scenarios.map((x, i) =>
         h("th", { scope: "col", class: "number" }, h("div", { class: "row" }, h("span", { class: "grow" }, x.name),
@@ -250,7 +303,7 @@ export function connect(hooks) {
         q.link && h("a", { class: "button primary", href: q.link, onclick: event => {
           if (!isDesktop()) return;
           event.preventDefault();
-          call("/api/desktop/open", { url: q.link }).catch(error => toast(error.message));
+          visit(q.link).catch(error => toast(error.message));
         } }, t("openApp", name)))),
     h("section", { class: "card stack-tight" }, h("h2", null, t("tryAsking")), h("p", null, t("example")),
       h("div", { class: "row" }, button(t("copy"), async () => { await copy(t("example").replace(/^[「“]|[」”]$/g, "")); toast(t("copied")); }, { icon: "copy" }))));
@@ -290,12 +343,29 @@ export function settings(hooks) {
     h("section", { class: "card settings" }, h("div", { class: "setting" },
       h("div", { class: "grow" }, h("p", { class: "strong" }, t("clearData")), h("p", { class: "footnote secondary" }, t("clearDataText"))),
       button(t("clear"), () => {
-        const before = [state.recents, state.scenarios, state.recipes];
-        state.recents = []; state.scenarios = []; state.recipes = [];
+        const all = ["recents", "plans", "scenarios", "recipes", "pinned", "current", "currentId", "result", "plan"];
+        const before = all.map(key => state[key]);
+        for (const key of all) state[key] = Array.isArray(state[key]) ? [] : null;
         persist(); hooks.refresh();
-        toast(t("cleared"), { label: t("undo"), run: () => { [state.recents, state.scenarios, state.recipes] = before; persist(); hooks.refresh(); } });
+        toast(t("cleared"), { label: t("undo"), run: () => { all.forEach((key, i) => { state[key] = before[i]; }); persist(); hooks.refresh(); } });
       }, { class: "destructive" }))),
+    state.info?.updates && h("section", { class: "card settings" },
+      h("div", { class: "setting" }, h("div", { class: "grow" }, h("p", { class: "strong" }, `EiyaOpt ${state.info.version}`), news()), updateButton(hooks)),
+      row("updates", t("autoUpdates"), t("autoUpdatesText"), h("input", { id: "updates", type: "checkbox", role: "switch", checked: s.updates, onchange: e => set("updates", e.target.checked) }))),
     h("section", { class: "card row about" }, seal(t("proven")), h("div", { class: "stack-tight" },
       h("h2", null, t("aboutTitle")), h("p", { class: "footnote" }, t("aboutText")),
-      h("p", { class: "caption secondary" }, `EiyaOpt ${state.info?.version || ""}`))));
+      !state.info?.updates && h("p", { class: "caption secondary" }, `EiyaOpt ${state.info?.version || ""}`))));
+}
+
+// Asking for the latest version is a button, because it leaves this computer.
+let latest = null;
+const news = () => h("p", { class: "footnote secondary", "aria-live": "polite" },
+  latest && (latest.newer ? t("updateFound", latest.latest) : t("upToDate")));
+function updateButton(hooks) {
+  if (latest?.newer) return button(t("download"), () => visit(latest.url), { class: "primary" });
+  const ask = button(t("checkUpdates"), async () => {
+    ask.disabled = true;
+    try { latest = await call("/api/update"); hooks.refresh(); } catch (error) { toast(error.message); ask.disabled = false; }
+  });
+  return ask;
 }

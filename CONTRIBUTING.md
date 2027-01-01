@@ -53,6 +53,7 @@ After changing `native/*.cpp`, install again. The kernels use only the stable AB
 - Text goes through `t()` with English and Japanese entries. Build nodes with `h()`, never
   `innerHTML`: model names are untrusted.
 - The えいや！ seal marks proven answers only.
+- Work in the background never moves the cursor, and never throws away what was typed.
 - The content security policy has no `unsafe-*`. Keep it that way.
 
 ## Map
@@ -80,6 +81,6 @@ After changing `native/*.cpp`, install again. The kernels use only the stable AB
 | `_worker.py`, `workers.py`, `server.py`, `web/` | Solver processes and HTTP |
 | `mcp_server.py`, `assistant.md` | AI integration |
 | `jobs.py` | Slurm-style queue |
-| `desktop.py`, `packaging/`, `Casks/` | Applications |
+| `desktop.py`, `updates.py`, `packaging/`, `Casks/` | Applications, and the question for a newer version |
 | `plugins/` | `vscode` and `eiyaopt` for Claude Code |
 | `action.yml`, `scripts/action.py` | The GitHub Action |

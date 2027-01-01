@@ -105,7 +105,7 @@ export function safety(r, model, hooks) {
 export function others(r, model, hooks) {
   ask(t("othersTitle"), t("othersText"), () => call("/api/alternatives", { model, result: slim(r) }), (plans, { dialog }) =>
     plans.length ? plans.map((p, i) => h("div", { class: "notice" }, h("div", { class: "stack-tight" },
-      h("div", { class: "row spread" }, h("span", { class: "strong" }, t("plan", i + 1)),
+      h("div", { class: "row spread" }, h("span", { class: "strong" }, t("planNumber", i + 1)),
         h("span", { class: "strong" }, t("change", format(p.objective), signed(p.objective - r.objective)))),
       h("p", null, changesText(p.changes)),
       h("div", { class: "row" }, button(t("takePlan"), () => { dialog.close(); hooks.adopt(p.values); }))))) : h("p", null, t("noOthers")),

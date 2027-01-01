@@ -132,7 +132,7 @@ class Workers:
 
     async def _release(self, worker: Worker | None):
         async with self.turn:
-            self.turn.notify()
+            self.turn.notify_all()  # one of those who wait may have left in this moment
         if worker is not None:
             await worker.kill()
 

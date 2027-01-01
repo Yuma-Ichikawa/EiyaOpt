@@ -82,8 +82,17 @@ Motion explains a change: a number runs to its new value, a sheet rises from whe
 - **Progress** appears only after half a second. Long runs draw the best value against the limit, and “Stop here” is always available.
 - **Lists** lead to a question. Each row has an icon, a title, one line that says what you learn, and a chevron. The answer opens in a sheet.
 - **Curves of plans** have a slider. Every position is a complete plan with its price and its changes, and one button takes it over.
-- **Empty states** name one next step.
+- **Empty states** name one next step, and offer it as a button.
+- **Work that was kept** is a list on the home page: what it is, its value, how long ago. Opening continues it. Removing can be undone right away. Two pieces of work with one name stay two.
 - **Charts** have one axis, a legend from two series on, and the same numbers as a table.
+
+## Nothing gets in the way of typing
+
+- The cursor never leaves a field because something finished in the background.
+- A table that is drawn again gives the cursor back to the same cell. A new row takes it, with its name selected.
+- Enter and the arrows move as in a spreadsheet, Tab to the next field.
+- What was typed is never thrown away. An unfinished formula can be brought back.
+- An answer belongs to the model on the screen. As soon as it does not, it loses its seal and says so.
 
 ## Accessibility
 

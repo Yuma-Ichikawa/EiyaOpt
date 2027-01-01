@@ -76,6 +76,10 @@ def check_tokens(errors: list[str]):
 
 def check_css(name: str, css: str, defined: set[str], errors: list[str]):
     css = without_comments(css)
+    # Two components with one class name override each other.
+    owners = re.findall(r"^(\.[\w-]+) \{", css, re.MULTILINE)
+    for owner in {x for x in owners if owners.count(x) > 1}:
+        errors.append(f"{name}: {owner} is defined twice")
     for number, line in enumerate(css.splitlines(), 1):
         where = f"{name}:{number}"
         if query := re.search(r"@media[^{]*?(\d+)px", line):
@@ -97,7 +101,10 @@ def check_scripts(errors: list[str]):
     for code in ("JA", "EN"):
         body = re.search(rf"const {code} = \{{(.*?)\n\}};", source, re.DOTALL)[1]
         body = re.sub(r'"(?:\\.|[^"\\])*"', '""', body)
-        tables[code] = set(re.findall(r"(\w+):", body))
+        keys = re.findall(r"(\w+):", body)
+        tables[code] = set(keys)
+        for key in {k for k in keys if keys.count(k) > 1}:
+            errors.append(f"i18n.js: {key} is defined twice in {code}, and the last one wins")
     for key in tables["JA"] ^ tables["EN"]:
         errors.append(f"i18n.js: {key} is missing in one language")
     used = set()

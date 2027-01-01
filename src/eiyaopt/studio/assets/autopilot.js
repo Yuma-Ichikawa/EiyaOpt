@@ -3,15 +3,16 @@ import { button, chip, h, icon, iconButton, sheet, toast } from "./dom.js";
 import { call, stream } from "./api.js";
 import { progressChart } from "./charts.js";
 import { format, parseNumber, said, t } from "./i18n.js";
-import { persist, state } from "./store.js";
+import { persist, rememberPlan, state } from "./store.js";
 import { countTo, seal } from "./brand.js";
 import { samples } from "./samples.js";
-import { withAI } from "./pages.js";
+import { continued, withAI } from "./pages.js";
 import { bar, plan } from "./grid.js";
 import { pictureOf } from "./pictures.js";
 
 export const ACCEPT = ".csv,.tsv,.xlsx,.xlsm,.docx,.pdf,.txt,.md,.png,.jpg,.jpeg,.webp";
-const draft = { goal: "", files: [] };
+// An example stays one until the person changes its words or files. Its recipe is prepared.
+const draft = { goal: "", files: [], example: null };
 let controller = null;
 
 export async function encode(file) {
@@ -26,6 +27,7 @@ export async function attach(files, hooks) {
   for (const file of files) {
     if (file.size > 40_000_000) { toast(t("fileTooLarge")); continue; }
     draft.files = [...draft.files.filter(f => f.name !== file.name), { name: file.name, content: await encode(file) }];
+    draft.example = null;
   }
   if (state.route !== "home") hooks.go("home"); else hooks.refresh();
 }
@@ -59,52 +61,65 @@ async function warm() {
 
 export function composer(hooks) {
   const area = h("textarea", { class: "prose", rows: 3, id: "goal", placeholder: t("planPlaceholder"), "aria-label": t("heroTitle"), value: draft.goal,
-    onfocus: warm, oninput: () => { draft.goal = area.value; check(); },
+    onfocus: () => { if (!draft.example) warm(); }, oninput: () => { draft.goal = area.value; if (draft.example) { draft.example = null; label.replaceChildren(engineLabel(hooks.refresh)); } check(); },
     onkeydown: event => { if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) { event.preventDefault(); event.stopPropagation(); go(); } } });
   const start = button(t("planStart"), go, { class: "primary large", icon: "sparkle", id: "plan" });
+  const label = h("span", { class: "grow" }, draft.example
+    ? h("span", { class: "row footnote secondary" }, icon("check"), t("exampleReady")) : engineLabel(hooks.refresh));
   const check = () => { start.disabled = !draft.goal.trim() && !draft.files.length; };
   async function go() {
     if (start.disabled) return;
-    if (!ai) await loadAI();
-    if (!ai?.ready) { chooseAI(hooks.refresh, go); return; }
-    begin({ goal: draft.goal, files: draft.files }, hooks);
+    const { example } = draft;
+    if (example) begin({ goal: draft.goal, files: draft.files, recipe: example.recipe, title: example.title, unit: example.unit }, hooks, example);
+    else if (await needsAI(hooks, go)) begin({ goal: draft.goal, files: draft.files }, hooks);
   }
   check();
   return h("section", { class: "composer card", "aria-label": t("heroTitle") }, area,
     draft.files.length > 0 && h("ul", { class: "row row-wrap" }, draft.files.map(f => h("li", { class: "chip file" }, icon("table"), f.name,
-      iconButton("close", t("remove", f.name), () => { draft.files = draft.files.filter(x => x !== f); hooks.refresh(); })))),
+      iconButton("close", t("remove", f.name), () => { draft.files = draft.files.filter(x => x !== f); draft.example = null; hooks.refresh(); })))),
     h("div", { class: "row row-wrap" },
       button(t("addFiles"), () => pick(files => attach(files, hooks)), { icon: "plus" }),
-      h("span", { class: "grow" }, engineLabel(hooks.refresh)), start));
+      label, start));
+}
+// True if an AI is ready. Otherwise the person chooses one first, and then goes on.
+async function needsAI(hooks, then) {
+  if (!ai) await loadAI();
+  if (ai?.ready) return true;
+  chooseAI(hooks.refresh, then);
+  return false;
 }
 
 export function examples(hooks) {
   return h("div", { class: "row row-wrap" }, h("span", { class: "footnote secondary" }, t("tryExample")),
     samples(document.documentElement.lang).map(x => button(x.title, () => {
       draft.goal = x.goal;
+      draft.example = x;
       draft.files = Object.entries(x.files).map(([name, text]) => ({ name, content: encodeText(text) }));
       hooks.refresh();
-      document.getElementById("goal").focus();
+      document.getElementById("plan").focus();
     }, { icon: x.symbol })));
 }
 
 // Finished recipes run again on new files without an AI.
+// The plans that are kept bring their own button for it. This lists the recipes without one.
 export function repeats(hooks) {
-  if (!state.recipes.length) return null;
+  const known = new Set(state.plans.map(x => x.out.title));
+  const list = state.recipes.filter(r => !known.has(r.title));
+  if (!list.length) return null;
   return h("section", { class: "stack" }, h("h2", null, t("repeatTitle")),
-    h("div", { class: "card settings" }, state.recipes.map((r, i) => h("div", { class: "setting" },
+    h("div", { class: "card settings" }, list.map(r => h("div", { class: "setting" },
       h("div", { class: "grow" }, h("p", { class: "strong" }, r.title), h("p", { class: "footnote secondary" }, r.files.join(t("separator")))),
       h("div", { class: "row" }, button(t("newData"), () => renew(r, hooks), { icon: "open" }),
-        iconButton("trash", `${t("delete")}: ${r.title}`, () => { state.recipes = state.recipes.filter((_, k) => k !== i); persist(); hooks.refresh(); }))))));
+        iconButton("trash", `${t("delete")}: ${r.title}`, () => { state.recipes = state.recipes.filter(q => q !== r); persist(); hooks.refresh(); }))))));
 }
-const renew = (r, hooks) => pick(async files => {
+export const renew = (r, hooks) => pick(async files => {
   const ready = [];
   for (const f of files) ready.push({ name: f.name, content: await encode(f) });
   begin({ goal: r.goal, files: ready, recipe: r.recipe, title: r.title, unit: r.unit }, hooks);
 });
 
 const STEPS = ["read", "understand", "model", "solve"];
-async function begin(task, hooks) {
+async function begin(task, hooks, example = null) {
   controller?.abort();
   const mine = new AbortController();
   controller = mine;
@@ -133,11 +148,11 @@ async function begin(task, hooks) {
     });
     if (out.questions) run.questions = out.questions;
     else {
-      run.out = out;
+      run.out = example ? { ...out, rules: example.rules, example: true } : out;
       if (out.result.values && Object.keys(out.result.values).length) {
         state.recipes = [{ title: out.title, goal: task.goal, unit: out.unit, recipe: out.recipe, files: task.files.map(f => f.name) },
           ...state.recipes.filter(r => r.title !== out.title)].slice(0, 6);
-        persist();
+        rememberPlan(run);
       }
     }
   } catch (error) {
@@ -153,7 +168,10 @@ const clock = run => `${Math.round((performance.now() - run.started) / 1000)} ${
 
 export function planPage(hooks) {
   const run = state.plan;
-  if (!run) return h("div", { class: "page reading stack-loose" }, h("h1", null, t("heroTitle")), composer(hooks), examples(hooks));
+  if (!run) return h("div", { class: "page reading stack-loose" }, h("h1", null, t("heroTitle")), composer(hooks), examples(hooks),
+    h("ol", { class: "grid" }, [1, 2, 3].map(i => h("li", { class: "span-third stack-tight" },
+      h("span", { class: "number-mark", "aria-hidden": "true" }, i), h("h2", { class: "headline" }, t(`how${i}`)), h("p", { class: "footnote secondary" }, t(`how${i}Text`))))),
+    continued(hooks, "plan"), repeats(hooks));
   if (run.out) return finished(run, hooks);
   return h("div", { class: "page reading stack-loose" },
     h("div", { class: "stack-tight" }, h("h1", null, run.words?.title || run.task.title || t("planRunning")),
@@ -164,6 +182,7 @@ export function planPage(hooks) {
     h("div", { class: "row" }, run.error || run.questions
       ? button(t("back"), () => { draft.goal = run.task.goal; draft.files = run.task.files; state.plan = null; hooks.go("home"); })
       : button(t("stopPlan"), () => { controller?.abort(); draft.goal = run.task.goal; draft.files = run.task.files; state.plan = null; hooks.go("home"); }, { icon: "stop" }),
+    run.error && !run.task.recipe && button(t("otherAI"), () => chooseAI(hooks.refresh, () => begin(run.task, hooks))),
     run.error && button(t("again"), () => begin(run.task, hooks), { class: "primary" }),
     !run.error && !run.questions && h("span", { class: "footnote secondary number", "data-clock": true }, clock(run))));
 }
@@ -186,7 +205,7 @@ function timeline(run) {
     solve: () => run.trace.length > 1 && progressChart(run.trace),
     review: () => count("review"),
   };
-  return h("ol", { class: "timeline" }, steps.map((step, i) => {
+  return h("ol", { class: "steps" }, steps.map((step, i) => {
     const phase = run.questions && step === "understand" ? "ask" : i < now ? "done" : i === now ? (run.error ? "failed" : "now") : "next";
     return h("li", { class: phase, "aria-current": phase === "now" ? "step" : null },
       h("span", { class: "mark" }, icon({ done: "check", now: "busy", failed: "warning", ask: "help", next: "more" }[phase], phase === "now" ? "busy" : "")),
@@ -206,7 +225,7 @@ function ask(run, hooks) {
 
 // The finished plan
 
-const withUnit = (x, unit) => (/^[$€£¥]$/.test(unit) ? unit + format(x, 2) : [format(x, 2), unit].filter(Boolean).join(" "));
+export const withUnit = (x, unit) => (/^[$€£¥]$/.test(unit) ? unit + format(x, 2) : [format(x, 2), unit].filter(Boolean).join(" "));
 
 function finished(run, hooks) {
   const { out } = run;
@@ -217,16 +236,16 @@ function finished(run, hooks) {
       h("div", { class: "row row-wrap" },
         solved && button(t("exportExcel"), () => { open(out, hooks); hooks.exportDocument("xlsx"); }, { icon: "share" }),
         button(t("openModel"), () => open(out, hooks), { icon: "model" }),
-        button(t("newPlan"), () => { state.plan = null; draft.goal = ""; draft.files = []; hooks.go("home"); }, { icon: "plus" }))),
+        button(t("newPlan"), () => { state.plan = null; draft.goal = ""; draft.files = []; draft.example = null; hooks.go("home"); }, { icon: "plus" }))),
     h("div", { class: "grid" },
       h("div", { class: "span-main stack" }, solved ? headline(out) : impossible(out),
         // A picture replaces the grids. Its numbers can be unfolded below it.
-        solved && r.picture ? h("section", { class: "card" }, pictureOf(r.picture)) : solved && out.groups.map(g => plan(g, r.values, new Set(run.read?.tables.flatMap(x => x.numbers)))).filter(Boolean)),
+        solved && r.picture ? h("section", { class: "card" }, pictureOf(r.picture, "h2")) : solved && out.groups.map(g => plan(g, r.values, new Set(run.read?.tables.flatMap(x => x.numbers)))).filter(Boolean)),
       h("div", { class: "span-side stack" }, solved && saved(out), solved && usage(out.impact), reading(out, run), followUp(run, hooks))));
 }
 
 function open(out, hooks) {
-  hooks.load(out.model, { ...out.result, model: out.model });
+  hooks.load(out.model, { result: { ...out.result, model: out.model } });
 }
 
 function headline(out) {
@@ -274,7 +293,7 @@ function saved(out) {
     [[250, "daily"], [52, "weekly"], [12, "monthly"], [1, "yearly"]].map(([n, key]) => h("option", { value: n }, t(key))));
   draw();
   return h("section", { class: "card stack" }, h("h2", null, t("timeSaved")),
-    h("p", { class: "footnote secondary" }, t("tookSeconds", format(out.seconds, 0))),
+    h("p", { class: "footnote secondary" }, out.seconds < 1.5 ? t("tookMoment") : t("tookSeconds", format(out.seconds, 0))),
     h("div", { class: "row" }, h("div", { class: "field grow" }, h("label", { for: "by-hand", class: "footnote secondary" }, t("minutesByHand")), minutes),
       h("div", { class: "field grow" }, h("label", { for: "how-often", class: "footnote secondary" }, t("howOften")), often)), total);
 }
@@ -292,29 +311,30 @@ function usage(impact) {
 function reading(out, run) {
   const list = (title, items, symbol) => items.length > 0 && h("div", { class: "stack-tight" }, h("h3", null, title),
     h("ul", { class: "points footnote" }, items.map(x => h("li", null, icon(symbol), h("span", null, x)))));
-  if (!out.recipe || run.task.recipe) return null;
-  return h("section", { class: "card stack" }, h("h2", null, t("howRead")), out.understanding && h("p", null, out.understanding),
+  if (!out.recipe || (run.task.recipe && !out.example)) return null;
+  return h("section", { class: "card stack" }, h("h2", null, t("howRead")), out.example && h("p", { class: "footnote secondary" }, t("exampleNote")), out.understanding && h("p", null, out.understanding),
     out.doubt && h("div", { class: "notice warn" }, h("div", null, out.doubt.kind === "today" ? t("doubtToday") : t("doubtIdle", out.doubt.names.join(t("separator"))))),
     out.agreed === false && h("div", { class: "notice warn" }, h("div", null, t("draftsDiffer"))),
     out.agreed && h("p", { class: "footnote" }, t("draftsAgree")),
     out.missed.length > 0 && h("div", { class: "notice warn" }, h("div", null, t("missed", out.missed.join(" ")))),
     out.unfounded.length > 0 && h("div", { class: "notice warn" }, h("div", null, t("unfounded", out.unfounded.join(t("separator"))))),
     out.unused.length > 0 && h("p", { class: "footnote secondary" }, t("unused", out.unused.slice(0, 8).join(t("separator")))),
+    // What to check first: every rule that the plan keeps.
+    list(t("rulesUsed"), out.rules, "check"),
     list(t("assumed"), out.assumptions, "info"), list(t("pleaseCheck"), out.cautions, "warning"),
-    h("details", null, h("summary", { class: "footnote strong" }, t("rulesUsed", out.rules.length)),
-      h("div", { class: "stack-tight" }, h("ul", { class: "points footnote" }, out.rules.map(x => h("li", null, icon("check"), h("span", null, x)))),
-        h("pre", { class: "code", tabindex: 0 }, out.recipe))));
+    h("details", null, h("summary", { class: "footnote strong" }, t("asRecipe")), h("pre", { class: "code", tabindex: 0 }, out.recipe)));
 }
 
 function followUp(run, hooks) {
   const { out } = run;
   const input = h("input", { id: "change", autocomplete: "off", placeholder: t("changePlaceholder"), "aria-label": t("changeTitle") });
-  const send = () => {
+  const send = async () => {
     const wish = input.value.trim();
-    if (wish) begin({ goal: `${run.task.goal}\n\n${t("changeWord")}: ${wish}`.trim(), files: run.task.files, answers: run.task.answers, previous: out.recipe, assume: run.task.assume }, hooks);
+    if (wish && await needsAI(hooks, send)) begin({ goal: `${run.task.goal}\n\n${t("changeWord")}: ${wish}`.trim(), files: run.task.files, answers: run.task.answers, previous: out.recipe, assume: run.task.assume }, hooks);
   };
   return h("section", { class: "card stack" }, h("h2", null, t("changeTitle")),
-    h("form", { class: "row", onsubmit: event => { event.preventDefault(); send(); } }, input, h("button", { type: "submit", class: "primary" }, t("change2"))),
+    // Without the documents, which were too large to keep, only new files can go on from here.
+    !run.cut && h("form", { class: "row", onsubmit: event => { event.preventDefault(); send(); } }, input, h("button", { type: "submit", class: "primary" }, t("change2"))),
     h("div", { class: "row" }, button(t("newData"), () => renew({ ...out, goal: run.task.goal }, hooks), { icon: "open" }),
       h("span", { class: "footnote secondary" }, t("newDataText"))));
 }

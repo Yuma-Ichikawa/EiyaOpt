@@ -49,6 +49,8 @@ Letting a language model decide would be a gamble. So it never does. Every sente
 
 Next week, drop the new files. The same plan runs again in seconds, without an AI.
 
+**Try it first.** The examples on the home page need no AI: press **Shift plan**, then **Find the best plan**.
+
 ## See the plan
 
 ![Delivery routes are drawn on a map, one of them is singled out, and a workshop schedule appears as colored bars over time](https://raw.githubusercontent.com/Yuma-Ichikawa/EiyaOpt/main/docs/images/plans.gif)
@@ -99,7 +101,7 @@ eiyaopt serve --open
 > [!NOTE]
 > EiyaOpt is not on PyPI yet, so install it from here and nowhere else. This needs a C++ compiler. Without one, download the wheel for your system from the [latest release](https://github.com/Yuma-Ichikawa/EiyaOpt/releases/latest) and pass its file name to `pip install`.
 
-The Studio opens in your browser. Press **Choose an AI** once, then drop your files. In a terminal:
+The Studio opens in your browser. Try an example, or press **Choose an AI** once and drop your files. In a terminal:
 
 ```bash
 eiya plan staff.csv need.csv -g "Cover every day at the lowest wages" -o plan.xlsx

@@ -1,13 +1,13 @@
 import { button, h, icon, iconButton, logo, menu, sheet, toast } from "./dom.js";
 import * as api from "./api.js";
-import { editor } from "./editor.js";
+import { editor, focusCell } from "./editor.js";
 import { setLanguage, t } from "./i18n.js";
-import { compare, connect, home, settings, withAI } from "./pages.js";
+import { compare, connect, examplesOf, home, modelStart, openEntry, settings, withAI } from "./pages.js";
 import { results } from "./results.js";
 import { grids, sheetOf } from "./grid.js";
 import * as stage from "./stage.js";
 import { ACCEPT, attach, planPage } from "./autopilot.js";
-import { blank, canRedo, canUndo, change, initialLanguage, isCurved, isSmall, persist, slim, state, travel } from "./store.js";
+import { blank, canRedo, canUndo, change, history as works, initialLanguage, isCurved, isSmall, openFileStore, persist, remember, slim, state, travel } from "./store.js";
 
 const app = document.getElementById("app");
 const NAV = ["home", "plan", "model", "compare", "settings"];
@@ -16,9 +16,11 @@ const mac = /Mac|iPhone|iPad/.test(navigator.platform);
 const keys = combo => combo.replace("mod+", mac ? "⌘" : "Ctrl+").replace("shift+", mac ? "⇧" : "Shift+").replace("enter", mac ? "↩" : "Enter");
 let resultSlot;
 
+let timer, controller = null; // the solve that waits, and the one that runs
+
 const hooks = {
-  refresh: render, refreshResult, go, load, open: openFile, solve: () => solve(), stop, exportMenu,
-  create: () => load(blank()), exportDocument, changed: scheduleSolve, applySettings, adopt, notify, canNotify,
+  refresh: render, refreshResult, go, load, open: openFile, solve: press, stop, exportMenu,
+  create: () => { load(blank(), { untouched: true }); focusCell("v:0:0"); }, exportDocument, changed: scheduleSolve, applySettings, adopt, notify, canNotify,
 };
 
 function applySettings() {
@@ -31,24 +33,29 @@ function applySettings() {
 
 function go(route) {
   state.route = ROUTES.includes(route) ? route : "home";
-  if (state.route === "model" && !state.current) change(blank(), { fresh: true });
+  // A model without an answer gets one when it is opened. While it is edited, only small ones
+  // are solved at once.
+  const size = state.route === "model" && !state.result && !controller ? state.current?.variables.length : 0;
+  if (size && size <= 3000 && state.settings.auto) {
+    state.soon = true;
+    clearTimeout(timer);
+    timer = setTimeout(solve, 0);
+  }
   if (location.hash !== `#${state.route}`) history.pushState(null, "", `#${state.route}`);
   render();
   document.getElementById("content").focus({ preventScroll: true });
   document.querySelector(".page")?.classList.add("entering");
 }
 
-function load(model, result = null) {
+function load(model, { result = null, id = null, untouched = false } = {}) {
   cancelRun();
-  change(structuredClone(model), { fresh: true });
+  change(structuredClone(model), { fresh: true, id, untouched });
   state.view = "table";
   state.tab = "answer";
-  if (result) { state.result = result; state.stale = false; }
+  if (result) { state.result = result; state.stale = false; remember(outcome(result)); }
   go("model");
-  // Opening a model shows its plan. While it is edited, only small ones are solved at once.
-  const size = model.variables.length;
-  if (!result && state.settings.auto && size && size <= 3000) timer = setTimeout(solve, 0);
 }
+const outcome = r => ({ status: r.status, objective: r.objective });
 
 function nav() {
   const item = (route, active) => h("button", { type: "button", "aria-current": active ? "page" : null, onclick: () => go(route) },
@@ -75,7 +82,7 @@ function toolbar() {
     h("div", { class: "group glass" },
       iconButton("search", `${t("commands")} (${keys("mod+K")})`, palette, { class: model ? "compact-hide" : "" }),
       model && iconButton("share", t("exportMenu"), event => exportMenu(event.currentTarget))),
-    model && button(t(state.run ? "stop" : "solve"), () => (state.run ? stop() : solve()), {
+    model && button(t(state.run ? "stop" : "solve"), () => (state.run ? stop() : press()), {
       icon: state.run ? "stop" : "play", class: state.run ? "" : "primary", id: "solve", title: keys("mod+enter"),
     }));
 }
@@ -86,6 +93,7 @@ function page() {
   if (state.route === "compare") return compare(hooks);
   if (state.route === "connect") return connect(hooks);
   if (state.route === "settings") return settings(hooks);
+  if (!state.current) return modelStart(hooks);
   resultSlot = h("div", { class: "span-result" }, results(hooks));
   const model = h("div", { class: "span-model" }, editor(hooks));
   // A model that is too large for a table leaves the space to its plan.
@@ -105,8 +113,8 @@ function render() {
   app.replaceChildren(
     h("aside", { class: "sidebar glass" }, h("div", { class: "brand" }, logo(), "EiyaOpt"),
       h("nav", { class: "nav", "aria-label": "EiyaOpt" }, nav()),
-      state.recents.length > 0 && h("div", { class: "nav" }, h("h2", { class: "nav-title" }, t("recent")),
-        state.recents.map(x => h("button", { type: "button", title: x.model.name, onclick: () => load(x.model) }, h("span", null, x.model.name)))),
+      works().length > 0 && h("div", { class: "nav" }, h("h2", { class: "nav-title" }, t("recent")),
+        works().slice(0, 8).map(x => h("button", { type: "button", title: x.title, onclick: () => openEntry(x, hooks) }, h("span", null, x.title)))),
       h("div", { class: "nav sidebar-foot" }, h("button", { type: "button", lang: other[0], onclick: () => { state.settings.lang = other[0]; persist(); applySettings(); render(); } }, icon("globe"), h("span", null, other[1])))),
     h("div", { class: "main" }, toolbar(),
       h("main", { class: "content", id: "content", tabindex: -1, "data-route": state.route, onscroll: float }, page()),
@@ -126,10 +134,13 @@ function refreshResult() {
   // In the full-window view the stage draws itself. The card follows when it closes.
   if (state.route !== "model" || !resultSlot?.isConnected || stage.inTheater()) return;
   resultSlot.replaceChildren(results(hooks));
-  document.querySelector(".toolbar").replaceWith(toolbar());
+  const old = document.querySelector(".toolbar");
+  const fresh = toolbar();
+  // Whoever is typing the name of the model keeps the cursor.
+  if (old.querySelector(".title") === document.activeElement) old.querySelector("#solve").replaceWith(fresh.querySelector("#solve"));
+  else old.replaceWith(fresh);
 }
 
-let timer, controller = null;
 function scheduleSolve(delay = 450) {
   clearTimeout(timer);
   refreshResult();
@@ -141,11 +152,18 @@ function cancelRun() {
   controller?.abort();
   controller = null;
   state.run = null;
+  state.soon = false;
+}
+
+// Pressing “Solve” ends the edit in progress. Solving by itself must not: the person is typing
+// the next number by then.
+function press() {
+  document.activeElement?.blur?.();
+  return solve();
 }
 
 async function solve(quiet = false) {
   cancelRun();
-  document.activeElement?.blur?.();
   if (state.sourceError) return quiet ? undefined : toast(state.sourceError);
   const model = state.current;
   const { engine, time_limit: limit, threads } = state.settings;
@@ -159,6 +177,7 @@ async function solve(quiet = false) {
   const watch = stage.wanted() && (!quiet || !isSmall(model));
   stage.begin(model);
   const beat = setInterval(() => { if (state.run === run) refreshResult(); }, 1000);
+  state.soon = !state.result;
   try {
     const r = await api.solve({ model, engine, time_limit: limit, threads, watch, lang: document.documentElement.lang }, {
       signal: mine.signal,
@@ -175,17 +194,18 @@ async function solve(quiet = false) {
     state.result = { ...r, model };
     state.watched = run.long && stage.filmed();
     if (run.long) announce(state.result);
+    if (state.current === model) remember(outcome(r));
     state.stale = state.current !== model && JSON.stringify(state.current) !== JSON.stringify(model);
     if (run.stopped) toast(t("stopped"));
     // On narrow screens the result sits below the model that was just edited.
-    if (!quiet && innerWidth < 1200) setTimeout(() => resultSlot?.scrollIntoView({ behavior: "smooth", block: "start" }));
+    if (!quiet && !state.untouched && innerWidth < 1200) setTimeout(() => resultSlot?.scrollIntoView({ behavior: "smooth", block: "start" }));
   } catch (error) {
     if (error.name === "AbortError") return;
     toast(error.message);
   } finally {
     clearTimeout(reveal);
     clearInterval(beat);
-    if (controller === mine) { controller = null; state.run = null; refreshResult(); }
+    if (controller === mine) { controller = null; state.run = null; state.soon = false; refreshResult(); }
   }
 }
 
@@ -313,19 +333,22 @@ async function openContent(name, content, quiet = false) {
   const source = { json: "json", lp: "lp", mps: "mps", nl: "nl", xlsx: "xlsx" }[extension] || "text";
   try {
     const { model } = await api.call("/api/convert", { content, source });
-    if (["lp", "mps", "nl"].includes(source)) model.name = name.replace(/\.[^.]+$/, "");
+    // A model without a title is called like its file.
+    const untitled = source === "text" && !/^\s*(#|\/\/)/.test(content);
+    if (untitled || ["lp", "mps", "nl"].includes(source)) model.name = name.replace(/\.[^.]+$/, "");
     load(model);
     return true;
   } catch (error) { if (!quiet) toast(error.message); }
   return false;
 }
 // Entry points for the desktop window, which can run scripts here but not read values.
-window.eiyaopt = { openContent, answer: value => { api.call("/api/desktop/answer", { value: value ?? null }); } };
+window.eiyaopt = { openContent, create: hooks.create, answer: value => { api.call("/api/desktop/answer", { value: value ?? null }); } };
 
 function commands() {
   const model = Boolean(state.current);
   return [
     model && [t("solve"), () => { go("model"); solve(); }, "play", "mod+enter"],
+    model && [t("saveFile"), () => exportAs("text", "eiya"), "save", "mod+S"],
     [t("newModel"), hooks.create, "plus", ""],
     [t("startAI"), () => withAI(hooks), "sparkle", ""],
     [t("startFile"), openFile, "open", "mod+O"],
@@ -334,6 +357,8 @@ function commands() {
     model && [t("redo"), () => step(false), "redo", "mod+shift+Z"],
     ...(model ? exportItems().map(([label, run, name]) => [`${t("exportAs")}: ${label}`, run, name, ""]) : []),
     [t("shortcuts"), shortcuts, "help", "mod+/"],
+    ...works().map(x => [x.title, () => openEntry(x, hooks), x.kind, "", t("recent")]),
+    ...examplesOf().map(x => [x.title, () => load(x.model), x.symbol, "", t("templates")]),
   ].filter(Boolean);
 }
 
@@ -341,10 +366,10 @@ function palette() {
   const all = commands();
   let shown = all, index = 0;
   const list = h("ul", { class: "palette-list", role: "listbox", id: "palette-list", "aria-label": t("commands") });
-  const input = h("input", { class: "palette-input", role: "combobox", "aria-expanded": "true", "aria-controls": "palette-list", "aria-label": t("commands"), placeholder: t("commands"), autocomplete: "off",
+  const input = h("input", { class: "palette-input", role: "combobox", "aria-expanded": "true", "aria-controls": "palette-list", "aria-label": t("commands"), placeholder: t("searchHint"), autocomplete: "off",
     oninput: () => {
       const words = input.value.normalize("NFKC").toLowerCase().split(/\s+/);
-      shown = all.filter(([label]) => words.every(w => label.toLowerCase().includes(w)));
+      shown = all.filter(([label, , , , group = ""]) => words.every(w => `${label} ${group}`.toLowerCase().includes(w)));
       index = 0; draw();
     },
     onkeydown: event => {
@@ -356,7 +381,7 @@ function palette() {
   const pick = ([, run]) => { dialog.close(); run(); };
   function draw() {
     list.replaceChildren(...(shown.length ? shown.map((c, i) => h("li", { role: "option", id: `command-${i}`, "aria-selected": String(i === index), onclick: () => pick(c) },
-      icon(c[2]), h("span", { class: "grow" }, c[0]), c[3] && h("kbd", null, keys(c[3])))) : [h("li", { class: "secondary" }, t("noResults"))]));
+      icon(c[2]), h("span", { class: "grow" }, c[0]), c[4] && h("span", { class: "caption" }, c[4]), c[3] && h("kbd", null, keys(c[3])))) : [h("li", { class: "secondary" }, t("noResults"))]));
     input.setAttribute("aria-activedescendant", `command-${index}`);
     list.children[index]?.scrollIntoView({ block: "nearest" });
   }
@@ -381,6 +406,7 @@ document.addEventListener("keydown", event => {
   if (key === "enter" && state.route === "model") run = () => solve();
   else if (key === "k") run = modal ? () => modal.close() : palette;
   else if (key === "o") run = openFile;
+  else if (key === "s") run = state.current ? () => exportAs("text", "eiya") : () => {};
   else if (key === "/") run = shortcuts;
   else if (key === "z" && !typing && state.route === "model") run = () => step(!event.shiftKey);
   else if (/^[1-5]$/.test(key)) run = () => go(NAV[Number(key) - 1]);
@@ -392,7 +418,7 @@ document.addEventListener("keydown", event => {
 });
 document.addEventListener("refresh-result", refreshResult);
 document.addEventListener("load-model", event => load(event.detail));
-addEventListener("popstate", () => { state.route = ROUTES.includes(location.hash.slice(1)) ? location.hash.slice(1) : "home"; if (state.route === "model" && !state.current) state.route = "home"; render(); });
+addEventListener("popstate", () => { state.route = ROUTES.includes(location.hash.slice(1)) ? location.hash.slice(1) : "home"; render(); });
 
 let depth = 0;
 addEventListener("dragenter", event => { if (event.dataTransfer?.types.includes("Files")) { depth += 1; document.body.dataset.drop = t("dropHere"); document.body.classList.add("dropping"); } });
@@ -417,22 +443,29 @@ api.onTokenNeeded(() => new Promise(resolve => {
   return undefined;
 }));
 
+// Whoever wants it hears about a new version. Only the number of the latest one is asked for.
+async function lookForUpdate() {
+  const found = await api.call("/api/update").catch(() => null);
+  if (found?.newer) toast(t("updateFound", found.latest), { label: t("download"), run: () => api.visit(found.url) });
+}
+
 async function start() {
   const shared = api.readFragment();
+  if (api.isDesktop()) await openFileStore();
   applySettings();
   const wanted = location.hash.slice(1);
-  state.route = ROUTES.includes(wanted) && (wanted !== "model" || state.current) ? wanted : "home";
+  state.route = ROUTES.includes(wanted) ? wanted : "home";
   render();
   if (shared) {
     try {
       const bytes = Uint8Array.from(atob(shared.replaceAll("-", "+").replaceAll("_", "/")), c => c.charCodeAt(0));
       await openContent("shared.json", new TextDecoder().decode(bytes));
     } catch (error) { toast(error.message); }
-  } else if (state.route === "model") {
+  } else if (state.route === "model" && state.current) {
     scheduleSolve(0);
   }
+  if (state.settings.updates) lookForUpdate();
   state.info = await api.call("/api/info").catch(error => { toast(error.message); return null; });
-  api.setDesktop(Boolean(state.info?.desktop));
   if (state.route === "connect" || state.route === "settings") render();
 }
 start();
