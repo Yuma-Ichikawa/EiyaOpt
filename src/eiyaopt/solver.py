@@ -138,18 +138,34 @@ def _dispatch(
 
 
 def _plain(p: Problem, values: dict, check):
-    """Values without the noise of floating-point sums, such as 20 for 19.999999999999993, if they
-    satisfy the model just as well."""
+    """Values without the noise of floating-point sums and tolerances, such as 20 for
+    19.999999999999993 or 300 for 299.9999999, if they satisfy the model at least as well."""
     if p.quadratic or p.definitions or len(values) > 50_000:
         return values, check
-    plain = {k: round(x, 9) + 0.0 if isinstance(x, float) else x for k, x in values.items()}
-    if plain == values:
-        return values, check
-    again = verify(p, plain)
+
+    def attempt(clean):
+        plain = {k: clean(x) + 0.0 if isinstance(x, float) else x for k, x in values.items()}
+        return plain, check if plain == values else verify(p, plain)
+
+    plain, again = attempt(_short)
+    if again.valid and again.max_violation <= 1e-9 and again is not check:
+        loss = check.objective - again.objective
+        loss = loss if p.sense == "max" else -loss
+        moved = max(abs(plain[k] - x) for k, x in values.items())
+        # The objective may only get worse by what the noise had gained from breaking limits.
+        if loss <= 0 or loss <= 1e-6 and moved <= 10 * check.max_violation:
+            return plain, again
+    plain, again = attempt(lambda x: round(x, 9))
     same = again.valid and again.max_violation <= max(check.max_violation, 1e-9)
     if same and math.isclose(again.objective, check.objective, rel_tol=1e-9, abs_tol=1e-9):
         return plain, again
     return values, check
+
+
+def _short(x: float) -> float:
+    """The number with at most three decimals that a solver meant, if there is one nearby."""
+    near = (round(x, digits) for digits in range(4))
+    return next((y for y in near if abs(x - y) <= 1e-6), round(x, 9))
 
 
 def _checked(p: Problem, r: Result, exact: bool) -> Result:

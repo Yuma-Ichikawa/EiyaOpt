@@ -272,7 +272,12 @@ def picture(browser):
         audit(page, "theater")
         page.keyboard.press("Escape")
         expect(page.locator("dialog.theater")).to_have_count(0)
-        page.locator(".toolbar #solve").click()  # stop here
+        # Stop here. On a fast computer the proof may be complete already, and the same button
+        # would start again.
+        page.evaluate("""() => {
+          const button = document.querySelector(".toolbar #solve");
+          if (button.textContent.includes("Stop")) button.click();
+        }""")
         expect(page.locator(".segmented", has_text="Plan")).to_be_visible(timeout=20000)
         page.get_by_role("button", name="Replay").first.click()
         page.get_by_role("button", name="Show as a chart").first.click()

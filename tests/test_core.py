@@ -11,6 +11,7 @@ import eiyaopt
 from eiyaopt import Model, Problem, check_prices, from_pulp, quicksum, read_problem, solve, verify
 from eiyaopt.cli import main
 from eiyaopt.schema import loads
+from eiyaopt.solver import _plain
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
 
@@ -206,6 +207,26 @@ def test_pulp():
     m += 2 * x + 5
     m += x <= 1
     assert solve(from_pulp(m)).objective == 7
+
+
+def test_values_without_the_noise_of_tolerances():
+    m = Model("Two steps")
+    start, end = m.var("start"), m.var("end")
+    m.add(start >= 160)
+    m.add(end - start >= 140)
+    m.minimize(end)
+    p = m.problem()
+    # What a solver returns whose limits may be broken by 1e-7.
+    noisy = {"start": 160.0, "end": 299.9999999}
+    values, check = _plain(p, noisy, verify(p, noisy))
+    assert values["end"] == check.objective == 300 and check.max_violation == 0
+    # A small number is not noise.
+    m = Model("Tiny")
+    x = m.var("x")
+    m.add(x <= 5e-7)
+    m.maximize(x)
+    p = m.problem()
+    assert _plain(p, {"x": 5e-7}, verify(p, {"x": 5e-7}))[0] == {"x": 5e-7}
 
 
 def test_versions_agree():

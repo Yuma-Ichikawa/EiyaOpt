@@ -15,7 +15,7 @@
 - Round trips are proven with a linear program over edges, for 250 cities in seconds.
 - Curved costs behind a yes/no decision have a stronger relaxation.
 - LP files with squares can be read by SCIP.
-- Values come without the noise of floating-point sums: 20 instead of 19.999999999999993.
+- Values come without the noise of sums and tolerances: 20 instead of 19.999999999999993, and 300 instead of 299.9999999.
 
 **Pictures of plans**
 
