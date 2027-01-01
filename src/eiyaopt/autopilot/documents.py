@@ -8,6 +8,7 @@ import zipfile
 from pathlib import PurePath
 from xml.etree import ElementTree
 
+from .._extras import install
 from .material import Dossier, _identifier, tabulate
 
 MAX_BYTES = 40_000_000
@@ -93,7 +94,7 @@ def _pdf(data: bytes) -> str:
     try:
         from pypdf import PdfReader
     except ImportError as exc:
-        raise ValueError('PDF files need: pip install "eiyaopt[ai]"') from exc
+        raise ValueError(f"PDF files need: {install('ai')}") from exc
     try:
         pages = PdfReader(io.BytesIO(data)).pages
         return "\n\n".join(p.extract_text(extraction_mode="layout") for p in pages).strip()

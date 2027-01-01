@@ -12,10 +12,11 @@ from time import perf_counter
 
 import numpy as np
 
+from ..._extras import install
 from ...schema import Problem, Result
 from ...verify import evaluate
 
-INSTALL = 'pip install "eiyaopt[qqa]"'
+INSTALL = install("qqa")
 
 
 def available() -> bool:

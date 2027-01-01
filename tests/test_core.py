@@ -187,6 +187,22 @@ def test_validator_and_verify():
         solve(p)
 
 
+def test_helpful_command_line(tmp_path, capsys):
+    model = tmp_path / "plan.eiya"
+    model.write_text("max: 2 x\nlimit: x <= 4")
+    assert main([]) == 0 and "eiyaopt serve --open" in capsys.readouterr().out
+    assert main([str(model)]) == 0 and "8" in capsys.readouterr().out  # a model alone is solved
+    for given, answer in (
+        (["slove", str(model)], "Did you mean “solve”?"),
+        (["sbacth"], "Did you mean “sbatch”?"),
+        (["zzz"], "eiyaopt --help"),
+        (["solve", "missing.lp"], "There is no file missing.lp"),
+        (["missing.eiya"], "There is no file missing.eiya"),
+    ):
+        assert main(given) == 2
+        assert answer in capsys.readouterr().err
+
+
 def test_import_and_cli(tmp_path):
     p = tmp_path / "example.lp.gz"
     p.write_bytes(gzip.compress((EXAMPLES / "production.lp").read_bytes()))

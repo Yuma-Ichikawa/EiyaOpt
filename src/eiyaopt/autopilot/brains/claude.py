@@ -6,6 +6,7 @@ import base64
 from collections.abc import Callable
 from typing import Any
 
+from ..._extras import install
 from .base import BrainError, T, _parse
 from .settings import Choice, load_key
 
@@ -21,7 +22,7 @@ class Claude:
         try:
             import anthropic
         except ImportError as exc:
-            raise BrainError('Claude needs: pip install "eiyaopt[ai]"') from exc
+            raise BrainError(f"Claude needs: {install('ai')}") from exc
         self.sdk, self.model = anthropic, choice.model or "claude-opus-5-6"
         key = load_key(choice)
         try:

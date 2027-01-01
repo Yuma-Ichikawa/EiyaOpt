@@ -6,6 +6,7 @@ import json
 import re
 from collections.abc import Callable
 
+from ..._extras import install
 from .base import BrainError, Endless, T, _parse
 
 
@@ -37,7 +38,7 @@ class Server:
         try:
             import httpx2 as http
         except ImportError as exc:
-            raise BrainError('This needs: pip install "eiyaopt[ai]"') from exc
+            raise BrainError(f"This needs: {install('ai')}") from exc
         if images:
             raise BrainError("This AI cannot read pictures. Paste the table as text")
         self.messages.append({"role": "user", "content": text})

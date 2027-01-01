@@ -16,6 +16,8 @@ from .text import parse
 def read_problem(file: str | Path) -> Problem:
     path = Path(file)
     suffix = path.suffix.lower()
+    if not path.exists():
+        raise FileNotFoundError(f"There is no file {path}")
     if suffix == ".json":
         return Problem.model_validate(loads(path.read_bytes()))
     if suffix in (".eiya", ".txt"):

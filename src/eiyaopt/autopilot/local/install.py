@@ -12,6 +12,7 @@ from collections.abc import Callable
 from pathlib import Path
 from time import sleep
 
+from ..._extras import install
 from ...jobs import home
 from ..brains import BrainError
 from .catalog import CATALOG, _platform, folder
@@ -64,7 +65,7 @@ def _fetch(url: str, target: Path, sha256: str, report: Callable[[int], None], s
     try:
         import httpx2 as http
     except ImportError as exc:
-        raise BrainError('This needs: pip install "eiyaopt[ai]"') from exc
+        raise BrainError(f"This needs: {install('ai')}") from exc
     part = target.with_name(target.name + ".part")
     target.parent.mkdir(parents=True, exist_ok=True)
     try:

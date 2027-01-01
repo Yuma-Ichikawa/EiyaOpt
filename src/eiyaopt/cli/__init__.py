@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import difflib
+import importlib.util
 import json
 import os
 import sys
@@ -13,11 +15,23 @@ from typing import get_args
 from pydantic import ValidationError
 
 from .. import __version__, check_prices, jobs, read_problem, solve, verify
+from .._extras import install
 from ..export import FORMATS, export
 from ..insights import relax
 from ..schema import Engine, Request, loads
 from . import questions, slurm
 from .show import show
+
+WELCOME = f"""EiyaOpt {__version__}  えいや | Make the leap. Keep the proof.
+
+  eiyaopt app                      open the Studio in a window of its own
+  eiyaopt serve --open             open the Studio in the browser
+  eiyaopt model.lp                 solve a model (.eiya, .xlsx, .json, .lp, .mps, .nl)
+  eiyaopt plan FILES -g "GOAL"     let an AI turn documents into a proven plan
+
+All commands: eiyaopt --help
+More about one: eiyaopt COMMAND --help"""
+MODELS = (".eiya", ".xlsx", ".json", ".lp", ".mps", ".nl", ".gz")
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -68,7 +82,7 @@ def _parser() -> argparse.ArgumentParser:
     sub.add_parser("schema", help="JSON Schema of an API request")
     server = sub.add_parser("serve", help="start the Studio and the HTTP API")
     server.add_argument("--host", default="127.0.0.1")
-    server.add_argument("--port", type=int, default=8000)
+    server.add_argument("--port", type=int, help="8000, or the next free one")
     server.add_argument("--open", action="store_true", help="open the browser")
     sub.add_parser("app", help="open the desktop app").add_argument("file", nargs="?")
     sub.add_parser("gpu", help="show usable GPUs and libraries")
@@ -83,6 +97,12 @@ def _serve(parser, args) -> int:
 
 
 def _app(parser, args) -> int:
+    if importlib.util.find_spec("webview") is None:
+        print(
+            f"The window needs: {install('desktop')}\nOpening the browser instead.",
+            file=sys.stderr,
+        )
+        return _serve(parser, argparse.Namespace(host="127.0.0.1", port=None, open=True))
     from ..desktop import main as desktop
 
     return desktop(args.file)
@@ -92,7 +112,7 @@ def _mcp(parser, args) -> int:
     try:
         from ..mcp_server import main as mcp
     except ImportError:
-        parser.error("Install MCP support first: pip install 'eiyaopt[mcp]'")
+        parser.error(f"Install MCP support first: {install('mcp')}")
     mcp()
     return 0
 
@@ -161,6 +181,18 @@ def _internal(argv: list[str]) -> int | None:
     return jobs.schedule() if argv[:1] == ["_scheduler"] else None
 
 
+def _understood(argv: list[str]) -> list[str]:
+    """A model alone means: solve it. A mistyped command gets a suggestion."""
+    if not argv or argv[0].startswith("-") or argv[0] in _COMMANDS:
+        return argv
+    first = Path(argv[0])
+    if first.suffix.lower() in MODELS:
+        return ["solve", *argv]
+    close = difflib.get_close_matches(argv[0], [*_COMMANDS, *slurm.COMMANDS], 1)
+    hint = f"Did you mean “{close[0]}”?" if close else "See all commands with: eiyaopt --help"
+    raise ValueError(f"There is no command “{argv[0]}”. {hint}")
+
+
 def _encode_output():
     """Files and pipes get UTF-8 on every system. A console keeps its own encoding, which may
     not know every character of a name."""
@@ -185,8 +217,11 @@ def main(argv=None) -> int:
             from ..ampl import run as ampl
 
             return ampl(argv)
+        if not argv:
+            print(WELCOME)
+            return 0
         parser = _parser()
-        args = parser.parse_args(argv)
+        args = parser.parse_args(_understood(argv))
         if args.action is None:
             parser.print_help()
             return 0
