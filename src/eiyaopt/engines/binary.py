@@ -13,6 +13,7 @@ from .rewrite import products
 from .structures import qubo, signs
 
 _HEAD_START = 1.5  # seconds before the general solvers join
+_DONE = ("optimal", "infeasible")
 _SMALL = 130  # decisions for which semidefinite bounds need no help
 
 
@@ -92,13 +93,15 @@ def beside(p: Problem, s, o: Options, deadline: float, context, other) -> Result
     other(deadline, context) solves the model in the general way.
     """
     left = deadline - perf_counter()
+    # Linear programs are strong if most decisions have few partners.
+    sparse = len(p.quadratic) <= 3 * len(p.variables)
     if o.threads == 1:  # one after the other
-        r = prove(p, s, o, perf_counter() + 0.5 * left, context)
-        return (
-            r
-            if r.status in ("optimal", "infeasible")
-            else _joined(p, r, other(deadline, context))
-        )
+        steps = [
+            lambda until: prove(p, s, o, until, context),
+            lambda until: other(until, context),
+        ]
+        r = steps[sparse](perf_counter() + 0.5 * left)
+        return r if r.status in _DONE else _joined(p, r, steps[not sparse](deadline))
     lock, stop = threading.Lock(), threading.Event()
     best = {"objective": None, "bound": None}
     sign = 1 if p.sense == "min" else -1
@@ -124,7 +127,7 @@ def beside(p: Problem, s, o: Options, deadline: float, context, other) -> Result
 
     def first() -> Result:
         r = prove(p, s, o, deadline, inner)
-        if r.status in ("optimal", "infeasible"):
+        if r.status in _DONE:
             stop.set()
         return r
 
@@ -132,11 +135,11 @@ def beside(p: Problem, s, o: Options, deadline: float, context, other) -> Result
     with _following(context["cancel"], stop), ThreadPoolExecutor(1) as pool:
         job = pool.submit(first)
         try:
-            wait([job], min(_HEAD_START, 0.2 * left))
+            wait([job], min(0.2 * _HEAD_START if sparse else _HEAD_START, 0.2 * left))
             if not job.done():
                 second = other(deadline, inner | {"on_view": None})
         finally:
-            if second is None or second.status in ("optimal", "infeasible"):
+            if second is None or second.status in _DONE:
                 stop.set()  # after an error as well, so that nothing keeps running
         mine = job.result()
     return _joined(p, mine, second)
@@ -144,9 +147,9 @@ def beside(p: Problem, s, o: Options, deadline: float, context, other) -> Result
 
 def _joined(p: Problem, r: Result, other: Result | None) -> Result:
     """What two searches know together."""
-    if other is None or r.status in ("optimal", "infeasible"):
+    if other is None or r.status in _DONE:
         return r
-    if other.status in ("optimal", "infeasible") or not r.values:
+    if other.status in _DONE or not r.values:
         return other
     sign = 1 if p.sense == "min" else -1
     if not other.values or sign * r.objective <= sign * other.objective:
