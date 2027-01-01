@@ -1,6 +1,7 @@
 import hashlib
 import io
 import json
+import math
 import sys
 import threading
 import zipfile
@@ -19,6 +20,7 @@ from eiyaopt.autopilot.agent import Autopilot, Task
 from eiyaopt.autopilot.brains import BrainError, Server
 from eiyaopt.autopilot.checks import present
 from eiyaopt.autopilot.forms import Reading
+from eiyaopt.autopilot.material import Table
 
 PRODUCTS = b'product,profit,demand\nChair,45,40\nDesk,"70",\nShelf,30,25\n'
 USE = b"product,resource,hours\nChair,wood,2\nChair,labour,3\nDesk,wood,5\nDesk,labour,2\nShelf,wood,1\n"
@@ -729,3 +731,70 @@ def test_a_model_in_use_stays_in_memory(factory):
     brain.ask("task", None)
     fake.close()
     assert len(touched) > 3
+
+
+DELIVERIES = """
+stops = [s["stop"] for s in shops]
+km = {(r["from"], c): r[c] for r in distances for c in columns(distances)[1:]}
+drive = trips("drive", "Depot", stops, vehicles=2)  # rule 1
+carry(drive, "load", {s["stop"]: s["crates"] for s in shops}, max=10)  # rule 2
+clock(drive, "arrive", km, stay=5, closes={s["stop"]: s["closes"] for s in shops}, latest=200)  # rule 3
+minimize(total(km[a, b] * drive[a, b] for a, b in drive))
+"""
+
+
+def delivery_tables():
+    names = ["Depot", "Mill", "Port", "Inn", "Farm", "School"]
+    at = [(0, 0), (20, 5), (25, 0), (-15, 10), (-18, 4), (3, -20)]
+    far = [[round(math.dist(a, b)) for b in at] for a in at]
+    shops = [
+        ["Mill", 4, 60],
+        ["Port", 5, 100],
+        ["Inn", 3, 90],
+        ["Farm", 4, None],
+        ["School", 2, 25],
+    ]
+    return [
+        Table("shops", ["stop", "crates", "closes"], shops),
+        Table("distances", ["from", *names], [[a, *r] for a, r in zip(names, far, strict=True)]),
+    ]
+
+
+def test_routes_from_tables():
+    from eiyaopt.insights import picture
+
+    built = recipe.build(DELIVERIES, delivery_tables(), "Rounds")
+    r = solve(built.problem, time_limit=20)
+    assert (r.engine, r.status) == ("routes", "optimal")
+    assert r.objective == pytest.approx(
+        solve(built.problem, engine="highs", time_limit=20).objective
+    )
+    ways = picture(built.problem, r.values)["ways"]
+    assert len(ways) == 2 and sum(w["cost"] for w in ways) == r.objective
+    first = next(w for w in ways if 5 in w["places"])["places"][1]
+    assert r.values["arrive[School]"] <= 25 and first >= 1
+    assert not built.hollow
+
+
+@pytest.mark.parametrize(
+    "change, message",
+    [
+        (("max=10", "max=4"), "Port needs 5, and a vehicle holds 4"),
+        ((", max=10", ""), "carry\\(\\) needs max"),
+        (
+            ("for s in shops}, max", 'for s in shops if s["stop"] != "Inn"}, max'),
+            "no number for Inn",
+        ),
+        (('"Depot", stops', '"Depot", stops[:1]'), "at least two stops"),
+        (
+            ("stay=5, closes", "stay=5, opens=70, closes"),
+            "Mill cannot be reached before it closes",
+        ),
+        (('carry(drive, "load"', 'carry(stops, "load"'), "what trips\\(\\) returned"),
+    ],
+)
+def test_mistakes_in_routes_are_explained(change, message):
+    code = DELIVERIES.replace(*change)
+    assert code != DELIVERIES
+    with pytest.raises(recipe.RecipeError, match=message):
+        recipe.build(code, delivery_tables())

@@ -220,8 +220,8 @@ function finished(run, hooks) {
         button(t("newPlan"), () => { state.plan = null; draft.goal = ""; draft.files = []; hooks.go("home"); }, { icon: "plus" }))),
     h("div", { class: "grid" },
       h("div", { class: "span-main stack" }, solved ? headline(out) : impossible(out),
-        solved && r.picture && h("section", { class: "card" }, pictureOf(r.picture)),
-        solved && out.groups.map(g => plan(g, r.values, new Set(run.read?.tables.flatMap(x => x.numbers)))).filter(Boolean)),
+        // A picture replaces the grids. Its numbers can be unfolded below it.
+        solved && r.picture ? h("section", { class: "card" }, pictureOf(r.picture)) : solved && out.groups.map(g => plan(g, r.values, new Set(run.read?.tables.flatMap(x => x.numbers)))).filter(Boolean)),
       h("div", { class: "span-side stack" }, solved && saved(out), solved && usage(out.impact), reading(out, run), followUp(run, hooks))));
 }
 

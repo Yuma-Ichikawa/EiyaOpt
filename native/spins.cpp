@@ -14,19 +14,20 @@ constexpr const char* kind = "eiyaopt.spins";
 void destroy(PyObject* capsule) { Handle<Spins>::release(Handle<Spins>::get(capsule, kind)); }
 
 PyObject* start(PyObject*, PyObject* args) {
-    int n, draw;
+    int n, rows, draw;
     double constant;
     unsigned long long seed;
     PyObject *matrix, *first;
     Spins::Settings o;
-    if (!PyArg_ParseTuple(args, "iOdOiKdddp", &n, &matrix, &constant, &first, &o.threads, &seed, &o.seconds, &o.unit,
-                          &o.tolerance, &draw))
+    if (!PyArg_ParseTuple(args, "iOdOiKdddpp", &n, &matrix, &constant, &first, &o.threads, &seed, &o.seconds, &o.unit,
+                          &o.tolerance, &rows, &draw))
         return nullptr;
     if (n < 2 || n > 2000 || o.threads < 1 || o.threads > 256) {
         PyErr_SetString(PyExc_ValueError, "invalid size");
         return nullptr;
     }
     o.seed = seed;
+    o.rows = rows != 0;
     o.draw = draw != 0;
     View v[2];
     std::vector<double> c;

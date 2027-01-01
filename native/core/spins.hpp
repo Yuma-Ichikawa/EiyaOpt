@@ -21,6 +21,7 @@ public:
         double seconds = 1e9;
         double unit = 0;        // values are multiples of it, 0 if unknown
         double tolerance = 0;   // distance that counts as proven, relative to the value
+        bool rows = false;      // part of the matrix are penalties for rows
         bool draw = false;
     };
     struct Found { std::vector<signed char> s; double value; };
@@ -48,6 +49,7 @@ public:
 
 private:
     static constexpr double inf = std::numeric_limits<double>::infinity();
+    static constexpr int few = 14;  // signs that are quicker to try than to bound
     using Clock = std::chrono::steady_clock;
     struct Node {
         std::vector<std::int16_t> group;  // of every original sign
@@ -167,15 +169,34 @@ private:
         return c;
     }
 
+    // The pair to decide next. With rows, any two that say nothing about each other, which soon
+    // settles what the rows allow. Without, heavy ones first, since they move the limit most.
+    std::pair<int, int> undecided(const SpinBound& b) const {
+        std::vector<double> weight(static_cast<std::size_t>(b.m), 1);
+        if (!settings.rows)
+            for (int i = 0; i < b.m; ++i)
+                for (int j = 0; j < b.m; ++j) weight[i] += std::fabs(b.c[static_cast<std::size_t>(i) * b.m + j]);
+        std::pair<int, int> pick{1, 0};
+        double top = -inf;
+        for (int i = 0; i < b.m; ++i)
+            for (int j = 0; j < i; ++j) {
+                const double v = (1 - std::min(1.0, std::fabs(b.at(i, j)))) * (weight[i] + weight[j]);
+                if (v > top) top = v, pick = {i, j};
+            }
+        return pick;
+    }
+
     // Lower the limit of a node until it is closed or no longer worth the time.
     bool close(Node& n, SpinBound& b, std::mt19937_64& random) {
         const int m = b.m;
         double scale = 0;
         for (double v : b.c) scale += std::fabs(v);
         scale /= m;
-        if (scale == 0 || m == 1) {
-            tell(n, std::vector<signed char>(static_cast<std::size_t>(m), 1));
-            n.bound = std::min(n.bound, b.constant);
+        if (scale == 0 || m <= few) {
+            std::vector<signed char> s(static_cast<std::size_t>(m), 1);
+            const double top = scale == 0 ? b.constant : b.enumerate(s);
+            tell(n, s);
+            n.bound = std::min(n.bound, top);
             return true;
         }
         const bool root = n.depth == 0;
@@ -227,15 +248,7 @@ private:
             evaluations += b.evaluations;
             draw(n, closed ? 2 : 1);
             if (!closed && !late()) {
-                // The pair that is least decided, seen from the group of the first sign.
-                const int a = n.group[0];
-                int other = -1;
-                double least = inf;
-                for (int j = 0; j < b.m; ++j) {
-                    const double v = std::fabs(b.at(a, j)) / std::sqrt(std::max(1e-12, b.at(a, a) * b.at(j, j)));
-                    if (j != a && v < least) least = v, other = j;
-                }
-                if (other < 0) other = a ? 0 : 1;
+                const auto [a, other] = undecided(b);
                 Node one = child(n, b, a, other, 1), two = child(n, b, a, other, -1);
                 push(std::move(one)), push(std::move(two));
             } else if (!closed) {

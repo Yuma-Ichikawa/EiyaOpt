@@ -17,9 +17,9 @@ EIYAOPT_GPU=off eiyaopt solve model.mps
 
 ## What QQA does
 
-QQA is a search library for combinatorial optimization built around parallel quasi-quantum annealing ([Ichikawa and Arai, ICLR 2025](https://openreview.net/forum?id=9EfBeXaXf0)). When EiyaOpt sees a binary quadratic model without constraints, it hands it to QQA and checks what comes back. Up to 300 variables, that solution then becomes the starting point of a proof of optimality.
+QQA is a search library for combinatorial optimization built around parallel quasi-quantum annealing ([Ichikawa and Arai, ICLR 2025](https://openreview.net/forum?id=9EfBeXaXf0)). When EiyaOpt sees a binary quadratic model without constraints and with more than 130 variables, it hands it to QQA and checks what comes back. Up to 400 variables, that solution then becomes the starting point of a proof: QQA finds the plan, and semidefinite bounds show that there is no better one. Smaller models are proven right away.
 
-Without QQA, EiyaOpt makes the products linear and solves the model with the race. Small models are still solved to proven optimality. On large ones the solutions are weaker.
+Without QQA, models up to 400 variables are still solved and mostly proven. Beyond that, EiyaOpt makes the products linear and solves the model with the race, and the solutions are weaker.
 
 ## Solving on a Google Colab GPU
 

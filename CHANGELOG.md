@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.4.0
+
+**Corrected**
+
+- Curved models: a convex quadratic goal whose matrix has dependent columns, together with a linear part, could be rewritten with a huge constant. The tolerance then counted against that constant, and a plan that was not the best could be called `optimal`. **This concerns all earlier versions.** If you solved such models, for example portfolios with a covariance from few observations, please solve them again.
+
+**Solving**
+
+- Deliveries with loads and time windows have a method of their own (engine `routes`). Typical plans for 50 to 100 stops are proven in seconds to a minute. Earlier, 25 stops could stay open. It recognizes the usual ways to write such models.
+- Quadratic yes/no models are proven with semidefinite bounds (engine `semidefinite`): maximum cut, equal halves, dense groups, group assignment, quadratic assignment. Dense models with 100 decisions take seconds. Linear methods do not finish 40.
+- Portfolios with few positions and regressions with few variables (engine `selection`): hundreds of candidates in about a second.
+- Opening sites without capacities (engine `location`): 1,000 customers and 250 sites in about five seconds.
+- Round trips are proven with a linear program over edges, for 250 cities in seconds.
+- Curved costs behind a yes/no decision have a stronger relaxation.
+- Values come without the noise of floating-point sums: 20 instead of 19.999999999999993.
+
+**Pictures of plans**
+
+- The Studio draws what a plan is about: routes and round trips on a map, schedules as bars over time, full boxes, who supplies whom, flows in a network. Press a route to see its stops, or open the picture in a large window.
+- The same pictures are part of reports, notebooks and the card in AI chats. In a terminal and for assistants, the plan is written out: `Depot → School → Bakery → Depot`.
+- Four new examples: delivery routes, a workshop schedule, a shift plan, moving house.
+- Large models show their plan first and wide. Opening a model solves it.
+- Remarks about many similar limits are one line.
+
 ## 0.3.0
 
 EiyaOpt is now free software under the [BSD 3-Clause Clear License](LICENSE).

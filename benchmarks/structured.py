@@ -2,7 +2,8 @@
 
     python benchmarks/structured.py --solvers eiyaopt,highs,scip --time-limit 20 --out r.json
 
-Every solver receives the same linear model. EiyaOpt has to recognize the structure itself.
+Every solver receives the same model. EiyaOpt has to recognize the structure itself. Products of
+binary variables are linearized for HiGHS.
 """
 
 from __future__ import annotations
@@ -135,6 +136,73 @@ def cut(n, degree, seed) -> Problem:
     return m.maximize(quicksum(x[i] + x[j] - 2 * x[i] * x[j] for i, j in sorted(edges))).problem()
 
 
+def halves(n, density, seed) -> Problem:
+    """Two teams of equal size with as few ties between them as possible."""
+    rng = random.Random(seed)
+    m = Model("halves")
+    x = [m.binary(f"x{i}") for i in range(n)]
+    m.add(quicksum(x) == n // 2)
+    ties = [(i, j) for i in range(n) for j in range(i) if rng.random() < density]
+    return m.minimize(quicksum(x[i] + x[j] - 2 * x[i] * x[j] for i, j in ties)).problem()
+
+
+def products(n, seed) -> Problem:
+    """Yes/no decisions where every pair has a gain or a loss of its own (QUBO)."""
+    rng = random.Random(seed)
+    m = Model("products")
+    x = [m.binary(f"x{i}") for i in range(n)]
+    pairs = quicksum(rng.randint(-100, 100) * x[i] * x[j] for i in range(n) for j in range(i))
+    return m.minimize(pairs + quicksum(rng.randint(-100, 100) * v for v in x)).problem()
+
+
+def portfolio(n, most, seed) -> Problem:
+    """The lowest variance for a return, with a limit on the number of positions."""
+    rng = random.Random(seed)
+    m = Model("portfolio")
+    w = [m.var(f"w{i}", ub=0.3) for i in range(n)]
+    use = [m.binary(f"z{i}") for i in range(n)]
+    factors = [[rng.gauss(0.8, 0.3), *(rng.gauss(0, 0.4) for _ in range(4))] for _ in range(n)]
+    gains = [0.03 + 0.06 * f[0] + rng.gauss(0, 0.02) for f in factors]
+    for a, b in zip(w, use, strict=True):
+        m.add(a <= 0.3 * b)
+        m.add(a >= 0.02 * b)
+    m.add(quicksum(w) == 1)
+    m.add(quicksum(use) <= most)
+    m.add(quicksum(g * v for g, v in zip(gains, w, strict=True)) >= sorted(gains)[3 * n // 5])
+    shared = [quicksum(factors[i][k] * w[i] for i in range(n)) for k in range(5)]
+    own = quicksum(rng.uniform(0.01, 0.1) * v * v for v in w)
+    return m.minimize(quicksum(0.03 * f * f for f in shared) + own).problem()
+
+
+def regression(rows, n, most, seed) -> Problem:
+    """Least squares with a limited number of variables (best subset)."""
+    rng = random.Random(seed)
+    data = []
+    for _ in range(rows):
+        row = [rng.gauss(0, 1)]
+        for _ in range(n - 1):  # neighbours are correlated
+            row.append(0.5 * row[-1] + 0.866 * rng.gauss(0, 1))
+        data.append(row)
+    true = {j: rng.choice([-1, 1]) * rng.uniform(0.5, 2) for j in rng.sample(range(n), most)}
+    seen = [sum(b * row[j] for j, b in true.items()) + rng.gauss(0, 1.5) for row in data]
+    m = Model("regression")
+    b = [m.var(f"b{j}", lb=-5, ub=5) for j in range(n)]
+    use = [m.binary(f"z{j}") for j in range(n)]
+    for v, z in zip(b, use, strict=True):
+        m.add(v <= 5 * z)
+        m.add(v >= -5 * z)
+    m.add(quicksum(use) <= most)
+    both = [
+        [sum(r[i] * r[j] for r in data) / rows for j in range(n)] for i in range(n)
+    ]  # fmt: skip
+    with_y = [sum(r[j] * y for r, y in zip(data, seen, strict=True)) / rows for j in range(n)]
+    square = quicksum(both[i][j] * b[i] * b[j] for i in range(n) for j in range(n))
+    rest = sum(y * y for y in seen) / rows
+    return m.minimize(
+        square - 2 * quicksum(g * v for g, v in zip(with_y, b, strict=True)) + rest
+    ).problem()
+
+
 def coloring(n, density, colors, seed) -> Problem:
     """Timetable: exams with a student in common need different slots."""
     rng = random.Random(seed)
@@ -230,9 +298,9 @@ def suite() -> dict[str, tuple[str, callable]]:
         "tour-25": ("tour", lambda: tour(25, 1)),
         "tour-50": ("tour", lambda: tour(50, 2)),
         "tour-100": ("tour", lambda: tour(100, 3)),
-        "routes-12": ("routes", lambda: routes(12, 3, 1)),
         "routes-20": ("routes", lambda: routes(20, 4, 2)),
         "routes-25-windows": ("routes", lambda: routes(25, 6, 3, windows=True)),
+        "routes-50-windows": ("routes", lambda: routes(50, 10, 3, windows=True)),
         "coloring-30": ("coloring", lambda: coloring(30, 0.4, 10, 1)),
         "coloring-50": ("coloring", lambda: coloring(50, 0.4, 13, 2)),
         "coloring-70": ("coloring", lambda: coloring(70, 0.5, 18, 3)),
@@ -251,6 +319,18 @@ def suite() -> dict[str, tuple[str, callable]]:
         "cut-60": ("cut", lambda: cut(60, 6, 1)),
         "cut-200": ("cut", lambda: cut(200, 6, 2)),
         "cut-1000": ("cut", lambda: cut(1000, 10, 3)),
+        "halves-30": ("halves", lambda: halves(30, 0.5, 1)),
+        "halves-50": ("halves", lambda: halves(50, 0.5, 2)),
+        "halves-70": ("halves", lambda: halves(70, 0.5, 3)),
+        "products-30": ("products", lambda: products(30, 1)),
+        "products-60": ("products", lambda: products(60, 2)),
+        "products-100": ("products", lambda: products(100, 3)),
+        "portfolio-40": ("portfolio", lambda: portfolio(40, 8, 1)),
+        "portfolio-100": ("portfolio", lambda: portfolio(100, 10, 2)),
+        "portfolio-200": ("portfolio", lambda: portfolio(200, 10, 3)),
+        "regression-30": ("regression", lambda: regression(100, 30, 6, 1)),
+        "regression-60": ("regression", lambda: regression(200, 60, 8, 2)),
+        "regression-100": ("regression", lambda: regression(300, 100, 8, 3)),
     }
 
 
@@ -304,9 +384,15 @@ def main():
             if solver in ("eiyaopt", "highs"):
                 engine = "auto" if solver == "eiyaopt" else "highs"
                 start = time.perf_counter()
-                r = solve(
-                    problem, engine=engine, time_limit=args.time_limit, threads=args.threads
-                )
+                try:
+                    r = solve(
+                        problem, engine=engine, time_limit=args.time_limit, threads=args.threads
+                    )
+                except ValueError:  # HiGHS has no quadratic goals with whole numbers
+                    runs.append({"case": name, "family": family, "solver": solver, "wall": None,
+                                 "status": "unsupported", "objective": None, "bound": None})  # fmt: skip
+                    print(f"{name:15}{solver:9}unsupported", flush=True)
+                    continue
                 wall = time.perf_counter() - start
                 row = {"status": r.status, "objective": r.objective, "bound": r.bound,
                        "engine": r.engine}  # fmt: skip

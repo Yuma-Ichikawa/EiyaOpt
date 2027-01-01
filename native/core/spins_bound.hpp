@@ -216,6 +216,27 @@ public:
         }
         return top;
     }
+    // All combinations of a few signs, where neighbours differ in one sign (Gray code).
+    double enumerate(std::vector<signed char>& best) const {
+        std::vector<signed char> s(static_cast<std::size_t>(m), 1);
+        std::vector<double> field(static_cast<std::size_t>(m), 0);
+        double value = constant;
+        for (int i = 0; i < m; ++i) {
+            for (int j = 0; j < m; ++j) field[i] += c[static_cast<std::size_t>(i) * m + j];
+            value += field[i];
+        }
+        best = s;
+        double top = value;
+        for (std::uint32_t k = 1; k < (1u << (m - 1)); ++k) {  // the last sign stays: -s is the same as s
+            int i = 0;
+            while (!((k >> i) & 1)) ++i;
+            value -= 4 * s[i] * field[i];
+            s[i] = static_cast<signed char>(-s[i]);
+            axpy(2.0 * s[i], &c[static_cast<std::size_t>(i) * m], field.data(), m);
+            if (value > top + 1e-12) top = value, best = s;
+        }
+        return top;
+    }
     double climb(std::vector<signed char>& s, std::vector<double>& field) const {
         for (int i = 0; i < m; ++i) {
             double v = 0;

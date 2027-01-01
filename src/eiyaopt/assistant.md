@@ -35,12 +35,19 @@ int chair, desk
 4. At most one: `a + b + c <= 1`. If a then b: `a <= b`. Exactly one: `a + b + c = 1`.
 5. Nonlinear models need lower and upper limits for every variable to be proven quickly.
 6. Keep units consistent and give constraints names the person will recognize.
+7. Give decisions over people, days or places keys: `works[Anna,Mon]`, `drive[Depot,Bakery]`. The
+   plan can then be drawn and read.
+8. Deliveries: one `bin drive[a,b]` per road, one departure and one arrival per stop, and a load or
+   time per stop that grows: `load[a] + 20 - load[b] <= 80 - 80 drive[a,b]`. This form is
+   recognized and proven for up to 100 stops.
+9. Write products of yes/no choices as they are: `3 a*b`. Do not replace them by extra variables.
 
 ## Read the result
 
 - `optimal`: proven best. `feasible`: valid plan, optimality not proven. Say which one it is.
 - `infeasible`: limits contradict each other. Call `suggest_relaxation` before giving up.
 - `unbounded`: a limit is missing. Ask for it.
+- `plan` is the plan in words, if it is one of routes, tasks, boxes or deliveries. Show it first.
 - `explanation` holds ready-to-use sentences. `constraints[].binding` marks the bottlenecks.
 - If the best plan has a drawback the model does not know, call `suggest_alternatives`.
 - Two goals that pull in different directions: `balance_goals`. Numbers that are estimates:

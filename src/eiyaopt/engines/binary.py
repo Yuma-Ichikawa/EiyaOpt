@@ -148,11 +148,11 @@ def _joined(p: Problem, r: Result, other: Result | None) -> Result:
         return r
     if other.status in ("optimal", "infeasible") or not r.values:
         return other
-    if not other.values:
-        return _tighter(r, other, p.sense)
     sign = 1 if p.sense == "min" else -1
-    a, b = (r, other) if sign * r.objective <= sign * other.objective else (other, r)
-    a = _tighter(a, b, p.sense)
+    if not other.values or sign * r.objective <= sign * other.objective:
+        a = _tighter(r, other, p.sense)
+    else:
+        a = _tighter(other, r, p.sense)
     if a.gap is not None and a.gap <= 1e-9:
         return a.model_copy(update={"status": "optimal", "bound": a.objective, "gap": 0.0,
                                     "message": "Found the optimal solution"})  # fmt: skip

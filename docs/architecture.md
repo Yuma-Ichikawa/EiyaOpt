@@ -70,11 +70,15 @@ int A
 | `balance` | Up to 34 items over 2 to 8 resources with little slack. Meet in the middle. |
 | `parity` | Integer equations whose parity leaves few candidates. Each candidate is checked in the original equations. |
 | `packing` | Bin packing and cutting stock. Column generation over the contents of a bin, which removes the symmetry between bins. |
-| `tour` | Traveling salesman models with Miller–Tucker–Zemlin rows. 2-opt and Or-opt build a tour, and a circuit constraint proves it. |
+| `tour` | Traveling salesman models with Miller–Tucker–Zemlin rows. 2-opt and Or-opt build a tour, and a linear program over edges proves it. If the two directions of a road differ, a circuit constraint does. See below. |
+| `routes` | Deliveries from a depot with loads, time windows or both. Whole routes are generated, priced and combined. Proofs for up to 120 stops. See below. |
+| `location` | Which sites to open, and who is served from where, without capacities, also with a fixed number of sites. Prices for every customer (Lagrangian bounds), local search, and a small remaining model. |
 | `coloring` | Assign conflicting items to as few groups as possible: timetables, frequencies, registers. The largest clique gives a bound, tabu search a grouping, and CP-SAT closes the gap with the clique fixed. |
 | `makespan` | Spread jobs over identical machines so the last one ends early. Each candidate length is a packing question, answered by column generation or by listing all tight loads. |
 | `stable` | Independent sets, set packing and vertex cover, with one row per conflict. Weighted clique search on bitsets in C++. If it needs too long, its solution becomes the starting point of the race. |
-| `qubo` | Unconstrained binary quadratic models, including maximum cut. [QQA](https://github.com/Yuma-Ichikawa/QQA4CO) searches ([details](gpu.md)). Up to 300 variables, a proof is attempted as well. |
+| `selection` | A convex quadratic goal with decisions that switch amounts on: portfolios with few positions, regressions with few variables. See below. |
+| `semidefinite` | Products of yes/no decisions: maximum cut, equal halves, dense groups, quadratic assignment. Up to 400 decisions. With rows, the general solvers run beside it. See below. |
+| `qubo` | Unconstrained binary quadratic models with more than 130 decisions. [QQA](https://github.com/Yuma-Ichikawa/QQA4CO) finds the plan ([details](gpu.md)), and up to 400 decisions the methods above try to prove it. |
 | `decomposition` | Models that fall into independent parts. Each part is solved on its own and the bounds add up. |
 | `highs` | LPs and convex QPs. As an explicit choice it is the baseline for comparisons and uses one thread unless you set `threads`. |
 | `spatial` | Everything curved: nonconvex products and nonlinear functions, with or without whole numbers. See below. |
@@ -113,6 +117,18 @@ Products with a binary variable, absolute values and maxima with known limits ar
 
 With `threads=1`, only HiGHS runs and the same input and seed repeat the same steps. With more threads, the order of arrival can change which of several equally good solutions you get.
 
+## Methods for hard structures
+
+General solvers work with linear relaxations of the rows as they are written. For some everyday problems these relaxations say almost nothing, however long the search runs. A different point of view helps more than speed.
+
+**Deliveries** ([`routes/`](../src/eiyaopt/engines/structures/routes)). The decisions are whole routes instead of roads. Ruin and recreate ([Christiaens and Vanden Berghe, 2020](https://doi.org/10.1287/trsc.2019.0914)) finds a good plan within moments and keeps improving it on other threads. Column generation prices routes with labels that grow from both ends, and allows a route to return only after it forgot a stop ([Baldacci, Mingozzi and Roberti, 2011](https://doi.org/10.1287/opre.1110.0975)). Two kinds of cuts sharpen the bound: enough vehicles for every group of stops, and at most one route through two of three stops ([Jepsen et al., 2008](https://doi.org/10.1287/opre.1070.0449)). Then every route is listed that a better plan could contain, and a small model chooses among them.
+
+**Round trips** ([`circuit.py`](../src/eiyaopt/engines/structures/circuit.py)). A linear program over edges, with cuts for subtours and for odd groups of teeth. Edges that no better trip can contain are removed, and a few branches finish the rest.
+
+**Portfolios and few variables** ([`selection_search.hpp`](../native/core/selection_search.hpp)). If a switch turns an amount on, its square can be divided by the switch: x² ≤ t z. This perspective is the strongest convex description of the pair ([Frangioni and Gentile, 2006](https://doi.org/10.1007/s10107-005-0594-3)). One factorization serves the whole search, and every bound is computed from the prices alone, so it holds even if the iteration stops early.
+
+**Products of yes/no decisions** ([`spins.hpp`](../native/core/spins.hpp)). A linear program needs a variable per product and learns little from it. Here a decision is a sign, and all products together form a matrix without negative eigenvalues. This gives a semidefinite bound, tightened by triangle inequalities and computed with a smooth approximation that is valid at every step ([Krislock, Malick and Roupin, 2014](https://doi.org/10.1007/s10107-012-0594-z)). A branch merges two decisions into one. Equations, conflicts and small budgets become penalties. The bound holds for any penalty, and if the best point breaks no row, it is the best plan.
+
 ## Our branch and cut
 
 [`native/core`](../native/core) is at its best on models with a few hundred rows, where the number of nodes per second decides.
@@ -141,6 +157,8 @@ The relaxations use dense linear algebra. Up to a few hundred functions the sear
 
 `minimize(f, bounds)` calls your Python function with decisions instead of numbers. If that yields a formula, all of the above applies. If not, adaptive differential evolution and local searches sample the function, and the result is never called optimal.
 
+Amounts that a yes/no decision switches on get the perspective of their function here as well, so that “pay a fixed price, then a curved one” has a strong relaxation.
+
 ## After the answer
 
 [`insights/`](../src/eiyaopt/insights) answers one kind of question per module. All of them solve ordinary models, so the same checks and proofs apply.
@@ -150,6 +168,8 @@ The relaxations use dense linear algebra. Up to a few hundred functions the sear
 - **Safety.** Every estimate in a limit may be off by a share of its size. A limit keeps a reserve that is large enough for all but the unluckiest combinations ([Bertsimas and Sim, 2004](https://doi.org/10.1287/opre.1030.0065)). The model stays linear, and the promised probability holds for any independent and symmetric errors, so in practice plans do better. Ones that only count, and equations, are taken as exact. A simulation with random numbers then measures how often all limits hold at once.
 - **Reasons.** The decision is fixed to the value in question. The difference in the goal is its price, and an infeasible model names the limits in conflict.
 - **Advice.** Before anybody solves, limits that can never hold or never matter, decisions without a purpose and mixed units are pointed out.
+
+- **Pictures.** [`pictures/`](../src/eiyaopt/insights/pictures) recognizes what a plan is about: round trips, deliveries, sites, flows, schedules, boxes. The Studio, reports, notebooks, the terminal and the card in AI chats draw the same description. Places are arranged by their distances, since a model contains no map.
 
 A plan that you already have can start the search with `solve(model, start=plan)`. The answer is then never worse.
 

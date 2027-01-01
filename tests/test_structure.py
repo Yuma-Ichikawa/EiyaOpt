@@ -377,18 +377,18 @@ def test_annealing_can_be_watched():
     """The picture gets relaxed variables, and watching does not change what is returned."""
     if not qubo.available():
         pytest.skip("qqa is not installed")
-    p, seen = structured.cut(60, 6, 4), []
-    r = solve(p, time_limit=6, on_view=seen.append)
+    p, seen = structured.cut(140, 4, 4), []  # smaller models are proven without a search
+    r = solve(p, time_limit=10, on_view=seen.append)
     assert r.objective == solve(p, time_limit=20).objective
     shown = [v for v in seen if v["kind"] == "population"]
     assert shown and {v["kind"] for v in seen} <= {"population", "tree"}  # then comes the proof
     for v in shown:
-        assert len(v["x"]) == len(v["index"]) == 60 and all(0 <= x <= 1 for x in v["x"])
+        assert len(v["x"]) == len(v["index"]) == 140 and all(0 <= x <= 1 for x in v["x"])
 
 
 def test_missing_package_is_explained(monkeypatch):
     monkeypatch.setattr(qubo, "available", lambda: False)
-    p = structured.cut(150, 8, 1)
+    p = structured.cut(450, 8, 1)
     with pytest.raises(ValueError, match=r"eiyaopt\[qqa\]"):
         solve(p, engine="qubo")
     r = solve(p, time_limit=1)

@@ -205,7 +205,7 @@ def run(p: Problem, s: Signs, o: Options, deadline: float, *, start, cancel=None
             handle = _spins.start(
                 len(c), np.ascontiguousarray(c), k, _signs(s, best, names), threads, o.seed,
                 max(0.01, deadline - perf_counter()), s.unit, max(_CLOSE, o.relative_gap),
-                on_view is not None,
+                bool(s.rows), on_view is not None,
             )  # fmt: skip
             if tree is not None and nodes:
                 tree.restart()

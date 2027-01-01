@@ -321,7 +321,7 @@ Measured once on an Apple M2. All results, the conditions and the scripts are in
 | **Other solvers** | Read and write LP and MPS |
 | **Notebooks** | `%load_ext eiyaopt`, then `%%eiya` solves the cell. Results convert to pandas |
 | **VS Code** | Colors, checks and a live plan for `.eiya` files |
-| **GitHub** | `uses: Yuma-Ichikawa/EiyaOpt@v0.3.0` solves a model in a workflow and writes the plan into its summary |
+| **GitHub** | `uses: Yuma-Ichikawa/EiyaOpt@v0.4.0` solves a model in a workflow and writes the plan into its summary |
 | **AI assistants** | MCP over stdio and HTTP, with an interactive result inside the chat |
 | **Automation** | HTTP API with OpenAPI, command line with JSON output, `eiya watch` solves a file again whenever it is saved |
 | **Clusters** | A job queue with the commands of Slurm: `eiyaopt sbatch`, `squeue`, `scancel` |
@@ -351,7 +351,7 @@ If EiyaOpt helps your research, please cite it. `eiya cite` prints the same entr
   author  = {Ichikawa, Yuma},
   title   = {{EiyaOpt}: Optimization with proofs},
   year    = {2026},
-  version = {0.3.0},
+  version = {0.4.0},
   url     = {https://github.com/Yuma-Ichikawa/EiyaOpt}
 }
 ```

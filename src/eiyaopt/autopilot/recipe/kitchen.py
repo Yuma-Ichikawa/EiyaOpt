@@ -60,6 +60,7 @@ class Kitchen:
             "zip": zip, "any": any, "all": all, "ceil": math.ceil, "floor": math.floor,
             "sqrt": functions.sqrt, "exp": functions.exp, "log": functions.log,
             "product": self.pairs, "next": self.first,
+            "trips": self.trips, "carry": self.carry, "clock": self.clock,
         }  # fmt: skip
 
     # Decisions
@@ -170,6 +171,83 @@ class Kitchen:
                     "max, or add the limit on the capacity"
                 )
             self.model.add(amount - amount.constant <= max(0.0, most) * y, label)
+
+    # Routes of vehicles that start and end at a depot
+
+    def trips(self, what, depot, stops, vehicles=None):
+        """One choice per road between two places. Every stop is left and reached once."""
+        stops = [s for s in dict.fromkeys(stops) if s != depot]
+        if len(stops) < 2:
+            raise ValueError("trips() needs a depot and at least two stops")
+        if len(stops) > 300:
+            raise ValueError("trips() takes up to 300 stops")
+        places = [depot, *stops]
+        drive = {(a, b): self.choice(what, a, b) for a in places for b in places if a != b}
+        for s in stops:
+            self.limit(f"reach {s}", self.total(drive[a, s] for a in places if a != s) == 1)
+            self.limit(f"leave {s}", self.total(drive[s, b] for b in places if b != s) == 1)
+        if vehicles is not None:
+            self.limit("vehicles", self.total(drive[depot, s] for s in stops) <= vehicles)
+        return drive
+
+    @staticmethod
+    def _stops(drive):
+        if not isinstance(drive, dict) or not drive or any(len(k) != 2 for k in drive):
+            raise TypeError("The first argument must be what trips() returned")
+        depot = next(iter(drive))[0]
+        return depot, [b for a, b in drive if a == depot]
+
+    @staticmethod
+    def _number_of(table, key, name, default=None):
+        """A number from a dictionary, one number for all, or the default."""
+        x = table.get(key, default) if isinstance(table, dict) else table
+        if x is None:
+            x = default
+        if isinstance(x, Expr) or not isinstance(x, (int, float)):
+            place = " → ".join(map(str, key)) if isinstance(key, tuple) else key
+            raise ValueError(f"{name} has no number for {place}")  # noqa: TRY004
+        return x
+
+    def carry(self, drive, what, amounts, max=None):
+        """What a vehicle has loaded after every stop. It never exceeds the room."""
+        _, stops = self._stops(drive)
+        if max is None:
+            raise TypeError("carry() needs max, the room of a vehicle")
+        q = {s: self._number_of(amounts, s, "carry()") for s in stops}
+        if too_much := [s for s in stops if q[s] > max or q[s] < 0]:
+            raise ValueError(f"{too_much[0]} needs {q[too_much[0]]}, and a vehicle holds {max}")
+        load = {s: self.number(what, s, min=q[s], max=max) for s in stops}
+        for (a, b), y in drive.items():
+            if a in load and b in load:
+                self.limit(f"{what} {a} → {b}", load[a] + q[b] - load[b] <= max * (1 - y))
+        return load
+
+    def clock(self, drive, what, minutes, stay=0, opens=0, closes=None, latest=None):
+        """When a vehicle arrives at every stop. It leaves the depot at 0 and may wait."""
+        depot, stops = self._stops(drive)
+        way = {k: self._number_of(minutes, k, "clock()") for k in drive}
+        rest = {s: self._number_of(stay, s, "stay", 0) for s in stops}
+        early = {s: self._number_of(opens, s, "opens", 0) for s in stops}
+        longest = latest
+        if longest is None:
+            longest = sum(rest.values()) + 2 * sum(
+                max(way[a, b] for a, b in drive if a == s) for s in stops
+            ) + max(early.values())  # fmt: skip
+        late = {s: min(longest, self._number_of(closes, s, "closes", longest)) for s in stops}
+        if never := [s for s in stops if max(early[s], way[depot, s]) > late[s]]:
+            raise ValueError(f"{never[0]} cannot be reached before it closes")
+        at = {s: self.number(what, s, min=early[s], max=late[s]) for s in stops}
+        for (a, b), y in drive.items():
+            label = f"{what} {a} → {b}"
+            if a == depot:
+                self.limit(label, at[b] >= way[a, b] * y)
+            elif b == depot:
+                if latest is not None:
+                    self.limit(label, at[a] + (rest[a] + way[a, b]) * y <= latest)
+            else:
+                go = rest[a] + way[a, b]
+                self.limit(label, at[a] + go - at[b] <= (late[a] + go - early[b]) * (1 - y))
+        return at
 
     # Expressions
 

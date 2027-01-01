@@ -24,6 +24,10 @@ FAMILIES = {
     "location": "Facility location",
     "budgets": "Choosing under several budgets",
     "cut": "Maximum cut",
+    "halves": "Splitting into equal halves",
+    "products": "Gains and losses for every pair (QUBO)",
+    "portfolio": "Portfolios with few positions",
+    "regression": "Regression with few variables",
 }
 
 
@@ -83,6 +87,9 @@ def structured_summary(report):
         cells = []
         for solver in solvers:
             rows = [r for r in report["runs"] if (r["family"], r["solver"]) == (family, solver)]
+            if all(r["status"] == "unsupported" for r in rows):
+                cells.append("not supported")
+                continue
             proven = [r for r in rows if r["status"] == "optimal"]
             total = sum(r["wall"] if r in proven else limit for r in rows)
             for i, x in enumerate((len(proven), len(rows), total)):
@@ -103,7 +110,7 @@ def structured_detail(report):
             row = next(r for r in report["runs"] if (r["case"], r["solver"]) == (case, solver))
             done = row["status"] == "optimal"
             value = "—" if row["objective"] is None else f"{row['objective']:,.6g}"
-            limit = f"> {report['time_limit']:.0f}"
+            limit = f"> {report['time_limit']:.0f}" if row["status"] != "unsupported" else "—"
             cells += [f"**{row['wall']:.2f}**" if done else limit, value]
         lines.append(f"| {case} | " + " | ".join(cells) + " |")
     return "\n".join(lines)
@@ -146,7 +153,7 @@ def proofs_chart(report) -> str:
         f'<text class="t" x="24" y="34">Problems proven optimal, of {count}</text>',
         '<text x="24" y="54">Textbook formulations, 8 threads (SCIP: 1), Apple M2</text>',
     ]
-    step = 6 if count > 12 else 3
+    step = 10 if count > 32 else 6 if count > 12 else 3
     for number in range(0, count + 1, step):
         out.append(
             f'<line class="g" x1="{left}" x2="{width - right}" y1="{y(number):.1f}" '

@@ -3,7 +3,17 @@
 from importlib import resources
 
 import eiyaopt
-from eiyaopt import _core, _graph, _knapsack, _routes, _search, _selection, _spatial, _spins, _tour
+from eiyaopt import (
+    _core,
+    _graph,
+    _knapsack,
+    _routes,
+    _search,
+    _selection,
+    _spatial,
+    _spins,
+    _tour,
+)
 
 assert all((_core, _graph, _knapsack, _routes, _search, _selection, _spatial, _spins, _tour)), (
     "the native kernels are missing"

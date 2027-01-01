@@ -50,14 +50,14 @@ After changing `native/*.cpp`, install again. The kernels use only the stable AB
 
 | Path | Role |
 | --- | --- |
-| `native/core/` | Our solvers in C++. Shared: `model`, `lp` (dual simplex) on `dense` or `factors` (the two forms of a basis), `rigor` (bounds that hold despite rounding). Branch and cut: `propagate`, `cuts`, `search`. Curved models: `curves` (lines), `composites` and `curvature` (convexity), `landscape`, `climb` and `descent` (local search), `spatial` (boxes) |
+| `native/core/` | Our solvers in C++. Shared: `model`, `lp` (dual simplex) on `dense` or `factors` (the two forms of a basis), `rigor` (bounds that hold despite rounding). Branch and cut: `propagate`, `cuts`, `search`. Curved models: `curves` (lines), `switches` (perspectives), `composites` and `curvature` (convexity), `landscape`, `climb` and `descent` (local search), `spatial` (boxes). Structures: `deliveries` (routes as labels, ruin and recreate), `selection` and `quadratic` (amounts with switches), `spins` and `spectral` (semidefinite bounds) |
 | `solver.py` | Dispatch, one small step after the other, and the final check |
 | `engines/goals.py` | Several goals in order of importance |
 | `expressions.py`, `functions.py`, `model.py`, `definitions.py` | What people write in Python, and the value of functions |
 | `arrays.py` | Decisions and limits in the shape of NumPy arrays |
 | `callables.py` | Python functions as objectives |
 | `compat/` | Interfaces in the style of gurobipy, SciPy and CVXPY |
-| `engines/structures/` | One recognizer and one method per known structure |
+| `engines/structures/` | One recognizer and one method per known structure. `routes/` is a package: `model` reads, `columns` prices, `choice` decides, `search` leads |
 | `engines/rewrite/` | Reformulations that keep every plan: `blocks`, `products`, `functions`, `nested`, `eliminate`, `convexify`, `squares`, `tighten`, `implied` |
 | `engines/solvers/` | Our solvers, HiGHS, CP-SAT, SCIP and cuOpt behind one small interface |
 | `engines/parts.py`, `engines/binary.py` | Independent parts, and quadratic models of yes/no decisions |
@@ -65,7 +65,8 @@ After changing `native/*.cpp`, install again. The kernels use only the stable AB
 | `autopilot/` | Documents to plan: `documents` and `material`, `brains/` (AI connections), `local/` (GGUF models), `recipe/` (safe interpreter), `agent` (the steps), `checks`, `impact` (gain) |
 | `engines/view.py`, `landscape.py` | Data for the 3D views |
 | `text/`, `export.py`, `io.py`, `workbook.py`, `calendars.py`, `notebook.py`, `ampl/` | Formats |
-| `insights/` | One question about a plan per module: `story`, `relaxation`, `others`, `scenarios`, `tradeoff`, `replanning`, `safety`, `reasons`, `advice` |
+| `insights/` | One question about a plan per module: `story`, `relaxation`, `others`, `scenarios`, `tradeoff`, `replanning`, `safety`, `reasons`, `advice`. `pictures/` draws plans: one recognizer per kind, then `drawing` (SVG) and `words` (text) |
+| `templates.py`, `showcase.py` | Ready-made models, as text and built in Python |
 | `cli/` | Command line: `questions` and `watch`, `slurm`, `show`, `serve` |
 | `_worker.py`, `workers.py`, `server.py`, `web/` | Solver processes and HTTP |
 | `mcp_server.py`, `assistant.md` | AI integration |
