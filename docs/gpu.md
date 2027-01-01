@@ -4,7 +4,7 @@ EiyaOpt does not need a GPU. A GPU pays off for very large LPs and for quadratic
 
 | Models | Package | Hardware |
 | --- | --- | --- |
-| QUBO and maximum cut | [QQA](https://github.com/Yuma-Ichikawa/QQA4CO): `pip install "eiyaopt[qqa]"` | CPU, NVIDIA GPU, Apple silicon |
+| QUBO and maximum cut | [QQA](https://github.com/Yuma-Ichikawa/QQA4CO): `pip install "eiyaopt[qqa] @ git+https://github.com/Yuma-Ichikawa/EiyaOpt"` | CPU, NVIDIA GPU, Apple silicon |
 | LPs with 200,000 or more coefficients, and first solutions of mixed-integer models | [NVIDIA cuOpt](https://github.com/NVIDIA/cuopt): `pip install cuopt-cu12 --extra-index-url=https://pypi.nvidia.com` (`cuopt-cu13` for CUDA 13) | Linux with an NVIDIA GPU |
 
 > [!NOTE]

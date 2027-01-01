@@ -18,6 +18,7 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/Yuma-Ichikawa/EiyaOpt/releases/latest"><img src="https://img.shields.io/github/v/release/Yuma-Ichikawa/EiyaOpt?label=Release&amp;color=4548ef" alt="Latest release"></a>
   <a href="#get-started"><img src="https://img.shields.io/badge/Python-3.11%2B-4548ef" alt="Python 3.11 or later"></a>
   <a href="#get-started"><img src="https://img.shields.io/badge/macOS%20%7C%20Windows%20%7C%20Linux-4548ef" alt="macOS, Windows and Linux"></a>
   <a href="https://github.com/Yuma-Ichikawa/EiyaOpt/blob/main/docs/ai.md"><img src="https://img.shields.io/badge/MCP-ready-4548ef" alt="MCP ready"></a>
@@ -27,25 +28,14 @@
 
 <p align="center">
   <a href="#get-started">Get started</a> ·
-  <a href="#hand-it-over">Hand it over</a> ·
-  <a href="#see-the-plan">See the plan</a> ·
   <a href="#write-a-model">Write a model</a> ·
   <a href="#after-the-answer">After the answer</a> ·
-  <a href="#almost-any-goal">Almost any goal</a> ·
   <a href="#performance">Performance</a> ·
   <a href="#documentation">Documentation</a> ·
   <a href="#cite">Cite</a>
 </p>
 
 ![Staff lists are dropped into the Studio, an AI on the same computer reads them, and a proven shift plan appears next to today’s plan](https://raw.githubusercontent.com/Yuma-Ichikawa/EiyaOpt/main/docs/images/hero.gif)
-
-## What does “eiya” mean?
-
-<img align="right" width="112" alt="The Eiya seal" src="https://raw.githubusercontent.com/Yuma-Ichikawa/EiyaOpt/main/docs/images/seal.svg">
-
-**Eiya!** (えいや！, *ay-yah*) is what people in Japan shout when they stop hesitating and go for it: jumping into cold water, lifting something heavy, signing the contract. To decide something “by *eiya*” means to trust your gut and leap.
-
-Leaping is good. Leaping blind is expensive. EiyaOpt keeps the boldness and adds the missing part: it finds the best place to land and proves that there is no better one. When the proof is complete, the plan gets the red seal. No proof, no seal.
 
 ## Hand it over
 
@@ -71,15 +61,22 @@ A plan is more than a list of numbers. EiyaOpt recognizes what your model is abo
   Depot → Market → Harbour → Hotel → Depot (59)
 ```
 
+## What does “eiya” mean?
+
+<img align="right" width="112" alt="The Eiya seal" src="https://raw.githubusercontent.com/Yuma-Ichikawa/EiyaOpt/main/docs/images/seal.svg">
+
+**Eiya!** (えいや！, *ay-yah*) is what people in Japan shout when they stop hesitating and go for it: jumping into cold water, lifting something heavy, signing the contract. To decide something “by *eiya*” means to trust your gut and leap.
+
+Leaping is good. Leaping blind is expensive. EiyaOpt keeps the boldness and adds the missing part: it finds the best place to land and proves that there is no better one. When the proof is complete, the plan gets the red seal. No proof, no seal.
+
 ## Why EiyaOpt
 
 - **It proves its answers.** You always see whether a plan is *proven best* or *the best found so far*, and how far it can be from perfect.
-- **It has a solver of its own.** Small, hard integer programs go to a branch and cut written for speed, whose bounds hold in spite of rounding errors. HiGHS, CP-SAT and a neighborhood search race beside it.
-- **It takes almost any goal.** Linear or curved, smooth or not, with whole numbers or without. If a formula exists, it looks for the global optimum and a proof.
-- **It recognizes your problem.** Deliveries, schedules, packing, sites, portfolios and timetables are hard for general solvers in their usual form. EiyaOpt spots the structure and switches to a method made for it, often in a fraction of a second where they need minutes or do not finish.
-- **It shows the plan.** Maps, timelines and full boxes instead of columns of numbers.
-- **It goes on after the answer.** What does one goal cost the other? Does the plan survive wrong numbers? How few changes are enough? If no plan fits, what has to give?
+- **It recognizes your problem.** Deliveries, schedules, packing, sites, portfolios and timetables are hard for general solvers in their usual form. EiyaOpt spots the structure and switches to a method made for it.
+- **It takes almost any goal.** Linear or curved, smooth or not, with whole numbers or without.
+- **It goes on after the answer.** What does one goal cost the other? Does the plan survive wrong numbers? If no plan fits, what has to give?
 - **It works where you work.** Mac and Windows apps, browser, VS Code, notebooks, command line, Excel, GitHub Actions, HTTP, and AI assistants through MCP. Models for gurobipy, PuLP, Pyomo, CVXPY and SciPy run almost unchanged.
+- **It is free software.** Own solvers in C++, next to HiGHS and CP-SAT. Your data stays on your computer unless you choose an AI elsewhere.
 
 ## Get started
 
@@ -252,13 +249,25 @@ The assistant writes the model, and EiyaOpt solves it on your computer. [Setup f
   <img src="https://raw.githubusercontent.com/Yuma-Ichikawa/EiyaOpt/main/docs/images/cloud.gif" width="49%" alt="Quasi-quantum annealing in 3D: a cloud of undecided points splits into two sides of a network">
 </p>
 
-The Studio shows the real search while it runs. Left, branch and cut: branches grow from the theoretical limit (orange) towards the best plan (blue), and the proof is complete when both meet. Right, [quasi-quantum annealing](https://github.com/Yuma-Ichikawa/QQA4CO) splitting a network in two.
+The Studio shows the real search while it runs. Left, branch and cut: the proof is complete when the theoretical limit (orange) meets the best plan (blue). Right, [quasi-quantum annealing](https://github.com/Yuma-Ichikawa/QQA4CO) splits a network in two.
 
-### Models written the textbook way
+How many problems are proven optimal within the time limit:
 
-Many everyday problems look harmless and are hard for general solvers in their usual formulation. EiyaOpt reads the structure from the rows and solves the same file with a method that fits.
+<!-- OVERVIEW -->
+| | EiyaOpt | HiGHS | SCIP (1 thread) |
+| --- | ---: | ---: | ---: |
+| Everyday problems in textbook form, 20 s | **37 of 42** | 16 of 36 | 15 of 42 |
+| Products of yes/no decisions ([Biq Mac Library](https://biqmac.aau.at/biqmaclib.html)), 60 s | **190 of 190** | not run | not run |
+| Curved goals and limits ([MINLPLib](https://www.minlplib.org/)), 10 s | 68 of 80 | not supported | **69 of 80** |
+| General integer programs ([MIPLIB 2017](https://miplib.zib.de/)), 20 s | **7 of 18** | 6 of 18 | 4 of 18 |
+<!-- /OVERVIEW -->
+
+Everyday problems are where the structure pays off. Here they are over time:
 
 ![Number of problems proven optimal over time for EiyaOpt, HiGHS and SCIP](https://raw.githubusercontent.com/Yuma-Ichikawa/EiyaOpt/main/docs/images/proofs.svg)
+
+<details>
+<summary><b>Each kind of everyday problem</b></summary>
 
 <!-- STRUCTURED -->
 | Problem | EiyaOpt | HiGHS | SCIP (1 thread) |
@@ -280,77 +289,15 @@ Many everyday problems look harmless and are hard for general solvers in their u
 | All | 37 of 42 in 110.5 s | 16 of 36 in 470.1 s | 15 of 42 in 602.0 s |
 <!-- /STRUCTURED -->
 
-Number proven optimal within 20 seconds each, and the total time. HiGHS takes no quadratic goals with whole numbers. We chose problems that suit the specialized methods, so this does not describe the speed on arbitrary models.
+Number proven optimal within 20 seconds each, and the total time.
 
-### Products of yes/no decisions
+</details>
 
-Who works with whom, which tasks share a machine, how to split a network: as soon as pairs of decisions have a price, linear solvers struggle. EiyaOpt proves these models with semidefinite bounds of its own. Here are all problems with 60 to 150 decisions from three families of the public [Biq Mac Library](https://biqmac.aau.at/biqmaclib.html):
+We chose the everyday problems because they suit our specialized methods, so they do not describe the speed on arbitrary models. The curved and the general ones were set aside before any tuning. On curved models, EiyaOpt and SCIP are level.
 
-<!-- QUADRATIC -->
-| Problem | Decisions | Proven | Mean time | Longest |
-| --- | ---: | ---: | ---: | ---: |
-| All weights 1, half of the pairs | 60 | 10 of 10 | 0.3 s | 0.5 s |
-| All weights 1, half of the pairs | 80 | 10 of 10 | 1.1 s | 3.6 s |
-| All weights 1, half of the pairs | 100 | 10 of 10 | 12.8 s | 57.5 s |
-| Weights −1 and 1, a tenth of the pairs | 80 | 10 of 10 | 0.3 s | 0.7 s |
-| Weights −1 and 1, a tenth of the pairs | 100 | 10 of 10 | 0.8 s | 1.3 s |
-| Weights −1 and 1, all pairs | 80 | 10 of 10 | 1.4 s | 3.3 s |
-| Weights −1 and 1, all pairs | 100 | 10 of 10 | 14.1 s | 36.6 s |
-| Weights −10 to 10 | 100 | 30 of 30 | 6.2 s | 47.3 s |
-| Weights 0 to 10 | 100 | 30 of 30 | 6.9 s | 24.9 s |
-| Quadratic yes/no | 100 | 20 of 20 | 0.7 s | 1.6 s |
-| Quadratic yes/no | 120 | 20 of 20 | 1.6 s | 3.4 s |
-| Quadratic yes/no | 150 | 20 of 20 | 10.5 s | 26.4 s |
-<!-- /QUADRATIC -->
+HiGHS takes no quadratic goals with whole numbers, so six everyday problems are not for it. Everything was measured once on an Apple M2, EiyaOpt and HiGHS with 8 threads. [All results, conditions and scripts](https://github.com/Yuma-Ichikawa/EiyaOpt/blob/main/benchmarks/README.md)
 
-Each proven value agrees with the published optimum. For comparison: a [study of 2022](https://doi.org/10.1145/3514039) gave the 150 problems with 100 or more decisions to Gurobi and SCIP, among others. Neither solved any of them within three hours. The study used the versions of its time and another computer.
-
-### Small and hard
-
-A few dozen rows can keep a solver busy for a long time. This is what our own branch and cut is made for. Four classics from [MIPLIB](https://miplib.zib.de/), time until the proof:
-
-<!-- SMALL -->
-| | EiyaOpt | HiGHS | SCIP (1 thread) |
-| --- | ---: | ---: | ---: |
-| markshare_4_0 | **0.01 s** | 25.5 s | not in 60 s |
-| mas76 | **9.06 s** | 19.1 s | 50.6 s |
-| misc07 | 4.7 s | 9.3 s | **4.02 s** |
-| pk1 | **6.50 s** | 30.0 s | not in 60 s |
-<!-- /SMALL -->
-
-We used these four while building the solver, so read them as its strong side and not as an average.
-
-### Curved goals and limits
-
-Eighty problems with products, powers, logarithms and more from [MINLPLib](https://www.minlplib.org/), set aside before any tuning, 10 seconds each:
-
-<!-- NONLINEAR -->
-| | Proven optimal | Best known value found | Total time |
-| --- | ---: | ---: | ---: |
-| EiyaOpt | 68 of 80 | 74 of 80 | 127 s |
-| EiyaOpt (1 thread) | 68 of 80 | 75 of 80 | 152 s |
-| SCIP (1 thread) | 69 of 80 | 76 of 80 | 159 s |
-<!-- /NONLINEAR -->
-
-SCIP is among the strongest open solvers for this class. On these small problems, with one thread each, the two are level: each proves a few that the other does not.
-
-### General integer programs
-
-Eighteen instances of [MIPLIB 2017](https://miplib.zib.de/), set aside before any tuning, 20 seconds each:
-
-<!-- BENCHMARK -->
-| | Proven | Valid solution | Mean gap to best known | Primal integral | Mean time |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| EiyaOpt | 7 of 18 | 17 of 18 | 5.8% | 0.048 | 13.6 s |
-| HiGHS | 6 of 18 | 17 of 18 | 8.4% | 0.086 | 13.0 s |
-| SCIP (1 thread) | 4 of 18 | 16 of 18 | 14.3% | 0.104 | 15.9 s |
-<!-- /BENCHMARK -->
-
-For everything without a known structure, our branch and cut, HiGHS, CP-SAT and a neighborhood search race on your cores and share what they find. The primal integral rewards good solutions that come early. Lower is better.
-
-Measured once on an Apple M2. All results, the conditions and the scripts are in [benchmarks](https://github.com/Yuma-Ichikawa/EiyaOpt/blob/main/benchmarks/README.md).
-
-**What about Gurobi?** On general models, commercial solvers such as Gurobi are ahead of every open solver. Where EiyaOpt has a method of its own, such as products of yes/no decisions, deliveries, portfolios and round trips, it can win by a wide margin. We did not run Gurobi, because its evaluation license restricts publishing the result. If you have a license, `--solvers eiyaopt,gurobi` compares both on your machine.
+**What about Gurobi?** On general models, commercial solvers such as Gurobi are ahead of every open solver, EiyaOpt included. Products of yes/no decisions are another story. A [study of 2022](https://doi.org/10.1145/3514039) gave the 150 larger ones of these 190 problems to Gurobi and SCIP, and neither solved a single one within three hours. EiyaOpt proves each of them in less than a minute. The study used the versions of its time and another computer. We did not run Gurobi ourselves, because its evaluation license restricts publishing the result. If you have a license, `--solvers eiyaopt,gurobi` compares both on your machine.
 
 ## Works with
 
@@ -383,6 +330,13 @@ Measured once on an Apple M2. All results, the conditions and the scripts are in
 | know the rules of the interface | [Studio design system](https://github.com/Yuma-Ichikawa/EiyaOpt/blob/main/docs/design-system.md) |
 | contribute | [Contributing](https://github.com/Yuma-Ichikawa/EiyaOpt/blob/main/CONTRIBUTING.md), [Changelog](https://github.com/Yuma-Ichikawa/EiyaOpt/blob/main/CHANGELOG.md) |
 
+## Questions and ideas
+
+- Something does not work, or a plan looks wrong? [Open an issue](https://github.com/Yuma-Ichikawa/EiyaOpt/issues/new/choose). A small model that shows it helps most.
+- A problem from your work that EiyaOpt should handle? We would love to hear about it.
+- Want to help? [Contributing](https://github.com/Yuma-Ichikawa/EiyaOpt/blob/main/CONTRIBUTING.md) explains how to start.
+- Found a security problem? Please [report it privately](https://github.com/Yuma-Ichikawa/EiyaOpt/blob/main/SECURITY.md).
+
 ## Cite
 
 If EiyaOpt helps your research, please cite it. `eiya cite` prints the same entries, and GitHub shows them under “Cite this repository”.
@@ -397,7 +351,10 @@ If EiyaOpt helps your research, please cite it. `eiya cite` prints the same entr
 }
 ```
 
-Quadratic binary models are searched by quasi-quantum annealing ([QQA](https://github.com/Yuma-Ichikawa/QQA4CO)). If a result names the engine `qubo`, please cite the first paper too. The other two introduce the continuous relaxations that it builds on.
+Large quadratic yes/no models are searched by quasi-quantum annealing ([QQA](https://github.com/Yuma-Ichikawa/QQA4CO)). If a result names the engine `qubo`, please also cite [Ichikawa and Arai (ICLR 2025)](https://openreview.net/forum?id=9EfBeXaXf0). It builds on the continuous relaxations of [Ichikawa (NeurIPS 2024)](https://doi.org/10.52202/079017-1495) and [Ichikawa and Iwashita (TMLR 2025)](https://openreview.net/forum?id=ix33zd5zCw).
+
+<details>
+<summary><b>BibTeX of the three papers</b></summary>
 
 ```bibtex
 @inproceedings{ichikawa2025optimization,
@@ -427,6 +384,8 @@ Quadratic binary models are searched by quasi-quantum annealing ([QQA](https://g
   url     = {https://openreview.net/forum?id=ix33zd5zCw}
 }
 ```
+
+</details>
 
 ## License
 

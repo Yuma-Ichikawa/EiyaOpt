@@ -1,0 +1,20 @@
+name: An idea, or a problem from your work
+description: What should EiyaOpt be able to do?
+labels: [enhancement]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What do you want to decide or do?
+      description: In your own words. No formulas needed.
+    validations:
+      required: true
+  - type: textarea
+    id: today
+    attributes:
+      label: How do you do it today?
+  - type: textarea
+    id: example
+    attributes:
+      label: A small example
+      description: A few rows of a table or a model. Issues are public, so please use invented names and numbers.

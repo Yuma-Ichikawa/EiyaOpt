@@ -1,7 +1,7 @@
 """Write the measured numbers into the documents, so that nobody copies them by hand.
 
-Reads benchmarks/reports/{structured,holdout}.json. Writes the tables in README.md and
-benchmarks/README.md and the chart docs/images/proofs.svg.
+Reads benchmarks/reports. Writes the tables in README.md and benchmarks/README.md and the chart
+docs/images/proofs.svg.
 """
 
 import itertools
@@ -113,36 +113,6 @@ def structured_detail(report):
             limit = f"> {report['time_limit']:.0f}" if row["status"] != "unsupported" else "—"
             cells += [f"**{row['wall']:.2f}**" if done else limit, value]
         lines.append(f"| {case} | " + " | ".join(cells) + " |")
-    return "\n".join(lines)
-
-
-GROUPS = {
-    "g05": "All weights 1, half of the pairs",
-    "pm1s": "Weights −1 and 1, a tenth of the pairs",
-    "pm1d": "Weights −1 and 1, all pairs",
-    "w": "Weights −10 to 10",
-    "pw": "Weights 0 to 10",
-    "b": "Quadratic yes/no",
-}
-
-
-def quadratic_summary(report):
-    """One row per kind and size: how many are proven, and how long that takes."""
-    kinds: dict[tuple[str, int], list] = {}
-    for r in report["runs"]:
-        name, size = r["group"].replace("be", "b_").replace("bqp", "b_").split("_")
-        kinds.setdefault((name.rstrip("0123459") if name[0] in "pw" and name[1] != "m" else name,
-                          int(size.split(".")[0])), []).append(r)  # fmt: skip
-    lines = [
-        "| Problem | Decisions | Proven | Mean time | Longest |",
-        "| --- | ---: | ---: | ---: | ---: |",
-    ]
-    for (kind, size), rows in kinds.items():
-        times = [r["wall"] for r in rows if r["status"] == "optimal"]
-        lines.append(
-            f"| {GROUPS[kind]} | {size} | {len(times)} of {len(rows)} "
-            f"| {sum(times) / len(times):.1f} s | {max(times):.1f} s |"
-        )
     return "\n".join(lines)
 
 
@@ -280,18 +250,71 @@ def small_table(report):
     return "\n".join(lines)
 
 
+def overview_table(structured, quadratic, nonlinear, holdout):
+    """One row per collection: how many problems each solver proves within the limit."""
+
+    def proven(report, solver):
+        rows = [
+            r
+            for r in report["runs"]
+            if r["solver"] == solver and r.get("status") != "unsupported"
+        ]
+        return sum(r.get("solved", r.get("status") == "optimal") for r in rows), len(rows)
+
+    def curved(solver):
+        rows = [r for r in nonlinear["rows"] if r["solver"].startswith(solver)]
+        rows = [r for r in rows if r["solver"] == rows[0]["solver"]]
+        return sum(r["outcome"] == "proven" for r in rows), len(rows)
+
+    exact = sum(
+        r["status"] == "optimal" and r["objective"] == r["best"] for r in quadratic["runs"]
+    )
+    solvers = ("eiyaopt", "highs", "scip")
+    biqmac = "[Biq Mac Library](https://biqmac.aau.at/biqmaclib.html)"
+    minlplib, miplib = (
+        "[MINLPLib](https://www.minlplib.org/)",
+        "[MIPLIB 2017](https://miplib.zib.de/)",
+    )
+    table = [
+        (
+            f"Everyday problems in textbook form, {structured['time_limit']:.0f} s",
+            [proven(structured, s) for s in solvers],
+        ),
+        (
+            f"Products of yes/no decisions ({biqmac}), {quadratic['time_limit']} s",
+            [(exact, len(quadratic["runs"])), "not run", "not run"],
+        ),
+        (
+            f"Curved goals and limits ({minlplib}), {nonlinear['time']} s",
+            [curved("eiyaopt"), "not supported", curved("scip")],
+        ),
+        (
+            f"General integer programs ({miplib}), {holdout['time_limit']:.0f} s",
+            [proven(holdout, s) for s in solvers],
+        ),
+    ]
+    lines = ["| | " + " | ".join(NAMES[s] for s in solvers) + " |", "| --- |" + " ---: |" * 3]
+    for title, cells in table:
+        best = max(c[0] for c in cells if isinstance(c, tuple))
+        shown = [
+            c if isinstance(c, str) else f"**{c[0]} of {c[1]}**" if c[0] == best
+            else f"{c[0]} of {c[1]}" for c in cells
+        ]  # fmt: skip
+        lines.append(f"| {title} | " + " | ".join(shown) + " |")
+    return "\n".join(lines)
+
+
 def main():
     structured = json.loads((REPORTS / "structured.json").read_text(encoding="utf8"))
     holdout = json.loads((REPORTS / "holdout.json").read_text(encoding="utf8"))
     small = json.loads((REPORTS / "small.json").read_text(encoding="utf8"))
     quadratic = json.loads((REPORTS / "quadratic.json").read_text(encoding="utf8"))
-    detail = ROOT / "benchmarks" / "README.md"
-    insert(ROOT / "README.md", "QUADRATIC", quadratic_summary(quadratic))
+    nonlinear = json.loads((REPORTS / "nonlinear.json").read_text(encoding="utf8"))
+    front, detail = ROOT / "README.md", ROOT / "benchmarks" / "README.md"
+    insert(front, "OVERVIEW", overview_table(structured, quadratic, nonlinear, holdout))
     insert(detail, "QUADRATIC", quadratic_detail(quadratic))
-    insert(ROOT / "README.md", "SMALL", small_table(small))
     insert(detail, "SMALL", small_table(small))
-    insert(ROOT / "README.md", "STRUCTURED", structured_summary(structured))
-    insert(ROOT / "README.md", "BENCHMARK", summary_table(holdout))
+    insert(front, "STRUCTURED", structured_summary(structured))
     insert(detail, "STRUCTURED-DETAIL", structured_detail(structured))
     insert(detail, "SUMMARY", summary_table(holdout))
     insert(detail, "DETAIL", detail_table(holdout))

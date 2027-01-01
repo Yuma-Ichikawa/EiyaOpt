@@ -1,0 +1,46 @@
+name: Something does not work
+description: An error, a plan that looks wrong, or a search that takes too long
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for telling us. Issues are public, so please replace names and numbers that should stay private.
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What is it about?
+      options:
+        - A plan is wrong, or it is called optimal and is not
+        - An error or a crash
+        - It takes too long
+        - The Studio or the apps
+        - Reading documents with an AI
+        - Something else
+    validations:
+      required: true
+  - type: textarea
+    id: story
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: model
+    attributes:
+      label: A small model that shows it
+      description: In the Studio, press Export and choose the formula or JSON. Python code is fine as well.
+      render: text
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: At the bottom of the settings, or `eiyaopt --version`
+      placeholder: 0.4.0
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Your system
+      placeholder: macOS 15 on an M2, Windows 11, Ubuntu 24.04 with Python 3.12

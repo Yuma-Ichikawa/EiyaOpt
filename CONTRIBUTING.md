@@ -1,6 +1,14 @@
 # Contributing to EiyaOpt
 
-EiyaOpt is a Python package (`src/eiyaopt`) with a small C++ extension, a browser Studio written in
+Thank you for your interest. Every kind of help counts:
+
+- **Report** what does not work, or a plan that looks wrong. A small model that shows it is worth a lot.
+- **Tell us** about a decision from your work that EiyaOpt should handle.
+- **Improve** the code or the texts. For larger changes, please [open an issue](https://github.com/Yuma-Ichikawa/EiyaOpt/issues/new/choose) first, so that no work is wasted.
+
+Please be kind and patient with each other. By contributing you agree that your work is published under the [license of EiyaOpt](LICENSE).
+
+The project is a Python package (`src/eiyaopt`) with a C++ extension, a browser Studio written in
 plain ES modules, desktop packaging and an MCP server.
 
 ## Commands
@@ -13,6 +21,7 @@ python scripts/check_design.py         # Studio against docs/design-system.md
 eiyaopt serve                          # Studio on http://127.0.0.1:8000
 python scripts/studio_smoke.py         # needs playwright and a running Studio
 python scripts/record_demo.py          # README pictures and animations, same needs plus ffmpeg
+python scripts/render_benchmark.py     # tables and charts from benchmarks/reports
 ```
 
 After changing `native/*.cpp`, install again. The kernels use only the stable ABI of Python 3.11.

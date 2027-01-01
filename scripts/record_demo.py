@@ -70,6 +70,10 @@ class Film:
             self.frames.append((path, max(1 / FPS, (now - last) / 1000)))
             last = now
 
+    def begin_here(self):
+        """Forget the way to this point: the first frame is what people see while a page loads."""
+        self.frames.clear()
+
     def move(self, locator, seconds=0.5):
         box = locator.bounding_box()
         x, y = box["x"] + box["width"] / 2, box["y"] + min(box["height"] / 2, 60)
@@ -161,7 +165,9 @@ def ground(browser):
     film.shoot(0.5)
     film.click(page.locator(".tile", has_text="Set prices"))
     page.locator(".surface canvas").wait_for(timeout=20000)
-    film.shoot(2.2)
+    film.shoot(1.2)
+    film.begin_here()
+    film.shoot(1.2)
     box = page.locator(".surface").bounding_box()
     x, y = box["x"] + box["width"] * 0.75, box["y"] + box["height"] * 0.55
     page.mouse.move(x, y)
@@ -186,7 +192,9 @@ def plans(browser):
     film.shoot(0.6)
     film.click(tile)
     page.locator(".picture .ways").wait_for(timeout=20000)
-    film.shoot(2.4)
+    film.shoot(2)
+    film.begin_here()
+    film.shoot(1.4)
     film.click(page.locator(".picture .ways button").nth(1))
     film.shoot(1.6)
     film.click(page.locator(".picture .ways button").nth(1))
@@ -262,6 +270,8 @@ def watch(browser, name, model, seconds, limit, proof=True):
     page.locator(".stage canvas").wait_for(timeout=20000)
     page.get_by_role("button", name="Fill the window").first.click()
     page.mouse.move(-50, -50)
+    film.shoot(1)
+    film.begin_here()
     film.shoot(seconds)
     for _ in range(100 if proof else 0):
         if page.locator(".theater .seal").count():
@@ -287,8 +297,9 @@ def cloud(browser):
     from eiyaopt import Model, quicksum
 
     rng, m = random.Random(7), Model("Split a network")
-    x = [m.binary(f"n{i}") for i in range(140)]
-    edges = [(i, j) for i in range(140) for j in range(i) if rng.random() < 0.06]
+    size = 480  # too large for a proof, so QQA searches until the end
+    x = [m.binary(f"n{i}") for i in range(size)]
+    edges = [(i, j) for i in range(size) for j in range(i) if rng.random() < 0.012]
     m.maximize(quicksum(x[i] + x[j] - 2 * x[i] * x[j] for i, j in edges))
     watch(browser, "cloud.gif", m.problem(), 7, 8, proof=False)
 
