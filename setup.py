@@ -56,6 +56,7 @@ setup(
         extension("_core", "core.cpp", flags),
         extension("_spatial", "spatial.cpp", flags),
         extension("_selection", "selection.cpp", flags),
+        extension("_spins", "spins.cpp", flags),
         extension("_tour", "tour.cpp", flags),
         extension("_routes", "routes.cpp", flags),
     ],

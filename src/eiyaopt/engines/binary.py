@@ -1,20 +1,38 @@
-"""Quadratic models of binary variables: QQA searches, and the race proves small ones."""
+"""Quadratic models of binary variables: QQA searches, semidefinite bounds and the race prove."""
 
 from __future__ import annotations
 
 import contextlib
 import threading
+from concurrent.futures import ThreadPoolExecutor, wait
 from time import perf_counter
 
 from ..schema import Options, Problem, Result
 from . import race, view
 from .rewrite import products
-from .structures import qubo
+from .structures import qubo, signs
+
+_HEAD_START = 1.5  # seconds before the general solvers join
+_SMALL = 130  # decisions for which semidefinite bounds need no help
+
+
+def prove(p: Problem, s, o: Options, deadline: float, context, begin=None) -> Result:
+    """Semidefinite bounds and branching, from the start or from a good plan."""
+    return signs.run(
+        p, s, o, deadline, start=context["start"], cancel=context["cancel"],
+        emit=context["emit"], on_view=context["on_view"], begin=begin,
+    )  # fmt: skip
 
 
 def run(p: Problem, structure, o: Options, deadline: float, context) -> Result:
-    """Search the original variables first. Then let the race prove models that are small."""
+    """Small models are proven right away. Otherwise search the original variables first, then
+    let semidefinite bounds and the race prove what is not too large."""
     linear, edges, _ = structure
+    s = signs.recognize(p) if o.engine in ("auto", "semidefinite") else None
+    if s is not None and (
+        len(linear) <= _SMALL or o.engine == "semidefinite" or not qubo.available()
+    ):
+        return prove(p, s, o, deadline, context)
     n, now = len(linear), perf_counter()
     left = max(0.05, deadline - now)
     provable = o.engine == "auto" and n <= 300 and len(edges) <= 4000
@@ -55,11 +73,100 @@ def run(p: Problem, structure, o: Options, deadline: float, context) -> Result:
         else:
             a, b = (k for k in envelope[v.name].terms if k != v.name)
             start.append(r.values[a] * r.values[b])
-    proof = race.run(q, o, deadline, **context, begin=start)
+    # Linear programs are strong if almost every decision has few partners.
+    until = deadline if s is None else now + left * (0.3 if len(edges) <= 3 * n else 0.05)
+    proof = race.run(q, o, until, **context, begin=start)
     if not proof.values:
         return r
+    if s is not None and proof.status != "optimal" and not stop.is_set():
+        better = prove(p, s, o, deadline, context, begin=proof.values)
+        return _tighter(better, proof, p.sense)
     proof.details["trace"] = [*trace, *proof.details.get("trace", [])]
     return proof.model_copy(update={"values": {k: proof.values[k] for k in r.values}})
+
+
+def beside(p: Problem, s, o: Options, deadline: float, context, other) -> Result:
+    """Semidefinite bounds and the general solvers at the same time, for models with rows. Either
+    can be much faster than the other. The first proof ends both.
+
+    other(deadline, context) solves the model in the general way.
+    """
+    left = deadline - perf_counter()
+    if o.threads == 1:  # one after the other
+        r = prove(p, s, o, perf_counter() + 0.5 * left, context)
+        return (
+            r
+            if r.status in ("optimal", "infeasible")
+            else _joined(p, r, other(deadline, context))
+        )
+    lock, stop = threading.Lock(), threading.Event()
+    best = {"objective": None, "bound": None}
+    sign = 1 if p.sense == "min" else -1
+
+    def emit(point):
+        """One line of progress from two searches: the best plan and the best bound of both."""
+        with lock:
+            a, b = point.get("objective"), point.get("bound")
+            better = a is not None and (
+                best["objective"] is None or sign * a < sign * best["objective"]
+            )
+            closer = b is not None and (best["bound"] is None or sign * b > sign * best["bound"])
+            if better:
+                best["objective"] = a
+            if closer:
+                best["bound"] = b
+            if context["emit"] and (better or closer) and best["objective"] is not None:
+                x, y = best["objective"], best["bound"]
+                gap = None if y is None else abs(x - y) / max(1e-10, abs(x))
+                context["emit"](point | {"objective": x, "bound": y, "gap": gap})
+
+    inner = context | {"emit": emit, "cancel": stop}
+
+    def first() -> Result:
+        r = prove(p, s, o, deadline, inner)
+        if r.status in ("optimal", "infeasible"):
+            stop.set()
+        return r
+
+    second = None
+    with _following(context["cancel"], stop), ThreadPoolExecutor(1) as pool:
+        job = pool.submit(first)
+        try:
+            wait([job], min(_HEAD_START, 0.2 * left))
+            if not job.done():
+                second = other(deadline, inner | {"on_view": None})
+        finally:
+            if second is None or second.status in ("optimal", "infeasible"):
+                stop.set()  # after an error as well, so that nothing keeps running
+        mine = job.result()
+    return _joined(p, mine, second)
+
+
+def _joined(p: Problem, r: Result, other: Result | None) -> Result:
+    """What two searches know together."""
+    if other is None or r.status in ("optimal", "infeasible"):
+        return r
+    if other.status in ("optimal", "infeasible") or not r.values:
+        return other
+    if not other.values:
+        return _tighter(r, other, p.sense)
+    sign = 1 if p.sense == "min" else -1
+    a, b = (r, other) if sign * r.objective <= sign * other.objective else (other, r)
+    a = _tighter(a, b, p.sense)
+    if a.gap is not None and a.gap <= 1e-9:
+        return a.model_copy(update={"status": "optimal", "bound": a.objective, "gap": 0.0,
+                                    "message": "Found the optimal solution"})  # fmt: skip
+    return a
+
+
+def _tighter(r: Result, other: Result, sense: str) -> Result:
+    """The bound of another method, if it says more."""
+    if r.status == "optimal" or other.bound is None or not r.values:
+        return r
+    pick = max if sense == "min" else min
+    bound = other.bound if r.bound is None else pick(r.bound, other.bound)
+    gap = abs(r.objective - bound) / max(1e-10, abs(r.objective))
+    return r.model_copy(update={"bound": bound, "gap": gap})
 
 
 @contextlib.contextmanager

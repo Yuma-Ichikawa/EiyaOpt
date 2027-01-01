@@ -9,7 +9,7 @@ from time import perf_counter
 from .engines import binary, goals, parts, race
 from .engines.rewrite import blocks, functions, products
 from .engines.solvers import cuopt, highs, selection, spatial
-from .engines.structures import SPECIAL, knapsack, qubo, recognize
+from .engines.structures import SPECIAL, knapsack, qubo, recognize, signs
 from .schema import Engine, Options, Problem, Result
 from .verify import evaluate, verify
 
@@ -188,9 +188,17 @@ def _checked(p: Problem, r: Result, exact: bool) -> Result:
 def _run(p: Problem, o: Options, deadline: float, context, begin: dict | None) -> Result:
     """One goal: rewrite the model, choose a method and check the answer."""
     q = p
-    structure = qubo.recognize(p) if o.engine in ("auto", "qubo") else None
-    if structure is not None and qubo.available():
+    structure = qubo.recognize(p) if o.engine in ("auto", "qubo", "semidefinite") else None
+    if structure is not None and (qubo.available() or o.engine != "qubo" and signs.recognize(p)):
         r = binary.run(p, structure, o, deadline, context)
+    elif o.engine == "semidefinite":
+        s = signs.recognize(p)
+        if s is None:
+            raise ValueError(
+                "semidefinite needs products of binary variables. Limits have to be equations,"
+                " conflicts or small budgets"
+            )
+        r = binary.prove(p, s, o, deadline, context)
     elif o.engine == "qubo":
         if structure is not None:
             raise ValueError(f"qubo needs QQA. Install it with {qubo.INSTALL}")
@@ -201,7 +209,16 @@ def _run(p: Problem, o: Options, deadline: float, context, begin: dict | None) -
         if p.definitions and o.engine != "spatial":
             q = functions.linearize(p) or p
         q, _ = products.linearize(q)
-        r = _dispatch(q, o, deadline, context, begin=begin if q is p else None)
+        s = signs.recognize(p) if o.engine == "auto" and q is not p and begin is None else None
+        if s is not None:
+            small = o.model_copy(update={"threads": max(1, o.threads // 2)}) if o.threads else o
+
+            def other(until, inner):
+                return _dispatch(q, small, until, inner)
+
+            r = binary.beside(p, s, o, deadline, context, other)
+        else:
+            r = _dispatch(q, o, deadline, context, begin=begin if q is p else None)
         if structure is not None and r.status != "optimal":
             r.details["hint"] = (
                 f"QQA finds much better solutions for large models of this kind: {qubo.INSTALL}"

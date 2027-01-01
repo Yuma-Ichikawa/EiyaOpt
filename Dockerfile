@@ -8,7 +8,7 @@ COPY pyproject.toml README.md LICENSE setup.py MANIFEST.in ./
 COPY native/ native/
 COPY src/ src/
 RUN /opt/venv/bin/python -m pip install --no-cache-dir --no-deps . && \
-    /opt/venv/bin/python -c "from eiyaopt import _core, _graph, _knapsack, _routes, _search, _selection, _spatial, _tour"
+    /opt/venv/bin/python -c "from eiyaopt import _core, _graph, _knapsack, _routes, _search, _selection, _spatial, _spins, _tour"
 
 FROM python:3.12-slim-bookworm
 ENV PATH="/opt/venv/bin:$PATH" PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1

@@ -49,6 +49,7 @@ Engine = Literal[
     "makespan",
     "stable",
     "qubo",
+    "semidefinite",
     "cuopt",
 ]
 
