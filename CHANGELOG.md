@@ -36,6 +36,7 @@
 - Enter and the arrows move through a table as in a spreadsheet, and a new row is ready for its name.
 - A formula with an error no longer shows the old answer with a seal. One press leads to the line, and a list shows what can be written.
 - ⌘K or Ctrl+K finds your models and the examples as well. ⌘S or Ctrl+S saves the model as a file.
+- If you go on with something else while an AI reads your documents, you are told when the plan is ready.
 - Large models are summed up by kind instead of being cut off.
 - “Check for updates” in the settings. It asks GitHub for the version number, and only if you want it to.
 - The command line solves a file without further words (`eiya plan.lp`), suggests the command you meant, and says so if a file is missing. `eiya serve` takes the next port if the usual one is in use.

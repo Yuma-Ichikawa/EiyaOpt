@@ -20,7 +20,7 @@ let timer, controller = null; // the solve that waits, and the one that runs
 
 const hooks = {
   refresh: render, refreshResult, go, load, open: openFile, solve: press, stop, exportMenu,
-  create: () => { load(blank(), { untouched: true }); focusCell("v:0:0"); }, exportDocument, changed: scheduleSolve, applySettings, adopt, notify, canNotify,
+  create: () => { load(blank(), { untouched: true }); focusCell("v:0:0"); }, exportDocument, changed: scheduleSolve, applySettings, adopt, notify, canNotify, announce,
 };
 
 function applySettings() {
@@ -31,16 +31,19 @@ function applySettings() {
   document.getElementById("skip").textContent = t("skip");
 }
 
+// A model without an answer gets one when it is opened. While it is edited, only small ones
+// are solved at once.
+function answerSoon() {
+  const size = state.route === "model" && !state.result && !controller ? state.current?.variables.length : 0;
+  if (!size || size > 3000 || !state.settings.auto) return;
+  state.soon = true;
+  clearTimeout(timer);
+  timer = setTimeout(solve, 0);
+}
+
 function go(route) {
   state.route = ROUTES.includes(route) ? route : "home";
-  // A model without an answer gets one when it is opened. While it is edited, only small ones
-  // are solved at once.
-  const size = state.route === "model" && !state.result && !controller ? state.current?.variables.length : 0;
-  if (size && size <= 3000 && state.settings.auto) {
-    state.soon = true;
-    clearTimeout(timer);
-    timer = setTimeout(solve, 0);
-  }
+  answerSoon();
   if (location.hash !== `#${state.route}`) history.pushState(null, "", `#${state.route}`);
   render();
   document.getElementById("content").focus({ preventScroll: true });
@@ -224,11 +227,11 @@ async function adopt(values) {
 function canNotify() { return "Notification" in window && Notification.permission === "default"; }
 async function notify() {
   if (await Notification.requestPermission() === "granted") toast(t("willNotify"));
-  refreshResult();
+  if (state.route === "plan") render(); else refreshResult();
 }
-function announce(r) {
+function announce(r, title = r.model?.name) {
   if (!document.hidden || !("Notification" in window) || Notification.permission !== "granted") return;
-  const note = new Notification(r.model.name, { body: r.explanation.headline, tag: "eiyaopt" });
+  const note = new Notification(title, { body: r.explanation.headline, tag: "eiyaopt" });
   note.onclick = () => { window.focus(); note.close(); };
 }
 
@@ -251,6 +254,11 @@ async function exportAs(form, extension) {
     const { content } = await api.call("/api/export", { model: state.current, target: form });
     await api.save(`${safeName()}.${extension}`, content);
   } catch (error) { toast(error.message); }
+}
+// What a person wrote as a formula is saved as it stands, with its notes, finished or not.
+function saveFile() {
+  if (state.source !== null && state.view !== "json") return api.save(`${safeName()}.eiya`, state.source).catch(error => toast(error.message));
+  return exportAs("text", "eiya");
 }
 async function exportDocument(target) {
   try {
@@ -348,7 +356,7 @@ function commands() {
   const model = Boolean(state.current);
   return [
     model && [t("solve"), () => { go("model"); solve(); }, "play", "mod+enter"],
-    model && [t("saveFile"), () => exportAs("text", "eiya"), "save", "mod+S"],
+    model && [t("saveFile"), saveFile, "save", "mod+S"],
     [t("newModel"), hooks.create, "plus", ""],
     [t("startAI"), () => withAI(hooks), "sparkle", ""],
     [t("startFile"), openFile, "open", "mod+O"],
@@ -406,19 +414,21 @@ document.addEventListener("keydown", event => {
   if (key === "enter" && state.route === "model") run = () => solve();
   else if (key === "k") run = modal ? () => modal.close() : palette;
   else if (key === "o") run = openFile;
-  else if (key === "s") run = state.current ? () => exportAs("text", "eiya") : () => {};
+  else if (key === "s") run = state.current ? saveFile : () => {};
   else if (key === "/") run = shortcuts;
   else if (key === "z" && !typing && state.route === "model") run = () => step(!event.shiftKey);
   else if (/^[1-5]$/.test(key)) run = () => go(NAV[Number(key) - 1]);
   if (!run || (modal && key !== "k")) return;
   event.preventDefault();
   // Commit the field that is being edited before the command reads the model.
-  if (key === "enter") document.activeElement?.blur?.();
+  const cell = document.activeElement?.dataset?.cell;
+  if (key === "enter" || (key === "s" && cell)) document.activeElement.blur();
   run();
+  if (key === "s" && cell) focusCell(cell);
 });
 document.addEventListener("refresh-result", refreshResult);
 document.addEventListener("load-model", event => load(event.detail));
-addEventListener("popstate", () => { state.route = ROUTES.includes(location.hash.slice(1)) ? location.hash.slice(1) : "home"; render(); });
+addEventListener("popstate", () => { state.route = ROUTES.includes(location.hash.slice(1)) ? location.hash.slice(1) : "home"; answerSoon(); render(); });
 
 let depth = 0;
 addEventListener("dragenter", event => { if (event.dataTransfer?.types.includes("Files")) { depth += 1; document.body.dataset.drop = t("dropHere"); document.body.classList.add("dropping"); } });
@@ -455,14 +465,13 @@ async function start() {
   applySettings();
   const wanted = location.hash.slice(1);
   state.route = ROUTES.includes(wanted) ? wanted : "home";
+  if (!shared) answerSoon();
   render();
   if (shared) {
     try {
       const bytes = Uint8Array.from(atob(shared.replaceAll("-", "+").replaceAll("_", "/")), c => c.charCodeAt(0));
       await openContent("shared.json", new TextDecoder().decode(bytes));
     } catch (error) { toast(error.message); }
-  } else if (state.route === "model" && state.current) {
-    scheduleSolve(0);
   }
   if (state.settings.updates) lookForUpdate();
   state.info = await api.call("/api/info").catch(error => { toast(error.message); return null; });

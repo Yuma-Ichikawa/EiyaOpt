@@ -153,6 +153,7 @@ async function begin(task, hooks, example = null) {
         state.recipes = [{ title: out.title, goal: task.goal, unit: out.unit, recipe: out.recipe, files: task.files.map(f => f.name) },
           ...state.recipes.filter(r => r.title !== out.title)].slice(0, 6);
         rememberPlan(run);
+        hooks.announce(out.result, out.title);
       }
     }
   } catch (error) {
@@ -162,6 +163,10 @@ async function begin(task, hooks, example = null) {
     clearInterval(beat);
     if (controller === mine) controller = null;
     paint();
+    // Reading takes minutes. Whoever went on with something else is told.
+    if (!mine.signal.aborted && (state.plan !== run || state.route !== "plan")) {
+      toast(t(run.out ? "planReady" : "planWaits", run.out?.title || run.task.title || t("plan")), { label: t("view"), run: () => { state.plan = run; hooks.go("plan"); } });
+    }
   }
 }
 const clock = run => `${Math.round((performance.now() - run.started) / 1000)} ${t("seconds")}`;
@@ -184,6 +189,7 @@ export function planPage(hooks) {
       : button(t("stopPlan"), () => { controller?.abort(); draft.goal = run.task.goal; draft.files = run.task.files; state.plan = null; hooks.go("home"); }, { icon: "stop" }),
     run.error && !run.task.recipe && button(t("otherAI"), () => chooseAI(hooks.refresh, () => begin(run.task, hooks))),
     run.error && button(t("again"), () => begin(run.task, hooks), { class: "primary" }),
+    !run.error && !run.questions && !run.task.recipe && hooks.canNotify() && button(t("notifyMe"), hooks.notify, { icon: "bell" }),
     !run.error && !run.questions && h("span", { class: "footnote secondary number", "data-clock": true }, clock(run))));
 }
 

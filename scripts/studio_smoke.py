@@ -142,6 +142,9 @@ def typing(browser):
     page.get_by_role("button", name="Go to line 4").click()
     chosen = "a => a.value.slice(a.selectionStart, a.selectionEnd)"
     assert source.evaluate(chosen) == "last: y <="
+    with page.expect_download() as download:  # also what is not finished yet
+        page.keyboard.press("ControlOrMeta+s")
+    assert Path(download.value.path()).read_text(encoding="utf8").endswith("last: y <=")
     page.get_by_role("button", name="Table", exact=True).click()
     page.locator(".toast button", has_text="Undo").click()
     expect(source).to_have_value(re.compile("last: y <=$"))
@@ -178,6 +181,11 @@ def first_steps(browser):
     page.keyboard.type("s")
     page.keyboard.press("Enter")
     expect(page.locator('[data-cell="v:0:0"]')).to_have_value("lamps")
+    page.keyboard.press("ControlOrMeta+a")
+    page.keyboard.type("lanterns")
+    with page.expect_download() as download:
+        page.keyboard.press("ControlOrMeta+s")
+    assert "lanterns" in Path(download.value.path()).read_text(encoding="utf8")
     page.keyboard.press("ControlOrMeta+1")
     page.locator(".tile", has_text="Production plan").click()  # fresh, beside the edited one
     expect(value(page)).to_have_text("4,610", timeout=15000)
@@ -529,6 +537,9 @@ def autopilot(browser):
     page.locator("#change").fill("No desks")
     page.get_by_role("button", name="Plan again").click()
     expect(page.locator(".steps")).to_be_visible()
+    page.locator(".sidebar button", has_text="Home").click()  # meanwhile, something else
+    expect(page.locator(".toast")).to_contain_text("“Weekly production” is ready", timeout=30000)
+    page.locator(".toast button", has_text="View").click()
     expect(value(page)).to_have_text("+27%", timeout=30000)
     assert "No desks" in fake.requests[-3]["messages"][1]["content"]
     page.get_by_role("button", name="Open model").click()

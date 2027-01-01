@@ -84,7 +84,9 @@ export function remember(found = null) {
   const model = state.current;
   if (!model || state.untouched) return;
   const old = state.recents.find(x => x.id === state.currentId);
-  const entry = { ...old, id: state.currentId, model, at: Date.now(), ...found };
+  // The value in the list belongs to the model beside it. After an edit there is none until it is solved.
+  const same = old && JSON.stringify(old.model) === JSON.stringify(model);
+  const entry = { ...(same && old), id: state.currentId, model, at: Date.now(), ...found };
   state.recents = [entry, ...state.recents.filter(x => x !== old)].slice(0, 12);
   persist();
 }
