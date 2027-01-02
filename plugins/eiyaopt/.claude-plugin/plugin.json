@@ -1,7 +1,7 @@
 {
   "name": "eiyaopt",
   "displayName": "EiyaOpt",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "Solve planning, budgeting, scheduling and allocation problems with verified results",
   "author": { "name": "Yuma Ichikawa" },
   "license": "BSD-3-Clause-Clear",

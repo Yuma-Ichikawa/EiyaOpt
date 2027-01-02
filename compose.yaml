@@ -1,7 +1,7 @@
 services:
   studio:
     build: .
-    image: eiyaopt:0.4.0
+    image: eiyaopt:0.4.1
     environment:
       EIYAOPT_TOKEN: ${EIYAOPT_TOKEN:?Set EIYAOPT_TOKEN first}
     ports:

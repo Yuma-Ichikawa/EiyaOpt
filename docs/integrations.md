@@ -90,7 +90,7 @@ The answer appears below the cell, and `plan` holds the result.
 ## GitHub Actions
 
 ```yaml
-- uses: Yuma-Ichikawa/EiyaOpt@v0.4.0
+- uses: Yuma-Ichikawa/EiyaOpt@v0.4.1
   id: plan
   with:
     model: plans/week.eiya

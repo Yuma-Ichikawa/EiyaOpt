@@ -14,7 +14,7 @@
 A shared server is meant for one organization. It has no accounts, permissions or billing.
 
 ```bash
-pip install "eiyaopt[studio] @ git+https://github.com/Yuma-Ichikawa/EiyaOpt"
+pip install "eiyaopt[studio]"
 eiyaopt serve --open
 ```
 
@@ -90,7 +90,7 @@ Change the version in `src/eiyaopt/_version.py`, `CITATION.cff`, `compose.yaml`,
 
 **Release.** The tag runs [release.yml](../.github/workflows/release.yml). It builds the apps for macOS (Apple silicon and Intel) and Windows, one Python wheel per platform with the native kernels, the VS Code extension and the extension for Claude Desktop, tests them, and attaches everything to a GitHub release with checksums. The Homebrew cask in `Casks/` always points to the latest release.
 
-**PyPI.** Nothing is uploaded until somebody starts [publish.yml](../.github/workflows/publish.yml) by hand. It uses [trusted publishing](https://docs.pypi.org/trusted-publishers/), so no password is stored. Before the first upload, register a pending publisher on PyPI with owner `Yuma-Ichikawa`, repository `EiyaOpt`, workflow `publish.yml` and environment `pypi`. Afterwards, shorten the installation commands in the README and the documents, and change `plugins/eiyaopt/.mcp.json` from the repository to `eiyaopt[mcp]`.
+**PyPI.** Somebody starts [publish.yml](../.github/workflows/publish.yml) by hand, with the target `pypi` and the commit of the release. It uses [trusted publishing](https://docs.pypi.org/trusted-publishers/), so no password is stored: PyPI accepts the repository `Yuma-Ichikawa/EiyaOpt` with the workflow `publish.yml` and the environment `pypi`. A version on PyPI can never be replaced, so run CI first. Install it from there in a new environment before you announce it.
 
 **Desktop apps.** The files have no version in their names, so the download buttons in the README always lead to the latest release. To build one locally:
 

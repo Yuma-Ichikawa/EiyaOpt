@@ -1,7 +1,7 @@
 name: Publish to PyPI
-# Trusted publishing: no password or token is stored. Register this repository, the file name
-# publish.yml and the environment below at https://pypi.org/manage/account/publishing/ first.
-# Until then nothing starts this workflow but a person.
+# Trusted publishing: no password or token is stored. PyPI knows this repository, the file name
+# publish.yml and the environment below. Nothing starts this workflow but a person, because a
+# version on PyPI can never be replaced.
 'on':
   workflow_dispatch:
     inputs:

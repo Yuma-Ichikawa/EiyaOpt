@@ -2,7 +2,7 @@
   "name": "eiyaopt",
   "displayName": "EiyaOpt",
   "description": "Write optimization models and see the proven best plan while you type",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "publisher": "yuma-ichikawa",
   "license": "BSD-3-Clause-Clear",
   "repository": { "type": "git", "url": "https://github.com/Yuma-Ichikawa/EiyaOpt" },

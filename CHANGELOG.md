@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.1
+
+- EiyaOpt is on [PyPI](https://pypi.org/project/eiyaopt/): `pip install "eiyaopt[studio]"`. Packages are ready for macOS, Windows and Linux, so nothing has to be compiled.
+- The plugin for Claude Code, the hints for missing parts and the documents use it.
+
 ## 0.4.0
 
 **Corrected**

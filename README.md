@@ -14,25 +14,26 @@
 </p>
 
 <p align="center">
-  or with Homebrew, VS Code or Python: <a href="#get-started">get started</a>
+  or with Homebrew, VS Code or Python: <a href="https://github.com/Yuma-Ichikawa/EiyaOpt#get-started">get started</a>
 </p>
 
 <p align="center">
   <a href="https://github.com/Yuma-Ichikawa/EiyaOpt/releases/latest"><img src="https://img.shields.io/github/v/release/Yuma-Ichikawa/EiyaOpt?label=Release&amp;color=4548ef" alt="Latest release"></a>
-  <a href="#get-started"><img src="https://img.shields.io/badge/Python-3.11%2B-4548ef" alt="Python 3.11 or later"></a>
-  <a href="#get-started"><img src="https://img.shields.io/badge/macOS%20%7C%20Windows%20%7C%20Linux-4548ef" alt="macOS, Windows and Linux"></a>
+  <a href="https://pypi.org/project/eiyaopt/"><img src="https://img.shields.io/pypi/v/eiyaopt?label=PyPI&color=4548ef" alt="EiyaOpt on PyPI"></a>
+  <a href="https://github.com/Yuma-Ichikawa/EiyaOpt#get-started"><img src="https://img.shields.io/badge/Python-3.11%2B-4548ef" alt="Python 3.11 or later"></a>
+  <a href="https://github.com/Yuma-Ichikawa/EiyaOpt#get-started"><img src="https://img.shields.io/badge/macOS%20%7C%20Windows%20%7C%20Linux-4548ef" alt="macOS, Windows and Linux"></a>
   <a href="https://github.com/Yuma-Ichikawa/EiyaOpt/blob/main/docs/ai.md"><img src="https://img.shields.io/badge/MCP-ready-4548ef" alt="MCP ready"></a>
   <a href="https://github.com/Yuma-Ichikawa/EiyaOpt/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-BSD--3--Clause--Clear-4548ef" alt="License: BSD 3-Clause Clear"></a>
   <a href="https://github.com/Yuma-Ichikawa/EiyaOpt/actions/workflows/ci.yml"><img src="https://github.com/Yuma-Ichikawa/EiyaOpt/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
 </p>
 
 <p align="center">
-  <a href="#get-started">Get started</a> ·
-  <a href="#write-a-model">Write a model</a> ·
-  <a href="#after-the-answer">After the answer</a> ·
-  <a href="#performance">Performance</a> ·
-  <a href="#documentation">Documentation</a> ·
-  <a href="#cite">Cite</a>
+  <a href="https://github.com/Yuma-Ichikawa/EiyaOpt#get-started">Get started</a> ·
+  <a href="https://github.com/Yuma-Ichikawa/EiyaOpt#write-a-model">Write a model</a> ·
+  <a href="https://github.com/Yuma-Ichikawa/EiyaOpt#after-the-answer">After the answer</a> ·
+  <a href="https://github.com/Yuma-Ichikawa/EiyaOpt#performance">Performance</a> ·
+  <a href="https://github.com/Yuma-Ichikawa/EiyaOpt#documentation">Documentation</a> ·
+  <a href="https://github.com/Yuma-Ichikawa/EiyaOpt#cite">Cite</a>
 </p>
 
 ![Staff lists are dropped into the Studio, an AI on the same computer reads them, and a proven shift plan appears next to today’s plan](https://raw.githubusercontent.com/Yuma-Ichikawa/EiyaOpt/main/docs/images/hero.gif)
@@ -94,12 +95,9 @@ brew install --cask eiyaopt
 **With Python 3.11 or later:**
 
 ```bash
-pip install "eiyaopt[studio] @ git+https://github.com/Yuma-Ichikawa/EiyaOpt"
+pip install "eiyaopt[studio]"
 eiyaopt serve --open
 ```
-
-> [!NOTE]
-> EiyaOpt is not on PyPI yet, so install it from here and nowhere else. This needs a C++ compiler. Without one, download the wheel for your system from the [latest release](https://github.com/Yuma-Ichikawa/EiyaOpt/releases/latest) and pass its file name to `pip install`.
 
 The Studio opens in your browser. Try an example, or press **Choose an AI** once and drop your files. In a terminal:
 
@@ -107,7 +105,7 @@ The Studio opens in your browser. Try an example, or press **Choose an AI** once
 eiya plan staff.csv need.csv -g "Cover every day at the lowest wages" -o plan.xlsx
 ```
 
-For Python only, leave out `[studio]`.
+For Python only, `pip install eiyaopt` is enough. Packages are ready for macOS, Windows and Linux, so you need no compiler. With [uv](https://docs.astral.sh/uv/) you can try the Studio without installing anything: `uvx --from "eiyaopt[studio]" eiyaopt serve --open`.
 
 **In VS Code.** The `.vsix` file of the [latest release](https://github.com/Yuma-Ichikawa/EiyaOpt/releases/latest) adds colors, checks while you type, and the plan next to the model. Install it with “Install from VSIX…” in the extensions view.
 
@@ -311,7 +309,7 @@ HiGHS takes no quadratic goals with whole numbers, so six everyday problems are 
 | **Other solvers** | Read and write LP and MPS |
 | **Notebooks** | `%load_ext eiyaopt`, then `%%eiya` solves the cell. Results convert to pandas |
 | **VS Code** | Colors, checks and a live plan for `.eiya` files |
-| **GitHub** | `uses: Yuma-Ichikawa/EiyaOpt@v0.4.0` solves a model in a workflow and writes the plan into its summary |
+| **GitHub** | `uses: Yuma-Ichikawa/EiyaOpt@v0.4.1` solves a model in a workflow and writes the plan into its summary |
 | **AI assistants** | MCP over stdio and HTTP, with an interactive result inside the chat |
 | **Automation** | HTTP API with OpenAPI, command line with JSON output, `eiya watch` solves a file again whenever it is saved |
 | **Clusters** | A job queue with the commands of Slurm: `eiyaopt sbatch`, `squeue`, `scancel` |
@@ -348,7 +346,7 @@ If EiyaOpt helps your research, please cite it. `eiya cite` prints the same entr
   author  = {Ichikawa, Yuma},
   title   = {{EiyaOpt}: Optimization with proofs},
   year    = {2026},
-  version = {0.4.0},
+  version = {0.4.1},
   url     = {https://github.com/Yuma-Ichikawa/EiyaOpt}
 }
 ```
