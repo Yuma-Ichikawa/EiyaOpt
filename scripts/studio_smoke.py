@@ -382,8 +382,8 @@ def picture(browser):
     text = f"max: {side(gains)}\n"
     text += "\n".join(f"b{k}: {side(row)} <= {sum(row) // 2}" for k, row in enumerate(needs))
     text += "\nbin " + ", ".join(f"x{i}" for i in range(150))
+    # Opening a model starts the search. Pressing the button now could stop it again.
     page.evaluate("text => window.eiyaopt.openContent('hard.eiya', text)", text)
-    page.locator("#solve").click()
     state = """async () => {
       const s = (await import('/assets/stage.js')).current();
       return s && [s.nodes.size, s.best, s.bound];
