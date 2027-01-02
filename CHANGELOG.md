@@ -6,6 +6,7 @@
 - A [notebook for the first steps](https://colab.research.google.com/github/Yuma-Ichikawa/EiyaOpt/blob/main/examples/first-steps.ipynb) that runs in Google Colab.
 - EiyaOpt is listed in the [registry of MCP servers](https://registry.modelcontextprotocol.io), where AI apps look for tools.
 - The commands with `uvx` also work where the usual Python is older than 3.11.
+- Quadratic yes/no models return a plan and a limit even if the search is stopped at once. On a slow computer there could be none.
 - Reports and the summaries of the GitHub Action link to the website. Pictures in reports have a description for screen readers.
 
 ## 0.4.1

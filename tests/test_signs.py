@@ -180,6 +180,36 @@ def test_stops_when_asked():
     assert r.status in ("feasible", "optimal") and r.bound >= r.objective
 
 
+class Silent:
+    """A search that is stopped before it has found anything, as on a very slow computer."""
+
+    start = staticmethod(lambda *_: 0)
+    stop = staticmethod(lambda _: None)
+    poll = staticmethod(lambda _: {"found": [], "bound": math.inf, "drawn": [], "nodes": 0,
+                                   "open": 1, "finished": True, "exhausted": False})  # fmt: skip
+
+
+def test_always_has_a_plan(monkeypatch):
+    models = [cut(40, 0.5, 3), *(model(seed) for seed in range(60))]
+    exact = [solve(p) for p in models]
+    monkeypatch.setattr(signs, "_spins", Silent)
+    plans = 0
+    for p, best in zip(models, exact, strict=True):
+        s = signs.recognize(p)
+        if s is None:
+            continue
+        r = solve(p, engine="semidefinite")
+        if r.status == "limit":  # only rows can rule out the simplest plan
+            assert p.constraints
+            continue
+        plans += 1
+        assert verify(p, r.values).valid
+        sign = 1 if p.sense == "max" else -1
+        assert sign * r.objective <= sign * best.objective + 1e-6
+        assert sign * r.bound >= sign * best.objective - 1e-6
+    assert plans > 20
+
+
 @pytest.mark.parametrize("n", [1, 2, 3, 17, 64, 130])
 def test_positive_part(n):
     from eiyaopt import _spins

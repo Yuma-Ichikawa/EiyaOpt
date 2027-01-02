@@ -254,6 +254,11 @@ def run(p: Problem, s: Signs, o: Options, deadline: float, *, start, cancel=None
     if status == "impossible":
         return Result(status="infeasible", engine="semidefinite", details=details,
                       message="No feasible solution exists")  # fmt: skip
+    # A search that is stopped at once may have nothing yet. There still is a plan, and a limit.
+    highest = constant + float(np.maximum(s.linear, 0).sum() + np.maximum(s.products, 0).sum())
+    limit = min(limit, highest)
+    if best is None and (best := _simple(p, s, names)) is not None:
+        value, status = sign * evaluate(p, best), "late"
     if best is None:
         return Result(status="limit", engine="semidefinite", details=details,
                       message="No feasible solution was found within the time limit")  # fmt: skip
@@ -267,6 +272,24 @@ def run(p: Problem, s: Signs, o: Options, deadline: float, *, start, cancel=None
         message="Found the optimal solution" if done
         else "Found a feasible solution. Optimality is not proven",
     )  # fmt: skip
+
+
+def _simple(p: Problem, s: Signs, names) -> dict[str, int] | None:
+    """A plan by the simplest means. It starts with no everywhere and, if there are no rows,
+    changes the decision that helps most until none does."""
+    x = np.zeros(s.n, bool)
+    if s.rows:
+        nothing = dict.fromkeys(names, 0)
+        return nothing if verify(p, nothing).valid else None
+    gain = s.linear.copy()  # of a yes, given all others
+    for _ in range(4 * s.n):
+        change = np.where(x, -gain, gain)
+        i = int(change.argmax())
+        if change[i] <= 1e-12:
+            break
+        gain += (-2 if x[i] else 2) * s.products[:, i]
+        x[i] = not x[i]
+    return {k: int(b) for k, b in zip(names, x, strict=True)}
 
 
 def _signs(s: Signs, best, names) -> bytes:
