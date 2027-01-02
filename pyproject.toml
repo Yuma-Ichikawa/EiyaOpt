@@ -13,8 +13,10 @@ license-files = ["LICENSE"]
 authors = [{ name = "Yuma Ichikawa" }]
 keywords = [
   "optimization", "solver", "milp", "linear programming", "integer programming", "qubo",
-  "nonlinear programming", "global optimization", "minlp",
-  "scheduling", "operations research", "mcp", "ai",
+  "nonlinear programming", "global optimization", "minlp", "mixed integer programming",
+  "operations research", "mathematical optimization", "combinatorial optimization",
+  "scheduling", "shift scheduling", "job shop", "vehicle routing", "route planning",
+  "assignment", "knapsack", "portfolio optimization", "max cut", "planning", "excel", "mcp", "ai",
 ]
 classifiers = [
   "Development Status :: 4 - Beta",

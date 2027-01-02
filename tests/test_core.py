@@ -245,6 +245,13 @@ def test_values_without_the_noise_of_tolerances():
     assert _plain(p, {"x": 5e-7}, verify(p, {"x": 5e-7}))[0] == {"x": 5e-7}
 
 
+def test_name_in_the_registry_of_mcp():
+    """The registry looks for this line in the description on PyPI."""
+    readme = Path(__file__).resolve().parents[1] / "README.md"
+    lines = readme.read_text(encoding="utf8").splitlines()
+    assert "<!-- mcp-name: io.github.Yuma-Ichikawa/eiyaopt -->" in lines
+
+
 def test_versions_agree():
     root = Path(__file__).resolve().parents[1]
     named = {

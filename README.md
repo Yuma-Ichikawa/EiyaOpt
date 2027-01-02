@@ -390,3 +390,5 @@ Large quadratic yes/no models are searched by quasi-quantum annealing ([QQA](htt
 ## License
 
 [BSD 3-Clause Clear](https://github.com/Yuma-Ichikawa/EiyaOpt/blob/main/LICENSE). Use it, change it and ship it, also in commercial products, as long as the notice stays with it. The license grants no patent rights. The apps list the software they bundle in `THIRD_PARTY_NOTICES.txt`.
+
+<!-- mcp-name: io.github.Yuma-Ichikawa/eiyaopt -->
