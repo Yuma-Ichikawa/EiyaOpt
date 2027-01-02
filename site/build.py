@@ -228,7 +228,7 @@ def table(p: Problem, values: dict, w: dict) -> str:
             + "</tr>"
             for r in rows
         )  # fmt: skip
-        return f'<div class="scroll"><table class="grid-plan"><thead><tr><td></td>{head}</tr></thead><tbody>{lines}</tbody></table></div>'
+        return f'<div class="scroll" tabindex="0" role="region" aria-label="{escape(w["plan"])}"><table class="grid-plan"><thead><tr><td></td>{head}</tr></thead><tbody>{lines}</tbody></table></div>'
     hidden = {d.variable for d in p.definitions}
     lines = "".join(
         f'<tr><th scope="row">{escape(k)}</th><td class="n">{w["yes"] if kinds[k] == "binary" else number(round(x, 4))}</td></tr>'
@@ -236,7 +236,7 @@ def table(p: Problem, values: dict, w: dict) -> str:
         if abs(x) > 1e-9 and k not in hidden
     )
     return (
-        f'<div class="scroll"><table><thead><tr><th scope="col">{w["name"]}</th><th scope="col" class="n">{w["value"]}</th></tr></thead>'
+        f'<div class="scroll" tabindex="0" role="region" aria-label="{escape(w["plan"])}"><table><thead><tr><th scope="col">{w["name"]}</th><th scope="col" class="n">{w["value"]}</th></tr></thead>'
         f"<tbody>{lines}</tbody></table></div>"
     )
 

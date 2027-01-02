@@ -30,6 +30,8 @@ def test_website(tmp_path):
         titles.add(re.search(r"<title>(.+?)</title>", text)[1])
         assert 50 < len(re.search(r'name="description" content="([^"]+)"', text)[1]) < 200, here
         json.loads(re.search(r'ld\+json">(.+?)</script>', text)[1])
+        # What can be moved sideways on a phone can be reached with the keyboard.
+        assert text.count('class="scroll"') == text.count('class="scroll" tabindex="0"')
         assert text.count('hreflang="') == 4 and text.count("<h1>") == 1
         assert "<script>" not in text and 'src="http' not in text  # nothing from elsewhere
         for link in re.findall(r'(?:href|src|srcset)="([^"]+)"', text):
