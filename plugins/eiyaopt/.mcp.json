@@ -2,7 +2,7 @@
   "mcpServers": {
     "eiyaopt": {
       "command": "uvx",
-      "args": ["--from", "eiyaopt[mcp]", "eiyaopt", "mcp"]
+      "args": ["--python", ">=3.11", "--from", "eiyaopt[mcp]", "eiyaopt", "mcp"]
     }
   }
 }

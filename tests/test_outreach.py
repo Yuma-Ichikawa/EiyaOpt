@@ -3,6 +3,7 @@
 import json
 import re
 import sys
+import tomllib
 from pathlib import Path
 from urllib.parse import unquote, urljoin
 
@@ -69,3 +70,9 @@ def test_entry_for_the_registry_of_mcp():
     readme = (ROOT / "README.md").read_text(encoding="utf8")
     assert f"<!-- mcp-name: {entry['name']} -->" in readme.splitlines()
     assert len(entry["description"]) <= 100
+    # Apps append the name of the package to these arguments in different ways. An extra part
+    # given with --with works in all of them, and --from does not.
+    given = {x["name"]: x["value"] for x in package["runtimeArguments"]}
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf8"))["project"]
+    assert [given["--with"]] == project["optional-dependencies"]["mcp"]
+    assert given["--python"] == project["requires-python"] and "--from" not in given

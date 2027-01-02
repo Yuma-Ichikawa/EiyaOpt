@@ -106,7 +106,7 @@ The Studio opens in your browser. Try an example, or press **Choose an AI** once
 eiya plan staff.csv need.csv -g "Cover every day at the lowest wages" -o plan.xlsx
 ```
 
-For Python only, `pip install eiyaopt` is enough. Packages are ready for macOS, Windows and Linux, so you need no compiler. With [uv](https://docs.astral.sh/uv/) you can try the Studio without installing anything: `uvx --from "eiyaopt[studio]" eiyaopt serve --open`.
+For Python only, `pip install eiyaopt` is enough. Packages are ready for macOS, Windows and Linux, so you need no compiler. With [uv](https://docs.astral.sh/uv/) you can try the Studio without installing anything: `uvx --python 3.12 --from "eiyaopt[studio]" eiyaopt serve --open`.
 
 **Without installing anything.** [Open the first steps in Google Colab](https://colab.research.google.com/github/Yuma-Ichikawa/EiyaOpt/blob/main/examples/first-steps.ipynb) and run the cells in your browser.
 
