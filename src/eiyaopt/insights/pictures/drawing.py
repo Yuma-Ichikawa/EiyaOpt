@@ -9,6 +9,7 @@ import math
 from html import escape
 
 from ..story import number
+from .words import describe
 
 _WIDTH, _HEIGHT, _TONES = 720, 400, 8
 _TITLES = {
@@ -42,6 +43,12 @@ def draw(picture: dict | None, lang: str = "en") -> str:
     ja = lang == "ja"
     body = {"map": _map, "timeline": _timeline, "boxes": _boxes, "flows": _flows}[picture["kind"]]
     title = _TITLES[picture.get("what") or picture["kind"]][ja]
+    if picture["kind"] in ("map", "flows"):  # the others consist of text already
+        spoken = escape(". ".join([title, *describe(picture)]), quote=True)
+        drawn = body(picture, ja).replace(
+            'aria-hidden="true"', f'role="img" aria-label="{spoken}"', 1
+        )
+        return f'<section class="picture"><h2>{title}</h2>{drawn}</section>'
     return f'<section class="picture"><h2>{title}</h2>{body(picture, ja)}</section>'
 
 
@@ -50,7 +57,7 @@ def _tone(i: int, count: int) -> str:
 
 
 def _svg(height: float, parts: list[str]) -> str:
-    return f'<svg viewBox="0 0 {_WIDTH} {height:.0f}" role="img">{"".join(parts)}</svg>'
+    return f'<svg viewBox="0 0 {_WIDTH} {height:.0f}" aria-hidden="true">{"".join(parts)}</svg>'
 
 
 def _text(x: float, y: float, text: str, anchor: str = "start") -> str:

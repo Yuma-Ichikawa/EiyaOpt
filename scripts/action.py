@@ -7,6 +7,7 @@ from pathlib import Path
 from eiyaopt import explain, read_problem, solve
 from eiyaopt.cli.questions import save
 from eiyaopt.insights import number
+from eiyaopt.report import SITE
 
 
 def cell(text) -> str:
@@ -23,6 +24,7 @@ def summary(p, r) -> str:
         lines += [f"| {cell(k)} | {number(x)} |" for k, x in shown[:100]]
         if len(shown) > 100:
             lines.append(f"| and {len(shown) - 100} more | |")
+    lines += ["", f"<sub>Solved with [EiyaOpt]({SITE})</sub>"]
     return "\n".join(lines) + "\n"
 
 

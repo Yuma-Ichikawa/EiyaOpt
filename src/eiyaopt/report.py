@@ -12,6 +12,7 @@ from .insights.pictures import drawing
 from .schema import Problem, Result
 from .text import dump
 
+SITE = "https://yuma-ichikawa.github.io/EiyaOpt/"
 _WORDS = {
     "ja": {"plan": "答え", "limits": "条件", "name": "名前", "value": "値", "used": "使用量",
            "limit": "限度", "room": "余裕", "model": "モデル", "made": "作成",
@@ -40,7 +41,7 @@ _STYLE = """
  background:var(--accent-soft);color:var(--accent-text)}
 .eiyaopt pre{font:var(--text-code);background:var(--surface-2);padding:var(--space-3);
  border-radius:var(--radius-m);overflow:auto;margin:0}
-.eiyaopt footer{font:var(--text-caption);color:var(--text-2)}
+.eiyaopt footer{font:var(--text-caption);color:var(--text-2)}.eiyaopt footer a{color:inherit}
 """
 
 
@@ -105,7 +106,8 @@ def fragment(p: Problem, r: Result, lang: str = "en", *, limit: int = 1000, mode
         parts.append(f"<section><h2>{w['model']}</h2><pre>{escape(dump(p))}</pre></section>")
     made = datetime.now().astimezone().strftime("%Y-%m-%d %H:%M")
     note = f" · {w['checked']}" if r.details.get("verified") else ""
-    parts.append(f"<footer>EiyaOpt · {w['made']} {made}{note}</footer>")
+    link = f'<a href="{SITE}" target="_blank" rel="noopener">EiyaOpt</a>'
+    parts.append(f"<footer>{link} · {w['made']} {made}{note}</footer>")
     return f'<div class="eiyaopt">{"".join(parts)}</div>'
 
 

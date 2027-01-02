@@ -21,3 +21,4 @@ slurm-*.out
 .DS_Store
 *.iconset/
 benchmarks/.cache/
+_site/

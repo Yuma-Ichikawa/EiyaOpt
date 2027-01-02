@@ -1,0 +1,22 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.Yuma-Ichikawa/eiyaopt",
+  "title": "EiyaOpt",
+  "description": "Find the best plan for shifts, routes, budgets and schedules, and prove that none is better",
+  "version": "0.4.1",
+  "websiteUrl": "https://yuma-ichikawa.github.io/EiyaOpt/",
+  "repository": { "url": "https://github.com/Yuma-Ichikawa/EiyaOpt", "source": "github" },
+  "packages": [
+    {
+      "registryType": "pypi",
+      "identifier": "eiyaopt",
+      "version": "0.4.1",
+      "runtimeHint": "uvx",
+      "runtimeArguments": [
+        { "type": "named", "name": "--from", "value": "eiyaopt[mcp]==0.4.1" }
+      ],
+      "packageArguments": [{ "type": "positional", "value": "mcp" }],
+      "transport": { "type": "stdio" }
+    }
+  ]
+}

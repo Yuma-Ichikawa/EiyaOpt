@@ -92,6 +92,10 @@ Change the version in `src/eiyaopt/_version.py`, `CITATION.cff`, `compose.yaml`,
 
 **PyPI.** Somebody starts [publish.yml](../.github/workflows/publish.yml) by hand, with the target `pypi` and the commit of the release. It uses [trusted publishing](https://docs.pypi.org/trusted-publishers/), so no password is stored: PyPI accepts the repository `Yuma-Ichikawa/EiyaOpt` with the workflow `publish.yml` and the environment `pypi`. A version on PyPI can never be replaced, so run CI first. Install it from there in a new environment before you announce it.
 
+**Registry of MCP servers.** [server.json](../server.json) names the version on PyPI. Once it is there, start [publish-mcp.yml](../.github/workflows/publish-mcp.yml) by hand, and the [registry](https://registry.modelcontextprotocol.io) lists it for AI apps. It recognizes the owner by a hidden line at the end of the README.
+
+**Website.** [site.yml](../.github/workflows/site.yml) builds and publishes it after a change on `main`. Each example is solved anew, and the build fails if one is not proven optimal.
+
 **Desktop apps.** The files have no version in their names, so the download buttons in the README always lead to the latest release. To build one locally:
 
 ```bash

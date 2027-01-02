@@ -1,0 +1,96 @@
+/* The website. Colors, type and spacing come from the Studio's tokens.css, which is loaded first. */
+*, *::before, *::after { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: var(--space-8); }
+body {
+  margin: 0; color: var(--text); font: var(--text-body); -webkit-font-smoothing: antialiased;
+  background:
+    radial-gradient(ellipse 120vw 60rem at 85% -12rem, var(--aura-1), transparent 60%),
+    radial-gradient(ellipse 100vw 50rem at 10% -16rem, var(--aura-2), transparent 60%) no-repeat, var(--bg);
+}
+h1, h2, h3, p, ul, ol, pre, figure, dl, dd { margin: 0; padding: 0; }
+ul, ol { list-style: none; }
+img, svg { max-width: 100%; }
+a { color: var(--accent-text); }
+:focus-visible { outline: var(--focus) solid var(--accent-text); outline-offset: var(--stroke); border-radius: var(--space-1); }
+.skip { position: absolute; inset-inline-start: var(--space-4); transform: translateY(-200%); }
+.skip:focus { transform: none; z-index: 9; background: var(--surface); padding: var(--space-2); }
+.wide { max-width: 70rem; margin-inline: auto; padding-inline: var(--space-4); }
+.top { position: sticky; top: 0; z-index: 5; background: var(--veil); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); }
+.top .wide { display: flex; align-items: center; gap: var(--space-4); min-height: var(--toolbar); }
+.brand { display: flex; align-items: center; gap: var(--space-2); font: var(--text-headline); color: var(--text); text-decoration: none; margin-inline-end: auto; }
+.brand svg { width: var(--space-5); height: var(--space-5); }
+.top a:not(.brand) { font: var(--text-footnote); color: var(--text); text-decoration: none; padding-block: var(--space-2); }
+.top a:not(.brand):hover { color: var(--accent-text); }
+.top .section { display: none; }
+main { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-8); padding-block: var(--space-7) var(--space-8); }
+.hero { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; gap: var(--space-4); text-align: center; }
+h1 { font: var(--text-display); letter-spacing: var(--tracking); text-wrap: balance; }
+h2 { font: var(--text-title1); letter-spacing: var(--tracking); text-wrap: balance; }
+h3, h2.small { font: var(--text-headline); letter-spacing: normal; }
+.card h2:not(.small) { font: var(--text-title2); }
+:lang(ja) :is(h1, h2, h3, .lead) { word-break: auto-phrase; }
+section:not(.card, .hero, .section-head) > * + :is(.row, p) { margin-block-start: var(--space-3); }
+.lead { font: var(--text-lead); color: var(--text-2); max-width: 44rem; text-wrap: pretty; }
+.secondary { color: var(--text-2); }
+.footnote { font: var(--text-footnote); }
+.section-head { display: grid; gap: var(--space-2); margin-block-end: var(--space-5); }
+.row { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: center; }
+.hero .row { justify-content: center; }
+.button {
+  display: inline-flex; align-items: center; min-height: 2.75rem; padding: var(--space-2) var(--space-5);
+  border-radius: var(--radius-full); background: var(--surface); color: var(--text); box-shadow: var(--shadow);
+  font-weight: var(--strong); text-decoration: none;
+}
+.button.primary { background: var(--accent); color: var(--on-accent); }
+.button.primary:hover { background: var(--accent-hover); }
+.button:not(.primary):hover { background: var(--fill); }
+.hero pre { background: var(--surface); box-shadow: var(--shadow); max-width: 100%; }
+.film { border-radius: var(--radius-l); box-shadow: var(--shadow-lift); width: 100%; height: auto; display: block; }
+.grid { display: grid; gap: var(--space-4); grid-template-columns: minmax(0, 1fr); }
+.card { grid-template-columns: minmax(0, 1fr); background: var(--surface); border-radius: var(--radius-l); box-shadow: var(--shadow); padding: var(--space-5); display: grid; gap: var(--space-3); align-content: start; min-width: 0; }
+a.card { color: var(--text); text-decoration: none; transition: box-shadow var(--quick), translate var(--quick); }
+a.card:hover { box-shadow: var(--shadow-lift); translate: 0 calc(-1 * var(--space-1)); }
+.symbol { display: grid; place-items: center; width: var(--badge); height: var(--badge); border-radius: var(--radius-m); color: var(--on-accent); }
+.symbol svg { width: var(--icon); height: var(--icon); fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.step { display: grid; place-items: center; width: var(--control); height: var(--control); border-radius: var(--radius-full); background: var(--accent-soft); color: var(--accent-text); font: var(--text-footnote); font-weight: var(--strong); }
+.scroll { overflow-x: auto; border-radius: var(--radius-m); border: var(--hairline) solid var(--line); background: var(--surface); }
+table { border-collapse: collapse; width: 100%; font: var(--text-footnote); }
+th, td { padding: var(--space-3); text-align: start; border-block-end: var(--hairline) solid var(--line); font-weight: inherit; }
+tr:last-child > * { border-block-end: 0; }
+thead th { background: var(--surface-2); color: var(--text-2); font-weight: var(--strong); }
+.n { text-align: end; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.grid-plan th, .grid-plan td { text-align: center; }
+.grid-plan th:first-child { text-align: start; }
+.grid-plan .on { background: var(--chart-1-soft); color: var(--accent-text); font-weight: var(--strong); }
+pre { font: var(--text-code); background: var(--surface-2); border-radius: var(--radius-m); padding: var(--space-4); overflow-x: auto; }
+code { font-family: var(--mono); font-size: 0.92em; }
+.answer { display: flex; justify-content: space-between; align-items: center; gap: var(--space-4); }
+.value { font: var(--text-hero); font-size: clamp(2rem, 11vw, 4rem); letter-spacing: var(--tracking); font-variant-numeric: tabular-nums; }
+.seal { width: var(--seal-size); height: var(--seal-size); flex: none; rotate: -6deg; }
+.bullets li { display: flex; gap: var(--space-2); padding-block: var(--space-1); }
+.bullets li::before { content: "✓"; color: var(--accent-text); font-weight: var(--strong); }
+details { border-block-end: var(--hairline) solid var(--line); padding-block: var(--space-3); }
+summary { cursor: pointer; font: var(--text-headline); }
+details p { padding-block-start: var(--space-2); max-width: var(--measure); color: var(--text-2); }
+.article { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-5); }
+.picture svg { display: block; width: 100%; height: auto; overflow: visible; }
+.picture text { font: var(--text-caption); fill: var(--text); stroke: var(--surface); stroke-width: 3; paint-order: stroke; }
+.picture { display: grid; gap: var(--space-2); }
+.card .picture h2 { font: var(--text-headline); letter-spacing: normal; }
+.lane { display: grid; grid-template-columns: 20% 1fr; gap: var(--space-2); align-items: center; font: var(--text-footnote); }
+.track { position: relative; display: flex; height: var(--lane); background: var(--surface-2); border-radius: var(--space-1); }
+.part { overflow: hidden; white-space: nowrap; text-align: center; font: var(--text-caption); line-height: var(--lane); border-radius: var(--space-1); border-inline-end: var(--stroke) solid var(--surface); background: color-mix(in srgb, var(--tone) 32%, var(--surface)); background-clip: padding-box; }
+footer { border-block-start: var(--hairline) solid var(--line); padding-block: var(--space-5); font: var(--text-footnote); color: var(--text-2); }
+footer .wide { display: flex; flex-wrap: wrap; gap: var(--space-4); }
+footer a { color: inherit; }
+@media (min-width: 600px) {
+  .wide { padding-inline: var(--space-5); }
+  .two, .three, .four { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .top .section { display: inline; }
+}
+@media (min-width: 840px) {
+  .three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .article { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: var(--space-5); align-items: start; }
+}
+@media (min-width: 1200px) { .four { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } a.card { transition: none; } }

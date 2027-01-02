@@ -22,6 +22,7 @@ eiyaopt serve                          # Studio on http://127.0.0.1:8000
 python scripts/studio_smoke.py         # needs playwright and a running Studio
 python scripts/record_demo.py          # README pictures and animations, same needs plus ffmpeg
 python scripts/render_benchmark.py     # tables and charts from benchmarks/reports
+python site/build.py _site             # the website, with every example solved anew
 ```
 
 After changing `native/*.cpp`, install again. The kernels use only the stable ABI of Python 3.11.
@@ -84,3 +85,5 @@ After changing `native/*.cpp`, install again. The kernels use only the stable AB
 | `desktop.py`, `updates.py`, `packaging/`, `Casks/` | Applications, and the question for a newer version |
 | `plugins/` | `vscode` and `eiyaopt` for Claude Code |
 | `action.yml`, `scripts/action.py` | The GitHub Action |
+| `site/` | The website: `texts` says it in two languages, `build` solves the examples and writes the pages |
+| `server.json` | The entry for the registry of MCP servers |

@@ -3,7 +3,9 @@ include LICENSE CITATION.cff CONTRIBUTING.md CHANGELOG.md
 include Dockerfile compose.yaml .dockerignore
 recursive-include docs *.md
 recursive-include deploy *.lock
-recursive-include examples *.json *.py *.lp *.eiya
+recursive-include examples *.json *.py *.lp *.eiya *.ipynb
+recursive-include site *.py *.css
+include server.json
 recursive-include benchmarks *.py *.md *.json
 recursive-include tests *.py
 recursive-include scripts *.py

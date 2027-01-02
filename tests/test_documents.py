@@ -1,6 +1,7 @@
 """Excel, HTML, alternatives, notebooks and the Colab script, all without a network."""
 
 import os
+import re
 import stat
 import sys
 from pathlib import Path
@@ -67,7 +68,9 @@ def test_report_escapes_names():
     page = html(p, solve(p))
     assert "<script" not in page and "<img" not in page
     assert "&lt;img src=x&gt;" in page and "a &amp; b" in page
-    assert "http://" not in page and "https://" not in page
+    # It loads nothing from the network. The only address is a link for a person to press.
+    assert re.findall(r'(\w+)="?https?://', page) == ["href"] and "url(" not in page
+    assert page.count("<link") == page.count("@import") == 0
     text = solve(p)._repr_html_()
     assert "<img" not in text and "optimal" in text
 

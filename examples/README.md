@@ -18,4 +18,6 @@ eiya solve examples/shifts.eiya
 | [planning.py](planning.py) | The chairs and desks again, in Python |
 | [gurobi_style.py](gurobi_style.py) | Deliveries from two plants, written for gurobipy. Only the import is different |
 
-More examples, such as delivery routes, a workshop schedule and prices, are on the first page of the Studio.
+[first-steps.ipynb](first-steps.ipynb) is a notebook for newcomers. It also [runs in Google Colab](https://colab.research.google.com/github/Yuma-Ichikawa/EiyaOpt/blob/main/examples/first-steps.ipynb).
+
+Twelve more, such as delivery routes, a workshop schedule and prices, are on the first page of the Studio. The [website](https://yuma-ichikawa.github.io/EiyaOpt/#examples) shows each of them with its answer.

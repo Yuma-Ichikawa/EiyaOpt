@@ -28,6 +28,7 @@
 </p>
 
 <p align="center">
+  <a href="https://yuma-ichikawa.github.io/EiyaOpt/">Website</a> ·
   <a href="https://github.com/Yuma-Ichikawa/EiyaOpt#get-started">Get started</a> ·
   <a href="https://github.com/Yuma-Ichikawa/EiyaOpt#write-a-model">Write a model</a> ·
   <a href="https://github.com/Yuma-Ichikawa/EiyaOpt#after-the-answer">After the answer</a> ·
@@ -106,6 +107,8 @@ eiya plan staff.csv need.csv -g "Cover every day at the lowest wages" -o plan.xl
 ```
 
 For Python only, `pip install eiyaopt` is enough. Packages are ready for macOS, Windows and Linux, so you need no compiler. With [uv](https://docs.astral.sh/uv/) you can try the Studio without installing anything: `uvx --from "eiyaopt[studio]" eiyaopt serve --open`.
+
+**Without installing anything.** [Open the first steps in Google Colab](https://colab.research.google.com/github/Yuma-Ichikawa/EiyaOpt/blob/main/examples/first-steps.ipynb) and run the cells in your browser.
 
 **In VS Code.** The `.vsix` file of the [latest release](https://github.com/Yuma-Ichikawa/EiyaOpt/releases/latest) adds colors, checks while you type, and the plan next to the model. Install it with “Install from VSIX…” in the extensions view.
 

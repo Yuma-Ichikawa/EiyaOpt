@@ -1,5 +1,11 @@
 # Changelog
 
+## Next
+
+- A [website](https://yuma-ichikawa.github.io/EiyaOpt/) in English and Japanese. Twelve everyday questions are solved there with EiyaOpt, explained, and ready to download.
+- A [notebook for the first steps](https://colab.research.google.com/github/Yuma-Ichikawa/EiyaOpt/blob/main/examples/first-steps.ipynb) that runs in Google Colab.
+- Reports and the summaries of the GitHub Action link to the website. Pictures in reports have a description for screen readers.
+
 ## 0.4.1
 
 - EiyaOpt is on [PyPI](https://pypi.org/project/eiyaopt/): `pip install "eiyaopt[studio]"`. Packages are ready for macOS, Windows and Linux, so nothing has to be compiled.

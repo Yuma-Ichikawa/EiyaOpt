@@ -1,0 +1,35 @@
+name: Publish to the MCP Registry
+# Lists EiyaOpt at https://registry.modelcontextprotocol.io, where AI apps look for tools. GitHub
+# vouches for the owner, so no password is stored. Started by a person, after PyPI has the version
+# that server.json names.
+'on':
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      VERSION: v1.8.70
+    steps:
+      - uses: actions/checkout@v7
+      - name: Is this version on PyPI?
+        run: curl -fsS "https://pypi.org/pypi/eiyaopt/$(jq -r .version server.json)/json" | jq -r .info.version
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - name: Get the publisher and verify its signature
+        run: |
+          file=mcp-publisher_linux_amd64.tar.gz
+          from="https://github.com/modelcontextprotocol/registry/releases/download/$VERSION"
+          curl -fsSLO "$from/$file"
+          curl -fsSLO "$from/$file.sigstore.json"
+          cosign verify-blob --bundle "$file.sigstore.json" \
+            --certificate-identity "https://github.com/modelcontextprotocol/registry/.github/workflows/release.yml@refs/tags/$VERSION" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com "$file"
+          tar xzf "$file" mcp-publisher
+      - run: ./mcp-publisher validate
+      - run: ./mcp-publisher login github-oidc
+      - run: ./mcp-publisher publish

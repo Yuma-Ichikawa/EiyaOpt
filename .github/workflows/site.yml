@@ -1,0 +1,50 @@
+name: Website
+# https://yuma-ichikawa.github.io/EiyaOpt/ with examples that EiyaOpt solves while it is built.
+'on':
+  push:
+    branches: [main]
+    paths:
+      - site/**
+      - README.md
+      - docs/images/**
+      - src/eiyaopt/_version.py
+      - src/eiyaopt/assistant.md
+      - src/eiyaopt/insights/**
+      - src/eiyaopt/showcase.py
+      - src/eiyaopt/templates.py
+      - src/eiyaopt/studio/assets/tokens.css
+      - .github/workflows/site.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: website
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - run: python -m pip install -e .
+      - run: python site/build.py _site
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v5
